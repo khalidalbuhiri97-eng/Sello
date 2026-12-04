@@ -366,11 +366,6 @@ Deno.serve(async (req: Request) => {
     if (tenantState.error || tenantState.data?.is_active === false) return telegramJson({ ok: true, ignored: true });
 
     const command = commandOf(message);
-    if (command) {
-      await handleCommand(db, channel.telegram_bot_token, chatId, command, channelState.data, tenant.name || "الشركة");
-      return telegramJson({ ok: true, command });
-    }
-
     const from = message.from || {};
     const externalId = String(from.id || chatId);
     const providerId = chatId + ":" + String(message.message_id || payload.update_id || "");
@@ -391,6 +386,11 @@ Deno.serve(async (req: Request) => {
       incomingText || (message.photo || message.document ? "وصل مرفق عبر تيليجرام" : "رسالة تيليجرام"),
       providerId, { message, update_id: payload.update_id },
     );
+
+    if (command) {
+      await handleCommand(db, channel.telegram_bot_token, chatId, command, channelState.data, tenant.name || "الشركة");
+      return telegramJson({ ok: true, command });
+    }
 
     if (message.photo?.length || message.document) {
       await processInvoice(db, channel, channel.telegram_bot_token, chatId, message, conversation, lead, providerId);
