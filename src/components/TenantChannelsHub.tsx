@@ -4,13 +4,13 @@ export function TenantChannelsHub({supabase,tenantId}:{supabase:any;tenantId:str
  const [channels,setChannels]=useState<any[]>([]),[platform,setPlatform]=useState<"whatsapp"|"telegram">("whatsapp"),[busy,setBusy]=useState(false),[notice,setNotice]=useState(""),[error,setError]=useState("");
  const [form,setForm]=useState({display_name:"",phone_number_id:"",access_token:"",verify_token:"",telegram_welcome_message:"",telegram_avatar_url:""});
  const [pricing,setPricing]=useState({meta_base_cost:"0",per_message_markup_amount:"0",markup_percentage:"0",telegram_message_cost:"0"});
- const load=async()=>{const {data,error}=await supabase.from("tenant_channels").select("id,tenant_id,platform,display_name,phone_number_id,bot_username,telegram_bot_username,telegram_start_key,telegram_welcome_message,avatar_url,connection_status,is_active,meta_base_cost,per_message_markup_amount,markup_percentage,telegram_message_cost").eq("tenant_id",tenantId).order("platform");if(error)setError(error.message);else setChannels(data||[]);};
+ const load=async()=>{const {data,error}=await supabase.from("tenant_channels").select("id,tenant_id,platform,display_name,phone_number_id,bot_username,telegram_bot_username,telegram_start_key,telegram_deep_link,telegram_welcome_message,avatar_url,connection_status,is_active,meta_base_cost,per_message_markup_amount,markup_percentage,telegram_message_cost").eq("tenant_id",tenantId).order("platform");if(error)setError(error.message);else setChannels(data||[]);};
  useEffect(()=>{void load();},[tenantId]);
  useEffect(()=>{const ch=channels.find(c=>c.platform===platform);if(ch)setPricing({meta_base_cost:String(ch.meta_base_cost??0),per_message_markup_amount:String(ch.per_message_markup_amount??0),markup_percentage:String(ch.markup_percentage??0),telegram_message_cost:String(ch.telegram_message_cost??0)});},[channels,platform]);
  const save=async(e:React.FormEvent)=>{e.preventDefault();setBusy(true);setError("");setNotice("");
   if(platform==="telegram"){
    const {data,error}=await supabase.rpc("upsert_tenant_telegram_channel",{p_tenant_id:tenantId,p_display_name:form.display_name,p_welcome_message:form.telegram_welcome_message,p_avatar_url:form.telegram_avatar_url});
-   if(error)setError(error.message);else{setNotice("تم حفظ إعدادات Telegram للشركة. رابط الشركة أصبح جاهزاً بعد ربط البوت المركزي من مدير المنصة.");setForm({...form,telegram_welcome_message:"",telegram_avatar_url:""});await load();}
+   if(error)setError(error.message);else{setNotice("تم إنشاء قناة الشركة وحفظ مفتاح التعرف ورابط Telegram في سجل الشركة. سيكتمل الرابط تلقائياً عند ربط البوت المركزي إذا لم يكن مربوطاً بعد.");setForm({...form,telegram_welcome_message:"",telegram_avatar_url:""});await load();}
    setBusy(false);return;
   }
   const args:any={p_tenant_id:tenantId,p_platform:platform,p_display_name:form.display_name,p_phone_number_id:platform==="whatsapp"?form.phone_number_id:null,p_bot_username:null,p_access_token:form.access_token,p_verify_token:form.verify_token,p_telegram_bot_token:null,p_telegram_webhook_secret:null};
@@ -20,7 +20,7 @@ export function TenantChannelsHub({supabase,tenantId}:{supabase:any;tenantId:str
  };
  const savePricing=async()=>{setBusy(true);setError("");const {error}=await supabase.rpc("update_tenant_message_pricing",{p_tenant_id:tenantId,p_platform:platform,p_meta_base_cost:Number(pricing.meta_base_cost),p_markup_amount:Number(pricing.per_message_markup_amount),p_markup_percentage:Number(pricing.markup_percentage),p_telegram_cost:Number(pricing.telegram_message_cost)});if(error)setError(error.message);else{setNotice("تم تحديث إعدادات التسعير.");await load();}setBusy(false);};
  const active=channels.find(c=>c.platform===platform);
- const telegramUrl=active?.telegram_bot_username&&active?.telegram_start_key?"https://t.me/"+String(active.telegram_bot_username).replace(/^@/,"")+"?start="+active.telegram_start_key:"";
+ const telegramUrl=String(active?.telegram_deep_link|| (active?.telegram_bot_username&&active?.telegram_start_key?"https://t.me/"+String(active.telegram_bot_username).replace(/^@/,"")+"?start="+active.telegram_start_key:""));
  return <div className="space-y-4" dir="rtl">
   <div className="flex flex-wrap gap-2"><button onClick={()=>setPlatform("whatsapp")} className={"btn-secondary "+(platform==="whatsapp"?"ring-2 ring-emerald-600":"")}><MessageCircle size={17}/>واتساب</button><button onClick={()=>setPlatform("telegram")} className={"btn-secondary "+(platform==="telegram"?"ring-2 ring-sky-600":"")}><Send size={17}/>تيليجرام</button></div>
   <section className="panel"><div className="panel-head"><div><h2 className="font-black">ربط {platform==="whatsapp"?"WhatsApp Cloud API":"Telegram عبر بوت Sello المركزي"}</h2><p className="text-xs text-slate-400 mt-1">بيانات الاعتماد تحفظ في schema خاص ولا تظهر في استعلامات الواجهة.</p></div><span className={active?.connection_status==="connected"?"pill-green":"pill"}>{active?.connection_status||"غير مربوط"}</span></div>
