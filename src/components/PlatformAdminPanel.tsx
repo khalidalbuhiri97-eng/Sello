@@ -1,0 +1,42 @@
+import React,{useCallback,useEffect,useState} from "react";
+import {ShieldCheck,RefreshCw,Send,Mail,CheckCircle2,AlertCircle,Clock3,Building2} from "lucide-react";
+export function PlatformAdminPanel({supabase}:{supabase:any}){
+ const [channels,setChannels]=useState<any[]>([]),[busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
+ const [ids,setIds]=useState<Record<string,{phone_number_id:string;waba_id:string}>>({});
+ const [email,setEmail]=useState<Record<string,{email_address:string;api_key:string;webhook_secret:string}>>({});
+ const load=useCallback(async()=>{
+  setBusy(true);setError("");
+  const {data,error}=await supabase.functions.invoke("admin-meta-otp",{body:{action:"list_channels"}});
+  if(error||data?.error)setError(data?.error||error?.message||"غير مصرح بالدخول إلى لوحة الإدارة.");
+  else setChannels(data.channels||[]);
+  setBusy(false);
+ },[supabase]);
+ useEffect(()=>{void load();},[load]);
+ const requestOtp=async(channel:any)=>{
+  setBusy(true);setError("");setNotice("");
+  const values=ids[channel.id]||{phone_number_id:channel.phone_number_id||"",waba_id:channel.waba_id||""};
+  const {data,error}=await supabase.functions.invoke("admin-meta-otp",{body:{action:"request_otp",channel_id:channel.id,phone_number_id:values.phone_number_id,waba_id:values.waba_id,code_method:"SMS",language:"en"}});
+  if(error||data?.error)setError(data?.error||error?.message||"فشل إرسال رمز Meta.");
+  else{setNotice("أرسل Meta رمز التحقق إلى "+(data.phone||channel.pending_phone));await load();}
+  setBusy(false);
+ };
+ const saveEmail=async(channel:any)=>{
+  const values=email[channel.id]||{email_address:channel.email_address||"",api_key:"",webhook_secret:""};
+  setBusy(true);setError("");setNotice("");
+  const {data,error}=await supabase.functions.invoke("admin-meta-otp",{body:{action:"configure_email",tenant_id:channel.tenant_id,channel_id:channel.id,email_address:values.email_address,smtp_or_api_key:values.api_key,email_webhook_secret:values.webhook_secret}});
+  if(error||data?.error)setError(data?.error||error?.message||"فشل حفظ إعداد البريد.");
+  else{setNotice(data.message||"تم تفعيل البريد.");setEmail(v=>({...v,[channel.id]:{...values,api_key:"",webhook_secret:""}}));await load();}
+  setBusy(false);
+ };
+ const grouped=channels.filter(c=>c.platform==="whatsapp"||c.platform==="email");
+ return <div className="space-y-4" dir="rtl">
+  <div className="panel p-5 flex items-center justify-between gap-3"><div className="flex items-center gap-3"><div className="w-11 h-11 rounded-xl bg-slate-900 text-white grid place-items-center"><ShieldCheck/></div><div><h2 className="font-black text-lg">مدير منصة سلو</h2><p className="text-xs text-slate-500">اعتماد القنوات وإدارة ربط Meta والبريد الإلكتروني</p></div></div><button className="btn-secondary" onClick={()=>void load()} disabled={busy}><RefreshCw size={16}/>تحديث</button></div>
+  {notice&&<div className="rounded-xl bg-emerald-50 text-emerald-800 p-3 text-sm flex gap-2"><CheckCircle2 size={16}/>{notice}</div>}
+  {error&&<div className="rounded-xl bg-red-50 text-red-700 p-3 text-sm flex gap-2"><AlertCircle size={16}/>{error}</div>}
+  {!error&&!channels.length&&!busy&&<div className="panel p-8 text-center text-slate-500">لا توجد قنوات مسجلة بعد.</div>}
+  {grouped.map(c=><section key={c.id} className="panel p-4 sm:p-5 space-y-3">
+   <div className="flex items-start justify-between gap-3"><div className="flex items-center gap-3"><div className="w-10 h-10 rounded-xl bg-slate-100 grid place-items-center">{c.platform==="whatsapp"?<Building2/>:<Mail/>}</div><div><b>{c.tenants?.name||"شركة" } · {c.platform==="whatsapp"?"واتساب":"البريد الإلكتروني"}</b><div className="text-xs text-slate-500 mt-1">{c.display_name||"بدون اسم"} · {c.onboarding_status}</div></div></div><span className={c.is_active?"pill-green":"pill"}>{c.connection_status}</span></div>
+   {c.platform==="whatsapp"?<><div className="grid sm:grid-cols-2 gap-3"><div><label className="label">Phone Number ID من Meta</label><input className="field mt-1" dir="ltr" value={(ids[c.id]?.phone_number_id??c.phone_number_id) || ""} onChange={e=>setIds(v=>({...v,[c.id]:{phone_number_id:e.target.value,waba_id:v[c.id]?.waba_id??c.waba_id??""}}))}/></div><div><label className="label">WhatsApp Business Account ID</label><input className="field mt-1" dir="ltr" value={(ids[c.id]?.waba_id??c.waba_id)||""} onChange={e=>setIds(v=>({...v,[c.id]:{phone_number_id:v[c.id]?.phone_number_id??c.phone_number_id??"",waba_id:e.target.value}}))}/></div></div><div className="rounded-xl bg-slate-50 p-3 text-sm"><div className="flex gap-2 items-center"><Clock3 size={15}/>رقم العميل: <b dir="ltr">{c.pending_phone||"لم يحدد"}</b></div><div className="text-xs text-slate-500 mt-1">الرقم المعتمد: {c.display_phone||"بانتظار الاعتماد"} · {c.otp_sent_at?"آخر إرسال: "+new Date(c.otp_sent_at).toLocaleString():"لم يرسل رمز"}</div></div><button className="btn-primary" disabled={busy||!ids[c.id]?.phone_number_id&&!c.phone_number_id} onClick={()=>void requestOtp(c)}><Send size={16}/>اعتماد بيانات Meta وإرسال رمز SMS</button></>:<><div><label className="label">عنوان المرسل المعتمد في Resend</label><input type="email" className="field mt-1" dir="ltr" value={(email[c.id]?.email_address??c.email_address)||""} onChange={e=>setEmail(v=>({...v,[c.id]:{email_address:e.target.value,api_key:v[c.id]?.api_key||"",webhook_secret:v[c.id]?.webhook_secret||""}}))}/></div><div><label className="label">Resend API Key</label><input type="password" className="field mt-1" dir="ltr" value={email[c.id]?.api_key||""} onChange={e=>setEmail(v=>({...v,[c.id]:{email_address:v[c.id]?.email_address??c.email_address??"",api_key:e.target.value,webhook_secret:v[c.id]?.webhook_secret||""}}))} placeholder="re_..."/></div><div><label className="label">سر Webhook للبريد (24 حرفاً على الأقل)</label><input type="password" className="field mt-1" dir="ltr" value={email[c.id]?.webhook_secret||""} onChange={e=>setEmail(v=>({...v,[c.id]:{email_address:v[c.id]?.email_address??c.email_address??"",api_key:v[c.id]?.api_key||"",webhook_secret:e.target.value}}))}/></div><button className="btn-primary" disabled={busy} onClick={()=>void saveEmail(c)}><Mail size={16}/>حفظ أسرار البريد وتفعيله</button></>}
+  </section>)}
+ </div>;
+}
