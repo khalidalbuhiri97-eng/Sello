@@ -237,3 +237,67 @@ drop policy if exists sello_invoice_files_accounting_delete on storage.objects;
 create policy sello_invoice_files_accounting_delete on storage.objects
 for delete to authenticated
 using (bucket_id='sello-invoices' and private.has_tenant_role(((storage.foldername(name))[1])::uuid,array['owner','admin','accountant']::text[]));
+
+-- Provider event and quote idempotency; existing non-null identifiers remain unique per tenant.
+create unique index if not exists messages_tenant_provider_message_uidx
+ on public.messages(tenant_id,provider_message_id) where provider_message_id is not null;
+create unique index if not exists quotes_tenant_idempotency_uidx
+ on public.quotes(tenant_id,idempotency_key) where idempotency_key is not null;
+
+-- Service-role-only quote transaction. The server owns all arithmetic and catalog lookups.
+create or replace function public.create_quote_for_agent(
+ p_tenant_id uuid,p_lead_id uuid,p_items jsonb,p_requested_discount_percent numeric default 0,
+ p_notes text default null,p_idempotency_key text default null
+) returns jsonb language plpgsql security invoker set search_path=pg_catalog,public,private as $$
+declare
+ v_tenant public.tenants%rowtype; v_quote_id uuid; v_quote_number bigint;
+ v_subtotal numeric(14,2); v_discount_percent numeric(7,4); v_discount numeric(14,2);
+ v_tax numeric(14,2); v_total numeric(14,2); v_tax_percent numeric(7,4); v_existing public.quotes%rowtype;
+begin
+ if current_user not in ('service_role','postgres') then raise exception 'service role required' using errcode='42501'; end if;
+ if jsonb_typeof(p_items)<>'array' or jsonb_array_length(p_items)=0 then raise exception 'items must be a non-empty array'; end if;
+ if p_requested_discount_percent is null or p_requested_discount_percent not between 0 and 100 then raise exception 'discount must be between 0 and 100'; end if;
+ if p_idempotency_key is not null then
+  select * into v_existing from public.quotes where tenant_id=p_tenant_id and idempotency_key=p_idempotency_key;
+  if found then return jsonb_build_object('quote_id',v_existing.id,'quote_number',v_existing.quote_number,
+   'subtotal',v_existing.subtotal,'discount_amount',v_existing.discount_amount,'tax_amount',v_existing.tax_amount,
+   'total',v_existing.total,'currency_code',v_existing.currency_code,'duplicate',true,
+   'escalation_required',v_existing.requested_discount_percent>v_existing.applied_discount_percent); end if;
+ end if;
+ select * into v_tenant from public.tenants where id=p_tenant_id and is_active for update;
+ if not found then raise exception 'tenant not found or inactive'; end if;
+ if not exists(select 1 from public.leads where id=p_lead_id and tenant_id=p_tenant_id) then raise exception 'lead not found in tenant'; end if;
+ if exists(select 1 from jsonb_to_recordset(p_items) x(product_id uuid,quantity numeric) where product_id is null or quantity is null or quantity<=0) then raise exception 'each item requires product_id and positive quantity'; end if;
+ if exists(select 1 from jsonb_to_recordset(p_items) x(product_id uuid,quantity numeric) group by product_id having count(*)>1) then raise exception 'duplicate product_id'; end if;
+ if exists(select 1 from jsonb_to_recordset(p_items) x(product_id uuid,quantity numeric)
+  left join public.catalog_items c on c.id=x.product_id and c.tenant_id=p_tenant_id and c.is_available where c.id is null) then raise exception 'unavailable or cross-tenant product'; end if;
+ select round(sum(c.unit_price*x.quantity),2) into v_subtotal
+ from jsonb_to_recordset(p_items) x(product_id uuid,quantity numeric)
+ join public.catalog_items c on c.id=x.product_id and c.tenant_id=p_tenant_id and c.is_available;
+ v_discount_percent:=least(p_requested_discount_percent,v_tenant.max_discount_percent);
+ v_discount:=round(v_subtotal*v_discount_percent/100,2);
+ v_tax_percent:=coalesce(v_tenant.default_tax_percent,0);
+ v_tax:=round((v_subtotal-v_discount)*v_tax_percent/100,2);
+ v_total:=v_subtotal-v_discount+v_tax;
+ insert into public.quotes(tenant_id,lead_id,currency_code,subtotal,requested_discount_percent,
+  applied_discount_percent,discount_amount,tax_percent,tax_amount,total,notes,created_by,idempotency_key)
+ values(p_tenant_id,p_lead_id,v_tenant.currency_code,v_subtotal,p_requested_discount_percent,
+  v_discount_percent,v_discount,v_tax_percent,v_tax,v_total,p_notes,null,p_idempotency_key)
+ returning id,quote_number into v_quote_id,v_quote_number;
+ insert into public.quote_items(tenant_id,quote_id,catalog_item_id,item_name,sku,quantity,unit_price,line_total)
+ select p_tenant_id,v_quote_id,c.id,c.name,c.sku,x.quantity,c.unit_price,round(c.unit_price*x.quantity,2)
+ from jsonb_to_recordset(p_items) x(product_id uuid,quantity numeric)
+ join public.catalog_items c on c.id=x.product_id and c.tenant_id=p_tenant_id and c.is_available;
+ if p_requested_discount_percent>v_tenant.max_discount_percent then
+  update public.leads set stage='negotiating',updated_at=now() where id=p_lead_id and tenant_id=p_tenant_id;
+  update public.conversations set is_human_takeover=true,takeover_at=now(),updated_at=now()
+  where tenant_id=p_tenant_id and lead_id=p_lead_id and status='open';
+ end if;
+ return jsonb_build_object('quote_id',v_quote_id,'quote_number',v_quote_number,'tenant_id',p_tenant_id,
+  'lead_id',p_lead_id,'currency_code',v_tenant.currency_code,'subtotal',v_subtotal,
+  'requested_discount_percent',p_requested_discount_percent,'applied_discount_percent',v_discount_percent,
+  'discount_amount',v_discount,'tax_percent',v_tax_percent,'tax_amount',v_tax,'total',v_total,
+  'duplicate',false,'escalation_required',p_requested_discount_percent>v_tenant.max_discount_percent);
+end; $$;
+revoke all on function public.create_quote_for_agent(uuid,uuid,jsonb,numeric,text,text) from public,anon,authenticated;
+grant execute on function public.create_quote_for_agent(uuid,uuid,jsonb,numeric,text,text) to service_role;
