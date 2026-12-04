@@ -1,4 +1,5 @@
 import React,{useCallback,useEffect,useMemo,useState} from "react";
+import {getFunctionErrorMessage} from "../lib/functionError";
 import {Mail,MessageCircle,Send,Settings,ArrowLeft,CheckCircle2,Clock3,ShieldCheck,Paperclip,RefreshCw,UserRound,Bot,Hand,Power,Save,AlertCircle,ExternalLink} from "lucide-react";
 
 type Platform="whatsapp"|"telegram"|"email";
@@ -92,7 +93,8 @@ export function SallouInboxWorkspace({supabase,tenantId,tenantName}:{supabase:an
   e.preventDefault();if(!channel)return;setBusy(true);setError("");setNotice("");
   try{
    const {data,error}=await supabase.functions.invoke("admin-meta-otp",{body:{action:"verify_otp",tenant_id:tenantId,channel_id:channel.id,code,registration_pin:registrationPin}});
-   if(error||data?.error)throw new Error(data?.error||error?.message||"فشل التحقق");
+   if(error)throw new Error(await getFunctionErrorMessage(error,"فشل التحقق من رقم واتساب."));
+   if(data?.error)throw new Error(data.error);
    setCode("");setRegistrationPin("");setNotice(data.message||"تم اعتماد واتساب.");await reloadChannels();setMode("chat");
   }catch(e){setError(e instanceof Error?e.message:"تعذر التحقق من الرقم.");}
   finally{setBusy(false);}
@@ -101,7 +103,8 @@ export function SallouInboxWorkspace({supabase,tenantId,tenantName}:{supabase:an
   e.preventDefault();if(!selected||!draft.trim())return;setBusy(true);setError("");
   try{
    const {data,error}=await supabase.functions.invoke("send-manual-reply",{body:{tenant_id:tenantId,conversation_id:selected.id,message:draft.trim()}});
-   if(error||data?.error)throw new Error(data?.error||error?.message||"تعذر إرسال الرسالة");
+   if(error)throw new Error(await getFunctionErrorMessage(error,"تعذر إرسال الرسالة."));
+   if(data?.error)throw new Error(data.error);
    setDraft("");await reloadMessages(selected.id);await reloadConversations();
   }catch(e){setError(e instanceof Error?e.message:"تعذر إرسال الرد.");}
   finally{setBusy(false);}
