@@ -1,0 +1,71 @@
+import React,{useEffect,useState} from "react";
+import {Plus,Save,BookOpen,Boxes,Trash2,AlertCircle,CheckCircle2} from "lucide-react";
+export function CatalogAndDynamicFieldsManager({supabase,tenantId,currencyCode="USD"}:{supabase:any;tenantId:string;currencyCode?:string}){
+ const [items,setItems]=useState<any[]>([]),[fields,setFields]=useState<any[]>([]),[docs,setDocs]=useState<any[]>([]);
+ const [form,setForm]=useState({name:"",sku:"",category:"",description:"",item_type:"product",unit_price:"0",keywords:""});
+ const [values,setValues]=useState<Record<string,any>>({});
+ const [field,setField]=useState({field_label:"",field_key:"",field_purpose:"",field_type:"text",applies_to:"catalog"});
+ const [doc,setDoc]=useState({title:"",document_type:"text",content:""});
+ const [busy,setBusy]=useState(false),[notice,setNotice]=useState(""),[error,setError]=useState("");
+ const load=async()=>{
+  const [a,b,c]=await Promise.all([
+   supabase.from("catalog_items").select("*").eq("tenant_id",tenantId).order("created_at",{ascending:false}),
+   supabase.from("tenant_custom_field_definitions").select("*").eq("tenant_id",tenantId).eq("is_active",true).order("created_at"),
+   supabase.from("tenant_training_docs").select("id,title,document_type,created_at").eq("tenant_id",tenantId).eq("is_active",true).order("created_at",{ascending:false})
+  ]);
+  if(a.error||b.error||c.error)setError(a.error?.message||b.error?.message||c.error?.message||"تعذر تحميل البيانات");
+  setItems(a.data||[]);setFields(b.data||[]);setDocs(c.data||[]);
+ };
+ useEffect(()=>{void load();},[tenantId]);
+ const addField=async(e:React.FormEvent)=>{e.preventDefault();setBusy(true);setError("");setNotice("");
+  const key=field.field_key.trim()||field.field_label.trim().toLowerCase().replace(/[^\p{L}\p{N}]+/gu,"_").replace(/^_|_$/g,"");
+  const {error}=await supabase.from("tenant_custom_field_definitions").insert({...field,field_key:key,tenant_id:tenantId});
+  if(error)setError(error.message);else{setNotice("تم إنشاء الحقل الديناميكي وتفعيله فوراً.");setField({field_label:"",field_key:"",field_purpose:"",field_type:"text",applies_to:"catalog"});await load();}
+  setBusy(false);
+ };
+ const saveItem=async(e:React.FormEvent)=>{e.preventDefault();setBusy(true);setError("");setNotice("");
+  const attrs:Record<string,any>={};
+  for(const f of fields.filter(x=>x.applies_to==="catalog"||x.applies_to==="both")){
+   const v=values[f.field_key];if(v!==undefined&&v!=="")attrs[f.field_key]=f.field_type==="number"?Number(v):f.field_type==="boolean"?Boolean(v):f.field_type==="list"?String(v).split(",").map((x:string)=>x.trim()).filter(Boolean):v;
+  }
+  const {error}=await supabase.from("catalog_items").insert({tenant_id:tenantId,name:form.name,sku:form.sku||null,category:form.category,description:form.description,item_type:form.item_type,unit:"unit",unit_price:Number(form.unit_price),currency_code:currencyCode,is_available:true,keywords:form.keywords.split(",").map(x=>x.trim()).filter(Boolean),custom_attributes:attrs});
+  if(error)setError(error.message);else{setNotice("تم حفظ العنصر مع الحقول الإضافية.");setForm({name:"",sku:"",category:"",description:"",item_type:"product",unit_price:"0",keywords:""});setValues({});await load();}
+  setBusy(false);
+ };
+ const saveDoc=async(e:React.FormEvent)=>{e.preventDefault();setBusy(true);setError("");const {error}=await supabase.from("tenant_training_docs").insert({...doc,tenant_id:tenantId,created_by:(await supabase.auth.getUser()).data.user?.id});
+  if(error)setError(error.message);else{setNotice("تم حفظ المستند في قاعدة معرفة الشركة.");setDoc({title:"",document_type:"text",content:""});await load();}setBusy(false);
+ };
+ return <div className="space-y-5" dir="rtl">
+  <section className="panel"><div className="panel-head"><div><h2 className="font-black flex items-center gap-2"><Boxes size={18}/>المنتجات والخدمات والحقول المخصصة</h2><p className="text-xs text-slate-400 mt-1">كل قيمة تحفظ ضمن tenant_id الخاص بشركتك.</p></div></div>
+   <form onSubmit={saveItem} className="p-5 grid sm:grid-cols-2 gap-3">
+    <div><label className="label">اسم المنتج / الخدمة</label><input required className="field mt-1" value={form.name} onChange={e=>setForm({...form,name:e.target.value})}/></div>
+    <div><label className="label">رمز SKU</label><input className="field mt-1" value={form.sku} onChange={e=>setForm({...form,sku:e.target.value})}/></div>
+    <div><label className="label">الفئة</label><input className="field mt-1" value={form.category} onChange={e=>setForm({...form,category:e.target.value})}/></div>
+    <div><label className="label">النوع</label><select className="field mt-1" value={form.item_type} onChange={e=>setForm({...form,item_type:e.target.value})}><option value="product">منتج</option><option value="service">خدمة</option></select></div>
+    <div><label className="label">السعر ({currencyCode})</label><input required type="number" min="0" step="0.01" className="field mt-1" value={form.unit_price} onChange={e=>setForm({...form,unit_price:e.target.value})}/></div>
+    <div><label className="label">كلمات مفتاحية (بفواصل)</label><input className="field mt-1" value={form.keywords} onChange={e=>setForm({...form,keywords:e.target.value})}/></div>
+    <div className="sm:col-span-2"><label className="label">الوصف التفصيلي</label><textarea className="field mt-1 min-h-20" value={form.description} onChange={e=>setForm({...form,description:e.target.value})}/></div>
+    {fields.filter(f=>f.applies_to==="catalog"||f.applies_to==="both").map(f=><div key={f.id}><label className="label">{f.field_label}</label><p className="text-[11px] text-slate-400 mb-1">{f.field_purpose}</p>{f.field_type==="boolean"?<select className="field" value={values[f.field_key]===true?"true":values[f.field_key]===false?"false":""} onChange={e=>setValues({...values,[f.field_key]:e.target.value==="true"})}><option value="">غير محدد</option><option value="true">نعم</option><option value="false">لا</option></select>:<input className="field" type={f.field_type==="number"?"number":"text"} value={values[f.field_key]??""} onChange={e=>setValues({...values,[f.field_key]:e.target.value})} placeholder={f.field_type==="list"?"أدخل القيم مفصولة بفواصل":""}/>}</div>)}
+    <button disabled={busy} className="btn-primary sm:col-span-2"><Plus size={17}/>إضافة المنتج إلى الكتالوج</button>
+   </form>
+   <div className="border-t border-slate-100 divide-y divide-slate-100">{items.map(i=><div key={i.id} className="p-4 flex flex-wrap items-center gap-3"><div className="flex-1 min-w-0"><div className="font-bold text-sm">{i.name}</div><div className="text-xs text-slate-400">{i.category||i.sku||i.description}</div><div className="text-[11px] text-slate-500 mt-1">{Object.keys(i.custom_attributes||{}).length} حقول مخصصة</div></div><strong className="tabular-nums">{Number(i.unit_price).toFixed(2)} {i.currency_code}</strong><span className={i.is_available?"pill-green":"pill"}>{i.is_available?"متاح":"غير متاح"}</span></div>)}{!items.length&&<p className="empty">لا توجد عناصر كتالوج حتى الآن.</p>}</div>
+  </section>
+  <section className="panel"><div className="panel-head"><div><h3 className="font-bold">إضافة حقل جديد</h3><p className="text-xs text-slate-400 mt-1">يظهر مباشرة في نموذج إضافة وتعديل المنتجات.</p></div><Plus size={18}/></div>
+   <form onSubmit={addField} className="p-5 grid sm:grid-cols-2 gap-3">
+    <div><label className="label">اسم الحقل</label><input required className="field mt-1" value={field.field_label} onChange={e=>setField({...field,field_label:e.target.value})} placeholder="مثلاً: مدة الضمان"/></div>
+    <div><label className="label">المفتاح البرمجي (اختياري)</label><input className="field mt-1" dir="ltr" value={field.field_key} onChange={e=>setField({...field,field_key:e.target.value})} placeholder="warranty_period"/></div>
+    <div className="sm:col-span-2"><label className="label">ماهية الحقل ودوره</label><textarea required className="field mt-1" value={field.field_purpose} onChange={e=>setField({...field,field_purpose:e.target.value})} placeholder="اشرح ما الذي يمثله هذا الحقل وكيف ينبغي للوكيل استخدامه."/></div>
+    <div><label className="label">نوع البيانات</label><select className="field mt-1" value={field.field_type} onChange={e=>setField({...field,field_type:e.target.value})}><option value="text">نص</option><option value="number">رقم</option><option value="boolean">نعم / لا</option><option value="list">قائمة</option></select></div>
+    <div><label className="label">ينطبق على</label><select className="field mt-1" value={field.applies_to} onChange={e=>setField({...field,applies_to:e.target.value})}><option value="catalog">الكتالوج</option><option value="lead">العملاء</option><option value="both">الاثنان</option></select></div>
+    <button disabled={busy} className="btn-primary sm:col-span-2"><Save size={16}/>حفظ الحقل فوراً</button>
+   </form>
+   <div className="px-5 pb-5 flex flex-wrap gap-2">{fields.map(f=><span key={f.id} className="pill">{f.field_label} · {f.field_type}</span>)}</div>
+  </section>
+  <section className="panel"><div className="panel-head"><div><h3 className="font-bold flex items-center gap-2"><BookOpen size={18}/>مستندات تدريب الشركة</h3><p className="text-xs text-slate-400 mt-1">سياسات، تعريفات، أسئلة شائعة ومعلومات المنتج.</p></div></div>
+   <form onSubmit={saveDoc} className="p-5 space-y-3"><input required className="field" placeholder="عنوان المستند" value={doc.title} onChange={e=>setDoc({...doc,title:e.target.value})}/><select className="field" value={doc.document_type} onChange={e=>setDoc({...doc,document_type:e.target.value})}><option value="text">نص تدريبي</option><option value="faq">أسئلة شائعة</option><option value="policy">سياسة</option><option value="url">محتوى رابط</option></select><textarea required className="field min-h-32" placeholder="الصق محتوى المستند أو التعريفات هنا..." value={doc.content} onChange={e=>setDoc({...doc,content:e.target.value})}/><button disabled={busy} className="btn-primary"><Plus size={16}/>حفظ المستند</button></form>
+   <div className="divide-y divide-slate-100">{docs.map(d=><div key={d.id} className="p-4 text-sm flex justify-between"><span>{d.title}</span><span className="text-xs text-slate-400">{d.document_type}</span></div>)}</div>
+  </section>
+  {notice&&<div className="p-3 rounded-xl bg-emerald-50 text-emerald-800 text-sm flex gap-2"><CheckCircle2 size={16}/>{notice}</div>}
+  {error&&<div className="p-3 rounded-xl bg-red-50 text-red-700 text-sm flex gap-2"><AlertCircle size={16}/>{error}</div>}
+ </div>;
+}
