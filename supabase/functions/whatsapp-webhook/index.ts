@@ -28,11 +28,8 @@ async function processInvoiceMedia(db:any,channel:any,external:string,providerId
  const key=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
  const result=await fetch(Deno.env.get("SUPABASE_URL")+"/functions/v1/extract-invoice",{method:"POST",headers:{Authorization:"Bearer "+key,apikey:key,"Content-Type":"application/json"},body:JSON.stringify({tenant_id:channel.tenant_id,storage_path:storagePath,source:"whatsapp",file_name:String(meta.filename||mediaId),mime_type:mime,idempotency_key:"whatsapp-invoice:"+providerId})});
  const data=await result.json().catch(()=>({}));
- const reply=result.ok&&data.invoice
-  ? (data.invoice.needs_human_review?"استلمنا الفاتورة. توجد حقول أو فروقات تحتاج مراجعة بشرية قبل اعتمادها.":"تم استخراج الفاتورة وفحص حساباتها.")+"
-رقم الفاتورة: "+(data.invoice.invoice_number||"غير واضح")+"
-الإجمالي: "+data.invoice.total+" "+data.invoice.currency_code+"
-الثقة: "+Math.round(Number(data.invoice.overall_confidence||data.invoice.confidence||0)*100)+"%"
+  const reply=result.ok&&data.invoice
+  ? (data.invoice.needs_human_review?"استلمنا الفاتورة. توجد حقول أو فروقات تحتاج مراجعة بشرية قبل اعتمادها.":"تم استخراج الفاتورة وفحص حساباتها.")+"\nرقم الفاتورة: "+(data.invoice.invoice_number||"غير واضح")+"\nالإجمالي: "+data.invoice.total+" "+data.invoice.currency_code+"\nالثقة: "+Math.round(Number(data.invoice.overall_confidence||data.invoice.confidence||0)*100)+"%"
   : "استلمنا الفاتورة، لكن تعذر استخراجها الآن. احتفظنا بالملف للمراجعة.";
  await sendOutbound(db,channel,"whatsapp",external,reply,{...conversation,last_inbound_at:new Date().toISOString()},lead,"automatic","service","invoice-reply:"+providerId);
  await db.from("messages").update({media_url:storagePath,payload:{...m,invoice_extraction:data}}).eq("tenant_id",channel.tenant_id).eq("provider_message_id",providerId);
