@@ -363,8 +363,7 @@ Deno.serve(async (req: Request) => {
 
   try {
     const db = adminClient();
-    const centralResult = await db.schema("private").from("central_telegram_bot_credentials")
-      .select("bot_token,webhook_secret,bot_id,bot_username").eq("singleton", true).maybeSingle();
+    const centralResult = await db.rpc("admin_get_central_telegram_credentials");
     const central = centralResult.data;
     if (centralResult.error || !central?.bot_token || !central?.webhook_secret) {
       return telegramJson({ ok: true, ignored: true, reason: "central_bot_not_configured" });
