@@ -39,6 +39,7 @@ export function PlatformAdminPanel({supabase,permissions=[],isSuperAdmin=false}:
   {id:"overview" as Section,label:"الرئيسية",icon:LayoutDashboard,show:true,group:"الرئيسية"},
   {id:"companies" as Section,label:"الشركات",icon:Building2,show:canCompanies,group:"إدارة المنصة"},
   {id:"analytics" as Section,label:"التحليلات",icon:BarChart3,show:canCompanies,group:"إدارة المنصة"},
+  {id:"channels" as Section,label:"مركز القنوات",icon:Radio,show:canChannels||canIntegrations,group:"القنوات والتكاملات"},
   {id:"whatsapp" as Section,label:"WhatsApp",icon:MessageCircle,show:canChannels,group:"القنوات والتكاملات"},
   {id:"email" as Section,label:"البريد الإلكتروني",icon:Mail,show:canChannels,group:"القنوات والتكاملات"},
   {id:"telegram" as Section,label:"Telegram",icon:Send,show:canIntegrations||canChannels,group:"القنوات والتكاملات"},
