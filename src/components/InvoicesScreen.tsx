@@ -157,7 +157,7 @@ export function InvoicesScreen({ supabase, tenantId, userId, currencyCode }: Pro
     setNotice("");
     try {
       const { data: sessionData } = await supabase.auth.getSession();
-      const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || import.meta.env.VITE_SUPABASE_ANON_KEY;
+      const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || import.meta.env.VITE_SUPABASE_ANON_KEY || "";
       const response = await fetch(import.meta.env.VITE_SUPABASE_URL + "/functions/v1/export-excel-template", {
         method: "POST",
         headers: {
