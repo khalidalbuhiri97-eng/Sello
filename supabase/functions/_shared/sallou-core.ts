@@ -16,20 +16,22 @@ export async function getTenant(db:any,tenantId:string){
  if(error) throw error; return data;
 }
 export async function getOrCreateLead(db:any,tenantId:string,platform:string,externalId:string,name:string|null,username:string|null){
- let q=db.from("leads").select("id,tenant_id,phone_e164,full_name").eq("tenant_id",tenantId);
- if(platform==="whatsapp") q=q.eq("phone_e164","+"+externalId.replace(/^\+/,""));
+ const normalized=platform==="whatsapp"?"+"+externalId.replace(/^\\+/,""):externalId.toLowerCase();
+ let q=db.from("leads").select("id,tenant_id,phone_e164,full_name,email,external_customer_id").eq("tenant_id",tenantId);
+ if(platform==="whatsapp")q=q.eq("phone_e164",normalized);
+ else if(platform==="email")q=q.eq("email",normalized);
  else q=q.eq("external_customer_id",externalId);
- let {data}=await q.maybeSingle();
- if(data) return data;
- const payload:any={tenant_id:tenantId,full_name:name,source:platform,stage:"new",external_customer_id:platform==="telegram"?externalId:null,username};
- if(platform==="whatsapp") payload.phone_e164="+"+externalId.replace(/^\+/,"");
+ const found=await q.maybeSingle();if(found.error)throw found.error;if(found.data)return found.data;
+ const payload:any={tenant_id:tenantId,full_name:name,source:platform,stage:"new",external_customer_id:platform==="telegram"||platform==="email"?externalId:null,username};
+ if(platform==="whatsapp")payload.phone_e164=normalized;
+ else if(platform==="email"){payload.email=normalized;payload.phone_e164="email:"+normalized;}
  else payload.phone_e164="telegram:"+externalId;
- const ins=await db.from("leads").insert(payload).select("id,tenant_id,phone_e164,full_name").single();
- if(ins.error && ins.error.code==="23505"){
-  const retry=await db.from("leads").select("id,tenant_id,phone_e164,full_name").eq("tenant_id",tenantId).eq(platform==="whatsapp"?"phone_e164":"external_customer_id",platform==="whatsapp"?"+"+externalId.replace(/^\+/,""):externalId).single();
-  if(retry.error) throw retry.error; return retry.data;
+ const inserted=await db.from("leads").insert(payload).select("id,tenant_id,phone_e164,full_name,email,external_customer_id").single();
+ if(inserted.error&&inserted.error.code==="23505"){
+  const retry=await db.from("leads").select("id,tenant_id,phone_e164,full_name,email,external_customer_id").eq("tenant_id",tenantId).eq(platform==="whatsapp"?"phone_e164":platform==="email"?"email":"external_customer_id",platform==="whatsapp"?normalized:externalId).single();
+  if(retry.error)throw retry.error;return retry.data;
  }
- if(ins.error) throw ins.error; return ins.data;
+ if(inserted.error)throw inserted.error;return inserted.data;
 }
 export async function getConversation(db:any,channel:Channel,platform:string,lead:any,externalId:string){
  let {data}=await db.from("conversations").select("id,is_human_takeover,auto_reply_enabled,last_inbound_at")
@@ -48,28 +50,33 @@ export async function saveInbound(db:any,channel:Channel,platform:string,convers
  await db.from("conversations").update({last_inbound_at:new Date().toISOString()}).eq("id",conversation.id).eq("tenant_id",channel.tenant_id);
 }
 export function messageCost(channel:Channel,platform:string,category:string){
- if(platform==="telegram") return {base:Number(channel.telegram_message_cost||0),markup:0,total:Number(channel.telegram_message_cost||0)};\n if(platform==="email") return {base:Number(channel.email_message_cost||0),markup:0,total:Number(channel.email_message_cost||0)};
- const base=category==="service"?Number(channel.meta_base_cost||0):category==="utility"?Number(channel.meta_base_cost||0):0;
+ if(platform==="telegram")return {base:Number(channel.telegram_message_cost||0),markup:0,total:Number(channel.telegram_message_cost||0)};
+ if(platform==="email")return {base:Number(channel.email_message_cost||0),markup:0,total:Number(channel.email_message_cost||0)};
+ const base=category==="service"||category==="utility"?Number(channel.meta_base_cost||0):0;
  const markup=base*(Number(channel.markup_percentage||0)/100)+Number(channel.per_message_markup_amount||0);
  return {base,markup,total:base+markup};
 }
 export async function sendOutbound(db:any,channel:Channel,platform:string,recipient:string,body:string,conversation:any,lead:any,mode:"automatic"|"manual",category="service",idempotencyKey?:string){
  let provider:any,ok=false;
  if(platform==="whatsapp"){
-  if(category!=="service") throw new Error("Messages outside the 24-hour customer service window require an approved WhatsApp template.");
-  const v=Deno.env.get("WHATSAPP_GRAPH_API_VERSION")||"v22.0";
-  const res=await fetch("https://graph.facebook.com/"+v+"/"+channel.phone_number_id+"/messages",{method:"POST",headers:{Authorization:"Bearer "+channel.access_token,"Content-Type":"application/json"},body:JSON.stringify({messaging_product:"whatsapp",to:recipient.replace(/^\+/,""),type:"text",text:{body}})});
-  provider=await res.json().catch(()=>({})); ok=res.ok;
- }else{
-  const res=await fetch("https://api.telegram.org/bot"+channel.telegram_bot_token+"/sendMessage",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({chat_id:recipient,text:body,disable_web_page_preview:true})});
-  provider=await res.json().catch(()=>({})); ok=res.ok&&provider.ok===true;
- }
- if(!ok) throw new Error(provider?.error?.message||provider?.description||"Provider rejected outbound message");
+  if(category!=="service")throw new Error("Messages outside the 24-hour customer service window require an approved WhatsApp template.");
+  const version=Deno.env.get("WHATSAPP_GRAPH_API_VERSION")||"v22.0";
+  const response=await fetch("https://graph.facebook.com/"+version+"/"+channel.phone_number_id+"/messages",{method:"POST",headers:{Authorization:"Bearer "+channel.access_token,"Content-Type":"application/json"},body:JSON.stringify({messaging_product:"whatsapp",to:recipient.replace(/^\\+/,""),type:"text",text:{body}})});
+  provider=await response.json().catch(()=>({}));ok=response.ok;
+ }else if(platform==="telegram"){
+  const response=await fetch("https://api.telegram.org/bot"+channel.telegram_bot_token+"/sendMessage",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({chat_id:recipient,text:body,disable_web_page_preview:true})});
+  provider=await response.json().catch(()=>({}));ok=response.ok&&provider.ok===true;
+ }else if(platform==="email"){
+  if(!channel.smtp_or_api_key||!channel.email_address)throw new Error("Email sender is not configured by the platform administrator.");
+  const response=await fetch("https://api.resend.com/emails",{method:"POST",headers:{Authorization:"Bearer "+channel.smtp_or_api_key,"Content-Type":"application/json"},body:JSON.stringify({from:(channel.display_name||"Sallou")+" <"+channel.email_address+">",to:[recipient],subject:"Re: استفساركم",text:body})});
+  provider=await response.json().catch(()=>({}));ok=response.ok;
+ }else throw new Error("Unsupported messaging channel");
+ if(!ok)throw new Error(provider?.error?.message||provider?.message||provider?.description||"Provider rejected outbound message");
  const id=platform==="whatsapp"?provider?.messages?.[0]?.id:platform==="telegram"?String(provider?.result?.message_id||""):String(provider?.id||"");
  const cost=messageCost(channel,platform,category);
  const tenantCurrency=await db.from("tenants").select("currency_code").eq("id",channel.tenant_id).maybeSingle();
  const {error}=await db.rpc("record_message_cost",{p_tenant_id:channel.tenant_id,p_conversation_id:conversation.id,p_lead_id:lead.id,p_direction:"outbound",p_sender_type:mode==="manual"?"human":"agent",p_body:body,p_platform:platform,p_category:category,p_sender_mode:mode,p_provider_message_id:id||null,p_provider_chat_id:recipient,p_meta_base_cost:cost.base,p_markup_amount:cost.markup,p_billed_cost:cost.total,p_currency_code:tenantCurrency.data?.currency_code||"USD",p_payload:provider,p_idempotency_key:idempotencyKey||null});
- if(error) console.error("Message cost ledger write failed",error.message);
+ if(error)console.error("Message cost ledger write failed",error.message);
  return {provider,id,cost};
 }
 export async function answerCustomer(db:any,channel:Channel,platform:string,recipient:string,text:string,conversation:any,lead:any,providerId:string){
