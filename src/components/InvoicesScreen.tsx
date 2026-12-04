@@ -19,15 +19,6 @@ const money = (value: number, currency: string) => new Intl.NumberFormat("en-US"
   style: "currency", currency: currency || "USD", maximumFractionDigits: 2,
 }).format(Number(value || 0));
 const round2 = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
-const base64File = (file: File) => new Promise<string>((resolve, reject) => {
-  const reader = new FileReader();
-  reader.onerror = () => reject(new Error("تعذر قراءة الملف."));
-  reader.onload = () => {
-    const result = String(reader.result || "");
-    resolve(result.includes(",") ? result.split(",")[1] : result);
-  };
-  reader.readAsDataURL(file);
-});
 
 export function InvoicesScreen({ supabase, tenantId, userId, currencyCode }: Props) {
   const [invoices, setInvoices] = useState<Invoice[]>([]);
@@ -94,11 +85,17 @@ export function InvoicesScreen({ supabase, tenantId, userId, currencyCode }: Pro
     if (file.size > 20 * 1024 * 1024) { setNotice("الحد الأقصى لحجم الملف 20 ميجابايت."); return; }
     setUploading(true); setNotice("");
     try {
-      const encoded = await base64File(file);
+      const uploadId = crypto.randomUUID();
+      const extension = file.type === "application/pdf" ? "pdf" : file.type === "image/jpeg" ? "jpg" : file.type.split("/")[1];
+      const storagePath = tenantId + "/" + uploadId + "/source." + extension;
+      const { error: uploadError } = await supabase.storage.from("sello-invoices").upload(storagePath, file, {
+        contentType: file.type, upsert: false,
+      });
+      if (uploadError) throw uploadError;
       const { data, error } = await supabase.functions.invoke("extract-invoice", {
         body: {
-          tenant_id: tenantId, file_base64: encoded, mime_type: file.type,
-          file_name: file.name, source: "upload", idempotency_key: "invoice-upload:" + crypto.randomUUID(),
+          tenant_id: tenantId, storage_path: storagePath, mime_type: file.type,
+          file_name: file.name, source: "upload", idempotency_key: "invoice-upload:" + uploadId,
         },
       });
       if (error) throw error;
