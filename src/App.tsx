@@ -1,276 +1,33 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Building2, MessageSquareText, Package, RefreshCw } from 'lucide-react';
-import { CatalogScreen } from './components/CatalogScreen';
-import { ConversationsScreen } from './components/ConversationsScreen';
-import { SupabaseAlertScreen } from './components/SupabaseAlertScreen';
-import { TenantSettingsScreen } from './components/TenantSettingsScreen';
-import { classifySupabaseError, supabaseEnvStatus } from './lib/supabase';
-import { fetchTenants } from './services/tenantService';
-import type { AppTab, Tenant } from './types/database';
-
-const SELECTED_TENANT_STORAGE_KEY = 'sello_selected_tenant_id';
-
-export default function App() {
-  const [activeTab, setActiveTab] = useState<AppTab>('conversations');
-  const [tenants, setTenants] = useState<Tenant[]>([]);
-  const [selectedTenantId, setSelectedTenantId] = useState<string | null>(() => {
-    try {
-      return localStorage.getItem(SELECTED_TENANT_STORAGE_KEY);
-    } catch {
-      return null;
-    }
-  });
-
-  const [bootLoading, setBootLoading] = useState(supabaseEnvStatus.isConfigured);
-  const [dbError, setDbError] = useState<{
-    mode: 'missing_tables' | 'connection_error';
-    message: string;
-  } | null>(null);
-
-  const loadInitialTenants = useCallback(async () => {
-    if (!supabaseEnvStatus.isConfigured) {
-      setBootLoading(false);
-      return;
-    }
-
-    setBootLoading(true);
-    setDbError(null);
-    try {
-      const list = await fetchTenants();
-      setTenants(list);
-      setSelectedTenantId((prev) => {
-        if (prev && list.some((t) => t.id === prev)) return prev;
-        return list[0]?.id ?? null;
-      });
-      if (list.length === 0) {
-        setActiveTab('settings');
-      }
-    } catch (err) {
-      const info = classifySupabaseError(err);
-      setDbError({
-        mode: info.isMissingTable ? 'missing_tables' : 'connection_error',
-        message: info.message,
-      });
-    } finally {
-      setBootLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    loadInitialTenants();
-  }, [loadInitialTenants]);
-
-  useEffect(() => {
-    try {
-      if (selectedTenantId) {
-        localStorage.setItem(SELECTED_TENANT_STORAGE_KEY, selectedTenantId);
-      } else {
-        localStorage.removeItem(SELECTED_TENANT_STORAGE_KEY);
-      }
-    } catch {
-      // Ignore storage errors
-    }
-  }, [selectedTenantId]);
-
-  const selectedTenant = useMemo(
-    () => tenants.find((t) => t.id === selectedTenantId) ?? null,
-    [tenants, selectedTenantId],
-  );
-
-  // 1. Missing VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY alert screen
-  if (!supabaseEnvStatus.isConfigured) {
-    return <SupabaseAlertScreen mode="missing_env" />;
-  }
-
-  // 2. Missing database tables or connection error alert screen
-  if (dbError) {
-    return (
-      <SupabaseAlertScreen
-        mode={dbError.mode}
-        errorMessage={dbError.message}
-        onRetry={loadInitialTenants}
-      />
-    );
-  }
-
-  // 3. Initial loading screen
-  if (bootLoading) {
-    return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6">
-        <div className="text-center space-y-3">
-          <div className="text-xl font-bold text-slate-900 tracking-tight">Sello</div>
-          <p className="text-sm text-slate-500">جاري تحميل بيانات الشركات من Supabase...</p>
-        </div>
-      </div>
-    );
-  }
-
-  const navItems: Array<{ key: AppTab; label: string; icon: typeof MessageSquareText }> = [
-    { key: 'conversations', label: 'المحادثات والعروض', icon: MessageSquareText },
-    { key: 'catalog', label: 'الكتالوج والأسعار', icon: Package },
-    { key: 'settings', label: 'إعداد الشركة', icon: Building2 },
-  ];
-
-  return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col lg:flex-row">
-      {/* Desktop Sidebar (RTL right side) */}
-      <aside className="hidden lg:flex lg:flex-col lg:w-64 lg:shrink-0 bg-white border-l border-slate-200 sticky top-0 h-screen">
-        <div className="h-16 px-6 border-b border-slate-200 flex items-center justify-between">
-          <span className="text-xl font-bold tracking-tight text-slate-900">Sello</span>
-        </div>
-
-        {/* Active Tenant Selector in Sidebar */}
-        <div className="p-4 border-b border-slate-200">
-          <label
-            htmlFor="sidebar-tenant-select"
-            className="block text-xs font-medium text-slate-500 mb-1.5"
-          >
-            الشركة النشطة
-          </label>
-          {tenants.length > 0 ? (
-            <select
-              id="sidebar-tenant-select"
-              value={selectedTenant?.id ?? ''}
-              onChange={(e) => setSelectedTenantId(e.target.value)}
-              className="w-full min-h-[40px] px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600"
-            >
-              {tenants.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
-            </select>
-          ) : (
-            <div className="text-xs text-slate-500 py-1">لا توجد شركات بعد</div>
-          )}
-        </div>
-
-        {/* Sidebar Navigation */}
-        <nav className="flex-1 p-3 space-y-1" aria-label="التنقل الرئيسي">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const active = activeTab === item.key;
-            return (
-              <button
-                key={item.key}
-                type="button"
-                onClick={() => setActiveTab(item.key)}
-                className={`w-full min-h-[44px] px-3.5 py-2.5 rounded-xl text-sm font-medium flex items-center gap-3 transition-colors whitespace-nowrap ${
-                  active
-                    ? 'bg-emerald-50 text-emerald-900 font-semibold'
-                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-                }`}
-              >
-                <Icon
-                  className={`w-5 h-5 shrink-0 ${active ? 'text-emerald-700' : 'text-slate-400'}`}
-                />
-                <span>{item.label}</span>
-              </button>
-            );
-          })}
-        </nav>
-
-        <div className="p-4 border-t border-slate-200">
-          <button
-            type="button"
-            onClick={loadInitialTenants}
-            className="w-full min-h-[40px] px-3 py-2 text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-xl transition-colors inline-flex items-center justify-center gap-2"
-          >
-            <RefreshCw className="w-3.5 h-3.5" />
-            <span>مزامنة البيانات</span>
-          </button>
-        </div>
-      </aside>
-
-      {/* Main Column */}
-      <div className="flex-1 min-w-0 flex flex-col">
-        {/* Compact Mobile Top Bar (48px height, adheres strictly to <=15% sticky cap) */}
-        <header className="lg:hidden sticky top-0 z-30 h-12 px-4 bg-white/95 backdrop-blur-md border-b border-slate-200 flex items-center justify-between gap-4">
-          <span className="text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0">
-            Sello
-          </span>
-
-          <div className="flex items-center gap-2 min-w-0">
-            {tenants.length > 0 && (
-              <select
-                aria-label="تبديل الشركة"
-                value={selectedTenant?.id ?? ''}
-                onChange={(e) => setSelectedTenantId(e.target.value)}
-                className="max-w-[175px] h-9 px-2.5 bg-slate-100 border border-slate-200 rounded-lg text-xs font-semibold text-slate-900 truncate focus:outline-none"
-              >
-                {tenants.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name}
-                  </option>
-                ))}
-              </select>
-            )}
-            <button
-              type="button"
-              onClick={loadInitialTenants}
-              className="h-9 w-9 flex items-center justify-center text-slate-600 hover:text-slate-900 rounded-lg shrink-0"
-              aria-label="تحديث البيانات"
-            >
-              <RefreshCw className="w-4 h-4" />
-            </button>
-          </div>
-        </header>
-
-        {/* Scrollable Content Viewport */}
-        <main className="flex-1 w-full max-w-7xl mx-auto px-4 py-5 sm:px-6 lg:px-8 lg:py-7 pb-24 lg:pb-8">
-          {activeTab === 'conversations' && (
-            <ConversationsScreen
-              tenant={selectedTenant}
-              onGoToSettings={() => setActiveTab('settings')}
-            />
-          )}
-          {activeTab === 'catalog' && (
-            <CatalogScreen
-              tenant={selectedTenant}
-              onGoToSettings={() => setActiveTab('settings')}
-            />
-          )}
-          {activeTab === 'settings' && (
-            <TenantSettingsScreen
-              tenants={tenants}
-              selectedTenant={selectedTenant}
-              onSelectTenant={(id) => setSelectedTenantId(id)}
-              onTenantsUpdated={(nextList, nextSelectedId) => {
-                setTenants(nextList);
-                if (nextSelectedId !== undefined) {
-                  setSelectedTenantId(nextSelectedId);
-                }
-              }}
-            />
-          )}
-        </main>
-      </div>
-
-      {/* Fixed Mobile Bottom Navigation Bar (56px height + safe area) */}
-      <nav
-        className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 pb-safe"
-        aria-label="التنقل السفلي"
-      >
-        <div className="grid grid-cols-3 h-14">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const active = activeTab === item.key;
-            return (
-              <button
-                key={item.key}
-                type="button"
-                onClick={() => setActiveTab(item.key)}
-                className={`flex flex-col items-center justify-center gap-0.5 min-h-[44px] transition-colors ${
-                  active ? 'text-emerald-700 font-semibold' : 'text-slate-500 hover:text-slate-800'
-                }`}
-              >
-                <Icon className="w-5 h-5" />
-                <span className="text-[11px] whitespace-nowrap">{item.label}</span>
-              </button>
-            );
-          })}
-        </div>
-      </nav>
-    </div>
-  );
-}
+import {useEffect,useState} from 'react';
+import {Activity,Bot,Building2,Globe2,LayoutDashboard,LogOut,MessageCircle,Package,Plus,Settings2,Users,WalletCards,X} from 'lucide-react';
+import {supabase,supabaseConfigured} from './lib/supabase';
+import {createTenant,fetchTenants} from './services/tenantService';
+import type {Tenant} from './types/database';
+type Lang='ar'|'en';type Tab='overview'|'inbox'|'leads'|'catalog'|'plans'|'settings';
+const words={ar:{overview:'نظرة عامة',inbox:'المحادثات',leads:'العملاء',catalog:'المنتجات',plans:'الباقات',settings:'الإعدادات',welcome:'مرحباً بك في Sello',subtitle:'منصة ذكية للمبيعات وخدمة العملاء',login:'تسجيل الدخول',signup:'إنشاء حساب',email:'البريد الإلكتروني',password:'كلمة المرور',full:'الاسم الكامل',company:'اسم الشركة',create:'إنشاء مساحة العمل',logout:'تسجيل الخروج',createWorkspace:'أنشئ مساحة عمل شركتك للبدء',conversations:'المحادثات',customers:'العملاء المحتملون',products:'المنتجات النشطة',ai:'رسائل الذكاء الاصطناعي',quick:'إجراءات سريعة',addProduct:'إضافة منتج',connect:'إعداد WhatsApp',recent:'أحدث المحادثات',empty:'لا توجد بيانات بعد. اربط WhatsApp أو أضف منتجاتك للبدء.',price:'السعر',status:'الحالة',active:'نشط',monthly:'شهرياً',members:'أعضاء',messages:'رسالة ذكاء اصطناعي',language:'اللغة',currency:'العملة',save:'حفظ',loading:'جار التحميل…',soon:'قريباً',all:'عرض الكل',secure:'بياناتك معزولة ومحمية لكل شركة.',nameRequired:'أدخل اسم الشركة',error:'حدث خطأ',profile:'ملف الشركة',channel:'قناة WhatsApp',model:'نموذج الذكاء الاصطناعي',plan:'الباقة الحالية',usage:'الاستخدام هذا الشهر',free:'مجانية',authHint:'ادخل إلى مساحة عملك أو أنشئ حساباً جديداً',desc:'وكلاء ذكاء اصطناعي للمبيعات وخدمة العملاء، في مكان واحد.'},en:{overview:'Overview',inbox:'Inbox',leads:'Leads',catalog:'Products',plans:'Plans',settings:'Settings',welcome:'Welcome to Sello',subtitle:'Your intelligent sales and customer support workspace',login:'Sign in',signup:'Create account',email:'Email address',password:'Password',full:'Full name',company:'Company name',create:'Create workspace',logout:'Sign out',createWorkspace:'Create your company workspace to get started',conversations:'Conversations',customers:'Leads',products:'Active products',ai:'AI messages',quick:'Quick actions',addProduct:'Add product',connect:'Set up WhatsApp',recent:'Recent conversations',empty:'No data yet. Connect WhatsApp or add products to get started.',price:'Price',status:'Status',active:'Active',monthly:'monthly',members:'members',messages:'AI messages',language:'Language',currency:'Currency',save:'Save',loading:'Loading…',soon:'Coming soon',all:'View all',secure:'Your data is isolated and protected per workspace.',nameRequired:'Enter company name',error:'Something went wrong',profile:'Company profile',channel:'WhatsApp channel',model:'AI model',plan:'Current plan',usage:'Usage this month',free:'Free',authHint:'Sign in to your workspace or create a new account',desc:'AI-powered sales and customer support, all in one place.'}};
+const nav:{id:Tab;icon:any}[]=[{id:'overview',icon:LayoutDashboard},{id:'inbox',icon:MessageCircle},{id:'leads',icon:Users},{id:'catalog',icon:Package},{id:'plans',icon:WalletCards},{id:'settings',icon:Settings2}];
+export default function App(){const [lang,setLang]=useState<Lang>(()=>localStorage.getItem('sello_lang')==='en'?'en':'ar'),[tab,setTab]=useState<Tab>('overview'),[session,setSession]=useState<any>(null),[tenants,setTenants]=useState<Tenant[]>([]),[tenantId,setTenantId]=useState(''),[busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[error,setError]=useState(''),[mode,setMode]=useState<'login'|'signup'>('login'),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[fullName,setFullName]=useState(''),[company,setCompany]=useState(''),[currency,setCurrency]=useState('USD'),[leads,setLeads]=useState<any[]>([]),[conversations,setConversations]=useState<any[]>([]),[items,setItems]=useState<any[]>([]),[productOpen,setProductOpen]=useState(false),[productName,setProductName]=useState(''),[productPrice,setProductPrice]=useState(''),[productDescription,setProductDescription]=useState('');
+const rtl=lang==='ar',w=words[lang],tenant=tenants.find(x=>x.id===tenantId);useEffect(()=>{localStorage.setItem('sello_lang',lang);document.documentElement.lang=lang;document.documentElement.dir=rtl?'rtl':'ltr'},[lang,rtl]);
+useEffect(()=>{if(!supabase)return;supabase.auth.getSession().then(({data})=>{setSession(data.session);setLoading(false)});const{data:{subscription}}=supabase.auth.onAuthStateChange((_e,s)=>{setSession(s);setLoading(false)});return()=>subscription.unsubscribe()},[]);
+async function load(){if(!supabase||!session)return;setBusy(true);try{const ts=await fetchTenants();setTenants(ts);setTenantId(old=>ts.some(t=>t.id===old)?old:ts[0]?.id??'')}catch(e:any){setError(e.message)}finally{setBusy(false)}}useEffect(()=>{if(session)load()},[session]);
+useEffect(()=>{if(!supabase||!tenantId)return;let live=true;(async()=>{try{const [l,c,p]=await Promise.all([supabase.from('leads').select('*').eq('tenant_id',tenantId).order('created_at',{ascending:false}).limit(100),supabase.from('conversations').select('*,leads(full_name,phone_e164)').eq('tenant_id',tenantId).order('last_message_at',{ascending:false}).limit(50),supabase.from('catalog_items').select('*').eq('tenant_id',tenantId).order('created_at',{ascending:false}).limit(100)]);if(!live)return;if(l.error)throw l.error;if(c.error)throw c.error;if(p.error)throw p.error;setLeads(l.data??[]);setConversations(c.data??[]);setItems(p.data??[])}catch(e:any){setError(e.message)}})();return()=>{live=false}},[tenantId,session]);
+async function auth(e:React.FormEvent){e.preventDefault();if(!supabase)return;setBusy(true);setError('');try{if(mode==='signup'){const{error}=await supabase.auth.signUp({email,password,options:{data:{full_name:fullName}}});if(error)throw error;setError(rtl?'تحقق من بريدك الإلكتروني لتأكيد الحساب.':'Check your email to confirm your account.')}else{const{error}=await supabase.auth.signInWithPassword({email,password});if(error)throw error}}catch(e:any){setError(e.message)}finally{setBusy(false)}}
+async function makeWorkspace(e:React.FormEvent){e.preventDefault();if(!company.trim()){setError(w.nameRequired);return}setBusy(true);try{const t=await createTenant(company,currency);setTenants(x=>[...x,t]);setTenantId(t.id);setCompany('')}catch(e:any){setError(e.message)}finally{setBusy(false)}}
+async function addProduct(e:React.FormEvent){e.preventDefault();if(!supabase||!tenantId)return;setBusy(true);try{const{data,error}=await supabase.from('catalog_items').insert({tenant_id:tenantId,name:productName.trim(),description:productDescription||null,unit_price:Number(productPrice),currency_code:tenant?.currency_code??'USD'}).select().single();if(error)throw error;setItems(x=>[data,...x]);setProductOpen(false);setProductName('');setProductPrice('');setProductDescription('')}catch(e:any){setError(e.message)}finally{setBusy(false)}}
+async function logout(){await supabase?.auth.signOut();setTenants([]);setTenantId('')}
+if(!supabaseConfigured)return <div className="min-h-screen grid place-items-center p-6"><div className="panel max-w-lg p-8 text-center"><Logo/><h1 className="mt-5 text-xl font-bold">Sello</h1><p className="mt-3 text-slate-600">Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in your hosting environment. Never put provider secrets or service-role keys in the browser.</p></div></div>;
+if(loading)return <div className="min-h-screen grid place-items-center"><div><Logo/><p className="mt-4 text-sm text-slate-500">{w.loading}</p></div></div>;
+if(!session)return <div className="auth-bg min-h-screen grid place-items-center p-4" dir={rtl?'rtl':'ltr'}><div className="auth-card grid lg:grid-cols-2"><section className="p-8 sm:p-12"><div className="flex justify-between"><Logo/><Language lang={lang} setLang={setLang}/></div><p className="eyebrow mt-12">AI SALES & SUPPORT PLATFORM</p><h1 className="text-3xl font-bold mt-3">{w.welcome}</h1><p className="text-slate-500 mt-2">{w.authHint}</p><form onSubmit={auth} className="mt-8 space-y-4">{mode==='signup'&&<Field label={w.full} value={fullName} set={setFullName}/>}<Field label={w.email} value={email} set={setEmail} type="email"/><Field label={w.password} value={password} set={setPassword} type="password"/>{error&&<p className="text-sm text-rose-600">{error}</p>}<button className="btn-primary w-full" disabled={busy}>{busy?w.loading:mode==='login'?w.login:w.signup}</button></form><button className="mt-5 w-full text-sm font-semibold text-emerald-700" onClick={()=>{setMode(mode==='login'?'signup':'login');setError('')}}>{mode==='login'?w.signup:w.login}</button><p className="text-xs text-slate-400 mt-8">{w.secure}</p></section><section className="hero-panel hidden lg:flex flex-col justify-between p-12 text-white"><div><p className="eyebrow text-emerald-200">ONE WORKSPACE. EVERY CONVERSATION.</p><h2 className="text-4xl font-bold leading-tight mt-6">Turn conversations<br/>into customers.</h2><p className="mt-5 text-emerald-50/75 max-w-sm">{w.desc}</p></div><div className="grid grid-cols-2 gap-3"><Mini value="24/7" label="AI assistance"/><Mini value="Multi" label="Workspace SaaS"/></div></section></div></div>;
+return <div className="min-h-screen bg-[#f5f7f6]" dir={rtl?'rtl':'ltr'}><aside className="sidebar hidden lg:flex"><div className="p-6"><Logo/></div><div className="px-4"><label className="eyebrow">{lang==='ar'?'مساحة العمل':'WORKSPACE'}</label><select className="input mt-2" value={tenantId} onChange={e=>setTenantId(e.target.value)}><option value="">—</option>{tenants.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></div><nav className="px-3 mt-8 space-y-1 flex-1">{nav.map(n=><button key={n.id} onClick={()=>setTab(n.id)} className={'nav-item '+(tab===n.id?'active':'')}><n.icon size={18}/>{w[n.id]}</button>)}</nav><div className="p-4 border-t border-slate-100"><p className="text-xs text-slate-400 mb-3">{session.user.email}</p><button className="nav-item w-full" onClick={logout}><LogOut size={17}/>{w.logout}</button></div></aside><main className="lg:ms-[260px] min-h-screen pb-24 lg:pb-8"><header className="topbar"><div className="flex items-center gap-3"><div className="lg:hidden"><Logo/></div><div className="hidden lg:block"><p className="text-xs text-slate-400">Sello SaaS</p><p className="font-bold">{tenant?.name??'Sello'}</p></div></div><div className="flex items-center gap-2"><Language lang={lang} setLang={setLang}/><button className="avatar" onClick={logout}>{session.user.email?.[0]?.toUpperCase()??'S'}</button></div></header><div className="max-w-7xl mx-auto px-4 sm:px-7 py-7"><div className="flex flex-wrap justify-between items-end gap-4 mb-7"><div><p className="eyebrow">SELLO WORKSPACE</p><h1 className="text-2xl sm:text-3xl font-bold mt-2">{w[tab]}</h1><p className="text-sm text-slate-500 mt-1">{w.subtitle}</p></div>{tenant&&<span className="pill">{tenant.name}</span>}</div>{error&&<div className="notice mb-5">{error}<button onClick={()=>setError('')}><X size={15}/></button></div>}
+{!tenants.length?<section className="panel p-7 sm:p-10 max-w-xl"><div className="icon-tile"><Building2/></div><h2 className="text-xl font-bold mt-5">{w.createWorkspace}</h2><p className="text-sm text-slate-500 mt-2">{w.secure}</p><form onSubmit={makeWorkspace} className="mt-6 space-y-3"><Field label={w.company} value={company} set={setCompany}/><select className="input" value={currency} onChange={e=>setCurrency(e.target.value)}><option value="USD">USD</option><option value="SAR">SAR</option><option value="YER">YER</option><option value="AED">AED</option><option value="EUR">EUR</option></select><button className="btn-primary w-full" disabled={busy}>{busy?w.loading:w.create}</button></form></section>:<>{tab==='overview'&&<><div className="grid sm:grid-cols-2 xl:grid-cols-4 gap-4">{[[MessageCircle,w.conversations,conversations.length],[Users,w.customers,leads.length],[Package,w.products,items.filter(x=>x.is_available).length],[Bot,w.ai,'—']].map(([I,label,value]:any,i)=><div className="stat-card" key={i}><div className="flex justify-between"><span className="text-sm text-slate-500">{label}</span><span className="stat-icon"><I size={19}/></span></div><p className="text-3xl font-bold mt-5">{value}</p><p className="text-xs text-slate-400 mt-1">{i===3?w.soon:w.active}</p></div>)}</div><div className="grid xl:grid-cols-3 gap-5 mt-5"><section className="panel xl:col-span-2 p-5"><div className="flex justify-between"><h2 className="font-bold">{w.recent}</h2><button className="text-xs text-emerald-700" onClick={()=>setTab('inbox')}>{w.all}</button></div>{conversations.length?conversations.slice(0,7).map(c=><div className="list-row" key={c.id}><div className="avatar pale">{(c.leads?.full_name??c.leads?.phone_e164??'?').slice(0,1)}</div><div className="flex-1"><p className="font-semibold text-sm">{c.leads?.full_name??c.leads?.phone_e164??'WhatsApp'}</p><p className="text-xs text-slate-400">{c.status}</p></div><span className="text-xs text-slate-400">{c.is_human_takeover?'Human':'AI'}</span></div>):<Empty text={w.empty}/>}</section><section className="panel p-5"><h2 className="font-bold">{w.quick}</h2><button className="quick-action mt-4" onClick={()=>setTab('catalog')}><Plus size={17}/>{w.addProduct}</button><button className="quick-action mt-2" onClick={()=>setTab('settings')}><MessageCircle size={17}/>{w.connect}</button><button className="quick-action mt-2" onClick={()=>setTab('plans')}><Activity size={17}/>{w.usage}</button><div className="usage-box mt-5"><p className="text-xs">{w.plan}</p><b>{w.free}</b><p className="text-xs mt-1">300 {w.messages}</p></div></section></div></>}
+{tab==='catalog'&&<section className="panel p-5"><div className="flex justify-between items-center"><h2 className="font-bold">{w.catalog}</h2><button className="btn-primary" onClick={()=>setProductOpen(true)}><Plus size={16}/>{w.addProduct}</button></div>{items.length?<div className="overflow-x-auto mt-4"><table className="w-full text-sm"><thead><tr className="text-slate-400 border-b"><th className="py-3 text-start">{w.company}</th><th className="text-start">{w.price}</th><th className="text-start">{w.status}</th></tr></thead><tbody>{items.map(x=><tr className="border-b border-slate-50" key={x.id}><td className="py-3 font-semibold">{x.name}<p className="text-xs text-slate-400 font-normal">{x.description}</p></td><td>{Number(x.unit_price).toFixed(2)} {x.currency_code}</td><td>{x.is_available?w.active:'—'}</td></tr>)}</tbody></table></div>:<Empty text={w.empty}/>}</section>}
+{tab==='inbox'&&<section className="panel p-5"><h2 className="font-bold">{w.inbox}</h2>{conversations.length?conversations.map(c=><div className="list-row" key={c.id}>{c.leads?.full_name??c.leads?.phone_e164??c.id}<span className="text-xs text-slate-400">{c.status} · {c.is_human_takeover?'Human':'AI'}</span></div>):<Empty text={w.empty}/>}</section>}
+{tab==='leads'&&<section className="panel p-5"><h2 className="font-bold">{w.leads}</h2>{leads.length?<div className="overflow-x-auto mt-4"><table className="w-full text-sm"><thead><tr className="text-slate-400 border-b"><th className="py-3 text-start">{w.full}</th><th className="text-start">{w.email}</th><th className="text-start">{w.status}</th></tr></thead><tbody>{leads.map(l=><tr key={l.id} className="border-b border-slate-50"><td className="py-3">{l.full_name??'—'}</td><td dir="ltr">{l.phone_e164}</td><td>{l.stage}</td></tr>)}</tbody></table></div>:<Empty text={w.empty}/>}</section>}
+{tab==='plans'&&<div className="grid md:grid-cols-2 xl:grid-cols-4 gap-4">{[{n:'Free',p:'$0',m:'300',u:'2'},{n:'Starter',p:'$19',m:'2,000',u:'5'},{n:'Growth',p:'$49',m:'10,000',u:'15'},{n:'Business',p:'$129',m:'50,000',u:'50'}].map((x,i)=><section className={'panel p-5 '+(i===2?'plan-featured':'')} key={x.n}><b>{x.n}</b><p className="text-3xl font-bold mt-4">{x.p}<small className="text-xs text-slate-400 font-normal"> / {w.monthly}</small></p><p className="text-sm mt-5">{x.m} {w.messages}</p><p className="text-sm text-slate-500 mt-2">{x.u} {w.members}</p><button className="btn-secondary w-full mt-6" disabled>{w.soon}</button></section>)}</div>}
+{tab==='settings'&&<div className="grid lg:grid-cols-2 gap-5"><section className="panel p-5"><h2 className="font-bold">{w.profile}</h2><p className="text-sm text-slate-500 mt-3">{tenant?.name}</p><p className="text-xs text-slate-400 mt-1">{tenant?.slug}</p><p className="text-xs text-slate-500 mt-5">{w.currency}: {tenant?.currency_code}</p></section><section className="panel p-5"><h2 className="font-bold">{w.channel}</h2><p className="text-sm text-slate-500 mt-3">{w.soon}</p><p className="text-xs mt-3 text-slate-500">{w.model}: OpenAI / Gemini</p></section></div>}</>}</div></main><nav className="mobile-nav lg:hidden">{nav.map(n=><button key={n.id} onClick={()=>setTab(n.id)} className={tab===n.id?'selected':''}><n.icon size={18}/><span>{w[n.id]}</span></button>)}</nav>
+{productOpen&&<div className="modal-backdrop"><form onSubmit={addProduct} className="panel w-full max-w-md p-6"><div className="flex justify-between"><h2 className="font-bold">{w.addProduct}</h2><button type="button" onClick={()=>setProductOpen(false)}><X/></button></div><div className="space-y-3 mt-5"><Field label={w.company} value={productName} set={setProductName}/><Field label={w.price} value={productPrice} set={setProductPrice} type="number"/><Field label={w.profile} value={productDescription} set={setProductDescription}/><button className="btn-primary w-full" disabled={busy}>{w.save}</button></div></form></div>}</div>}
+function Logo(){return <div className="flex items-center gap-2"><div className="logo-mark">s</div><span className="text-xl font-extrabold tracking-tight">sello<span className="text-emerald-600">.</span></span></div>}
+function Language({lang,setLang}:{lang:Lang;setLang:(x:Lang)=>void}){return <button className="lang-btn" onClick={()=>setLang(lang==='ar'?'en':'ar')}><Globe2 size={16}/>{lang==='ar'?'EN':'عربي'}</button>}
+function Field({label,value,set,type='text'}:{label:string;value:string;set:(x:string)=>void;type?:string}){return <label className="block"><span className="text-xs font-semibold text-slate-600">{label}</span><input className="input mt-1.5" type={type} value={value} onChange={e=>set(e.target.value)} required/></label>}
+function Mini({value,label}:{value:string;label:string}){return <div className="rounded-2xl bg-white/10 p-4"><b className="text-2xl">{value}</b><p className="text-xs text-white/60 mt-1">{label}</p></div>}
+function Empty({text}:{text:string}){return <div className="py-12 text-center text-sm text-slate-400"><MessageCircle className="mx-auto mb-3 opacity-40"/>{text}</div>}
