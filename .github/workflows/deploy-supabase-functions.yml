@@ -21,10 +21,7 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Setup Supabase CLI
-        uses: supabase/setup-cli@v2
-        with:
-          version: latest
+
       - name: Check deployment secrets
         id: secrets
         shell: bash
@@ -32,9 +29,16 @@ jobs:
           if [ -n "$SUPABASE_ACCESS_TOKEN" ] && [ -n "$SUPABASE_PROJECT_ID" ]; then
             echo "configured=true" >> "$GITHUB_OUTPUT"
           else
-            echo "::warning::Edge Function deployment skipped. Add SUPABASE_ACCESS_TOKEN and SUPABASE_PROJECT_ID to GitHub Actions secrets to enable automatic deployment. Current functions were deployed directly to Supabase."
+            echo "::warning::Automatic deployment skipped because SUPABASE_ACCESS_TOKEN and SUPABASE_PROJECT_ID are not configured. Edge Functions have been deployed directly to the connected Supabase project."
             echo "configured=false" >> "$GITHUB_OUTPUT"
           fi
+
+      - name: Setup Supabase CLI
+        if: steps.secrets.outputs.configured == 'true'
+        uses: supabase/setup-cli@v3
+        with:
+          version: v2.stable
+
       - name: Deploy Edge Functions
         if: steps.secrets.outputs.configured == 'true'
         run: supabase functions deploy --project-ref "$SUPABASE_PROJECT_ID"
