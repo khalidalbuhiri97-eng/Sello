@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createAdminClient } from "../_shared/auth.ts";
+import { jsonResponse } from "../_shared/http.ts";
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -23,14 +24,14 @@ async function sendWhatsApp(phoneId: string, token: string, to: string, text: st
     headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
     body: JSON.stringify({ messaging_product: "whatsapp", to: to.replace(/^\+/, ""), type: "text", text: { body: text } }),
   });
-  const data = await response.json().catch(() => ({}));
+  const data = await response.jsonResponse().catch(() => ({}));
   return { ok: response.ok, data };
 }
 async function downloadWhatsAppMedia(mediaId: string, token: string, version: string) {
   const metadataResponse = await fetch("https://graph.facebook.com/" + version + "/" + mediaId, {
     headers: { Authorization: "Bearer " + token },
   });
-  const metadata = await metadataResponse.json().catch(() => ({}));
+  const metadata = await metadataResponse.jsonResponse().catch(() => ({}));
   if (!metadataResponse.ok || !metadata.url) throw new Error(metadata?.error?.message || "Could not resolve WhatsApp media URL.");
   const fileResponse = await fetch(metadata.url, { headers: { Authorization: "Bearer " + token } });
   if (!fileResponse.ok) throw new Error("Could not download WhatsApp media.");
@@ -52,20 +53,20 @@ Deno.serve(async (req: Request) => {
     }
     return new Response("Forbidden", { status: 403 });
   }
-  if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
+  if (req.method !== "POST") return jsonResponse({ error: "Method not allowed" }, 405);
 
   const raw = await req.text();
   const appSecret = Deno.env.get("META_APP_SECRET") || "";
   const signature = req.headers.get("x-hub-signature-256") || "";
-  if (!appSecret || !await validSignature(raw, signature, appSecret)) return json({ error: "Invalid webhook signature." }, 401);
+  if (!appSecret || !await validSignature(raw, signature, appSecret)) return jsonResponse({ error: "Invalid webhook signature." }, 401);
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL") || "";
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
-  if (!supabaseUrl || !serviceKey) return json({ error: "Supabase server configuration is incomplete." }, 503);
-  const admin = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+  if (!supabaseUrl || !serviceKey) return jsonResponse({ error: "Supabase server configuration is incomplete." }, 503);
+  const admin = createAdminClient(supabaseUrl, serviceKey);
   const version = Deno.env.get("WHATSAPP_GRAPH_API_VERSION") || "v22.0";
   let payload: any;
-  try { payload = JSON.parse(raw); } catch { return json({ error: "Invalid JSON payload." }, 400); }
+  try { payload = JSON.parse(raw); } catch { return jsonResponse({ error: "Invalid JSON payload." }, 400); }
 
   let processed = 0;
   let ignored = 0;
@@ -155,7 +156,7 @@ Deno.serve(async (req: Request) => {
                 idempotency_key: "whatsapp-invoice:" + providerMessageId,
               }),
             });
-            const extraction = await extractionResponse.json().catch(() => ({}));
+            const extraction = await extractionResponse.jsonResponse().catch(() => ({}));
             let responseText: string;
             if (extractionResponse.ok && extraction.invoice) {
               const inv = extraction.invoice;
@@ -195,7 +196,7 @@ Deno.serve(async (req: Request) => {
             }),
           });
           if (!aiResponse.ok) {
-            const aiError = await aiResponse.json().catch(() => ({}));
+            const aiError = await aiResponse.jsonResponse().catch(() => ({}));
             const fallback = "شكراً لتواصلك معنا. استلمنا رسالتك وسيقوم أحد أعضاء الفريق بالرد عليك قريباً.";
             const sent = await sendWhatsApp(phoneId, credential.whatsapp_access_token, sender, fallback, version);
             await admin.from("messages").insert({
@@ -209,5 +210,5 @@ Deno.serve(async (req: Request) => {
       }
     }
   }
-  return json({ received: true, processed, ignored });
+  return jsonResponse({ received: true, processed, ignored });
 });
