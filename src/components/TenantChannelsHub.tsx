@@ -1,44 +1,100 @@
-import React,{useEffect,useState} from "react";
-import {MessageCircle,Send,ShieldCheck,Copy,Save,CheckCircle2,AlertCircle} from "lucide-react";
+import React,{useEffect,useMemo,useState} from "react";
+import {MessageCircle,Send,Mail,Copy,CheckCircle2,AlertCircle,RefreshCw,ShieldCheck} from "lucide-react";
+
+type Platform="whatsapp"|"telegram"|"email";
+const channelMeta:Record<Platform,{label:string;description:string}> = {
+ whatsapp:{label:"WhatsApp",description:"استقبال رسائل العملاء عبر WhatsApp Business."},
+ telegram:{label:"Telegram",description:"رابط مستقل لشركتك يعمل عبر بوت Sello المركزي."},
+ email:{label:"البريد الإلكتروني",description:"استقبال رسائل العملاء والرد عليها من صندوق الوارد."}
+};
+
 export function TenantChannelsHub({supabase,tenantId}:{supabase:any;tenantId:string}){
- const [channels,setChannels]=useState<any[]>([]),[platform,setPlatform]=useState<"whatsapp"|"telegram">("whatsapp"),[busy,setBusy]=useState(false),[notice,setNotice]=useState(""),[error,setError]=useState("");
- const [form,setForm]=useState({display_name:"",phone_number_id:"",access_token:"",verify_token:"",telegram_welcome_message:"",telegram_avatar_url:""});
- const [pricing,setPricing]=useState({meta_base_cost:"0",per_message_markup_amount:"0",markup_percentage:"0",telegram_message_cost:"0"});
- const load=async()=>{const {data,error}=await supabase.from("tenant_channels").select("id,tenant_id,platform,display_name,phone_number_id,bot_username,telegram_bot_username,telegram_start_key,telegram_deep_link,telegram_welcome_message,avatar_url,connection_status,is_active,meta_base_cost,per_message_markup_amount,markup_percentage,telegram_message_cost").eq("tenant_id",tenantId).order("platform");if(error)setError(error.message);else setChannels(data||[]);};
- useEffect(()=>{void load();},[tenantId]);
- useEffect(()=>{const ch=channels.find(c=>c.platform===platform);if(ch)setPricing({meta_base_cost:String(ch.meta_base_cost??0),per_message_markup_amount:String(ch.per_message_markup_amount??0),markup_percentage:String(ch.markup_percentage??0),telegram_message_cost:String(ch.telegram_message_cost??0)});},[channels,platform]);
- const save=async(e:React.FormEvent)=>{e.preventDefault();setBusy(true);setError("");setNotice("");
-  if(platform==="telegram"){
-   const {data,error}=await supabase.rpc("upsert_tenant_telegram_channel",{p_tenant_id:tenantId,p_display_name:form.display_name,p_welcome_message:form.telegram_welcome_message,p_avatar_url:form.telegram_avatar_url});
-   if(error)setError(error.message);else{setNotice("تم إنشاء قناة الشركة وحفظ مفتاح التعرف ورابط Telegram في سجل الشركة. سيكتمل الرابط تلقائياً عند ربط البوت المركزي إذا لم يكن مربوطاً بعد.");setForm({...form,telegram_welcome_message:"",telegram_avatar_url:""});await load();}
-   setBusy(false);return;
-  }
-  const args:any={p_tenant_id:tenantId,p_platform:platform,p_display_name:form.display_name,p_phone_number_id:platform==="whatsapp"?form.phone_number_id:null,p_bot_username:null,p_access_token:form.access_token,p_verify_token:form.verify_token,p_telegram_bot_token:null,p_telegram_webhook_secret:null};
-  const {data,error}=await supabase.rpc("upsert_tenant_channel",args);
-  if(error)setError(error.message);else{setNotice("تم حفظ القناة بأمان. معرّف القناة: "+data);setForm({...form,access_token:""});await load();}
-  setBusy(false);
+ const [channels,setChannels]=useState<any[]>([]);
+ const [platform,setPlatform]=useState<Platform>("telegram");
+ const [displayName,setDisplayName]=useState("");
+ const [welcome,setWelcome]=useState("");
+ const [busy,setBusy]=useState(false);
+ const [loading,setLoading]=useState(true);
+ const [notice,setNotice]=useState("");
+ const [error,setError]=useState("");
+
+ const load=async()=>{
+  setLoading(true);
+  const {data,error}=await supabase.from("tenant_channels")
+   .select("id,tenant_id,platform,display_name,telegram_start_key,telegram_deep_link,telegram_bot_username,telegram_welcome_message,connection_status,is_active,email_address,display_phone,created_at")
+   .eq("tenant_id",tenantId).order("created_at",{ascending:true});
+  if(error)setError(error.message);else setChannels(data||[]);
+  setLoading(false);
  };
- const savePricing=async()=>{setBusy(true);setError("");const {error}=await supabase.rpc("update_tenant_message_pricing",{p_tenant_id:tenantId,p_platform:platform,p_meta_base_cost:Number(pricing.meta_base_cost),p_markup_amount:Number(pricing.per_message_markup_amount),p_markup_percentage:Number(pricing.markup_percentage),p_telegram_cost:Number(pricing.telegram_message_cost)});if(error)setError(error.message);else{setNotice("تم تحديث إعدادات التسعير.");await load();}setBusy(false);};
- const active=channels.find(c=>c.platform===platform);
- const telegramUrl=String(active?.telegram_deep_link|| (active?.telegram_bot_username&&active?.telegram_start_key?"https://t.me/"+String(active.telegram_bot_username).replace(/^@/,"")+"?start="+active.telegram_start_key:""));
- return <div className="space-y-4" dir="rtl">
-  <div className="flex flex-wrap gap-2"><button onClick={()=>setPlatform("whatsapp")} className={"btn-secondary "+(platform==="whatsapp"?"ring-2 ring-emerald-600":"")}><MessageCircle size={17}/>واتساب</button><button onClick={()=>setPlatform("telegram")} className={"btn-secondary "+(platform==="telegram"?"ring-2 ring-sky-600":"")}><Send size={17}/>تيليجرام</button></div>
-  <section className="panel"><div className="panel-head"><div><h2 className="font-black">ربط {platform==="whatsapp"?"WhatsApp Cloud API":"Telegram عبر بوت Sello المركزي"}</h2><p className="text-xs text-slate-400 mt-1">بيانات الاعتماد تحفظ في schema خاص ولا تظهر في استعلامات الواجهة.</p></div><span className={active?.connection_status==="connected"?"pill-green":"pill"}>{active?.connection_status||"غير مربوط"}</span></div>
-   <form onSubmit={save} className="p-5 grid sm:grid-cols-2 gap-4">
-    <div className="sm:col-span-2"><label className="label">اسم القناة</label><input className="field mt-1" value={form.display_name} onChange={e=>setForm({...form,display_name:e.target.value})} placeholder={platform==="whatsapp"?"رقم خدمة العملاء":"بوت المتجر"}/></div>
-    {platform==="whatsapp"?<><div><label className="label">Phone Number ID</label><input required className="field mt-1" dir="ltr" value={form.phone_number_id} onChange={e=>setForm({...form,phone_number_id:e.target.value})}/></div><div><label className="label">Verify Token</label><input required className="field mt-1" dir="ltr" value={form.verify_token} onChange={e=>setForm({...form,verify_token:e.target.value})}/></div><div className="sm:col-span-2"><label className="label">Permanent Access Token</label><input required type="password" className="field mt-1" dir="ltr" value={form.access_token} onChange={e=>setForm({...form,access_token:e.target.value})}/></div></>:<><div><label className="label">رابط شعار الشركة (اختياري)</label><input type="url" className="field mt-1" dir="ltr" value={form.telegram_avatar_url} onChange={e=>setForm({...form,telegram_avatar_url:e.target.value})} placeholder="https://..."/></div><div className="sm:col-span-2"><label className="label">رسالة الترحيب الخاصة بالشركة</label><textarea className="field mt-1 min-h-24" maxLength={1200} value={form.telegram_welcome_message} onChange={e=>setForm({...form,telegram_welcome_message:e.target.value})} placeholder="مرحباً بك في شركتنا، كيف يمكننا مساعدتك؟"/></div><div className="sm:col-span-2 rounded-xl bg-sky-50 text-sky-800 p-3 text-sm">يستخدم هذا الإعداد البوت المركزي الخاص بمنصة Sello. لا تضع Bot Token هنا؛ مدير المنصة يربط البوت مرة واحدة لجميع الشركات.</div></>}
-    <button disabled={busy} className="btn-primary sm:col-span-2"><ShieldCheck size={17}/>حفظ بيانات القناة</button>
+ useEffect(()=>{void load();},[tenantId]);
+ const current=useMemo(()=>channels.find(c=>c.platform===platform)||null,[channels,platform]);
+ useEffect(()=>{
+  setDisplayName(current?.display_name||"");
+  setWelcome(current?.telegram_welcome_message||"");
+ },[current?.id,current?.display_name,current?.telegram_welcome_message,platform]);
+ const telegramUrl=String(current?.telegram_deep_link||
+  (current?.telegram_bot_username&&current?.telegram_start_key
+   ?"https://t.me/"+String(current.telegram_bot_username).replace(/^@/,"")+"?start="+current.telegram_start_key:""));
+ const saveTelegram=async(e:React.FormEvent)=>{
+  e.preventDefault();setBusy(true);setError("");setNotice("");
+  try{
+   const {error}=await supabase.rpc("upsert_tenant_telegram_channel",{
+    p_tenant_id:tenantId,p_display_name:displayName.trim()||"Telegram",
+    p_welcome_message:welcome.trim()||null,p_avatar_url:null
+   });
+   if(error)throw error;
+   await load();
+   setNotice("تم حفظ هوية القناة ورسالة الترحيب. أصبح رابط الشركة جاهزاً للمشاركة.");
+  }catch(e){setError(e instanceof Error?e.message:"تعذر حفظ إعدادات Telegram.");}
+  finally{setBusy(false);}
+ };
+ const copyLink=async()=>{
+  if(!telegramUrl)return;
+  try{await navigator.clipboard.writeText(telegramUrl);setNotice("تم نسخ رابط الشركة.");}
+  catch{setError("تعذر النسخ تلقائياً. حدد الرابط وانسخه يدوياً.");}
+ };
+ const tabs:[Platform,any][]=[
+  ["telegram",Send],["whatsapp",MessageCircle],["email",Mail]
+ ];
+ const status=(c:any)=>{
+  if(!c)return {label:"لم يتم الإعداد",className:"bg-slate-100 text-slate-600"};
+  if(c.is_active&&c.connection_status==="connected")return {label:"متصلة",className:"bg-emerald-50 text-emerald-700"};
+  if(c.connection_status==="error")return {label:"تحتاج مراجعة",className:"bg-rose-50 text-rose-700"};
+  return {label:"بانتظار التفعيل",className:"bg-amber-50 text-amber-700"};
+ };
+ return <div className="space-y-5" dir="rtl">
+  <header className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
+   <div className="flex flex-wrap items-start justify-between gap-3">
+    <div><p className="text-xs font-bold text-emerald-700">إعدادات التواصل</p><h2 className="mt-1 text-xl font-black text-slate-900">قنوات شركتك</h2><p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500">خصص طريقة استقبال العملاء. لا تحتاج إلى إدخال كلمات مرور أو رموز سرية هنا؛ يتولى مدير المنصة إعداد مفاتيح الربط وحمايتها.</p></div>
+    <button type="button" onClick={()=>void load()} disabled={loading} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-600"><RefreshCw size={15} className={loading?"animate-spin":""}/>تحديث</button>
+   </div>
+   <div className="mt-5 grid grid-cols-3 gap-2">
+    {tabs.map(([id,Icon])=>{const st=status(channels.find(c=>c.platform===id));return <button type="button" key={id} onClick={()=>setPlatform(id)} className={"min-w-0 rounded-xl border p-3 text-right transition "+(platform===id?"border-emerald-300 bg-emerald-50/70":"border-slate-200 bg-white hover:bg-slate-50")}><div className="flex items-center justify-between gap-2"><Icon size={18} className={platform===id?"text-emerald-700":"text-slate-400"}/><span className={"h-2 w-2 rounded-full "+(st.label==="متصلة"?"bg-emerald-500":st.label==="تحتاج مراجعة"?"bg-rose-500":"bg-slate-300")}/></div><div className="mt-3 truncate text-sm font-bold text-slate-800">{channelMeta[id].label}</div><div className="mt-1 text-[10px] text-slate-500">{st.label}</div></button>})}
+   </div>
+  </header>
+
+  {platform==="telegram"&&<section className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+   <div className="border-b border-slate-100 p-5"><div className="flex items-center gap-3"><span className="grid h-10 w-10 place-items-center rounded-xl bg-sky-50 text-sky-700"><Send size={20}/></span><div><h3 className="font-black">Telegram عبر بوت Sello</h3><p className="mt-1 text-xs text-slate-500">{channelMeta.telegram.description}</p></div></div></div>
+   <form onSubmit={saveTelegram} className="space-y-4 p-5">
+    <div><label className="mb-1.5 block text-sm font-semibold text-slate-700">الاسم الذي يظهر في رسالة الترحيب</label><input className="field" maxLength={100} value={displayName} onChange={e=>setDisplayName(e.target.value)} placeholder="مثال: خدمة عملاء شركة النور"/><p className="mt-1 text-xs text-slate-400">لا يغير اسم حساب البوت في Telegram؛ هوية البوت المركزية تبقى Sello.</p></div>
+    <div><label className="mb-1.5 block text-sm font-semibold text-slate-700">رسالة الترحيب</label><textarea className="field min-h-28" maxLength={1200} value={welcome} onChange={e=>setWelcome(e.target.value)} placeholder="مرحباً بك، يسعدنا خدمتك. كيف يمكننا مساعدتك؟"/></div>
+    <button disabled={busy} className="btn-primary w-full sm:w-auto">{busy?"جارٍ الحفظ…":"حفظ إعدادات Telegram"}</button>
    </form>
-  </section>
-  {active&&<section className="panel p-5 space-y-3"><h3 className="font-bold">عنوان Webhook</h3>{platform==="whatsapp"?<><p className="text-sm text-slate-500">ضع هذا الرابط في إعدادات Webhooks داخل تطبيق Meta، وأضف phone_number_id كمعامل في رابط التحقق.</p><code className="block p-3 rounded-xl bg-slate-900 text-emerald-100 text-xs break-all" dir="ltr">{String(import.meta.env.VITE_SUPABASE_URL)+"/functions/v1/whatsapp-webhook?phone_number_id="+active.phone_number_id}</code><p className="text-xs text-slate-400">اشترك في حقل messages، واضبط META_APP_SECRET كسرّ في Supabase.</p></>:telegramUrl?<><p className="text-sm text-slate-500">هذا هو رابط الشركة الفريد. شاركه مع العملاء؛ يفتح البوت المركزي ويحدد مساحة شركتك تلقائياً.</p><code className="block p-3 rounded-xl bg-slate-900 text-emerald-100 text-xs break-all" dir="ltr">{telegramUrl}</code><button className="btn-secondary" onClick={()=>navigator.clipboard.writeText(telegramUrl)}><Copy size={15}/>نسخ رابط الشركة</button></>:<><p className="text-sm text-amber-700">لم يتم ربط البوت المركزي بعد. سيظهر رابط شركتك هنا تلقائياً بعد إعداده من مدير المنصة.</p><p className="text-xs text-slate-400">هوية المرسل في Telegram هي البوت المركزي Sello، بينما تظهر هوية شركتك في رسالة الترحيب ومحتوى الردود.</p></>}</section>}
-  <section className="panel"><div className="panel-head"><h3 className="font-bold">تسعير الرسائل والزيادة</h3><span className="text-xs text-slate-400">لكل قناة / شركة</span></div><div className="p-5 grid sm:grid-cols-2 gap-4">
-   <div><label className="label">تكلفة Meta الأساسية لكل رسالة</label><input type="number" min="0" step="0.000001" className="field mt-1" value={pricing.meta_base_cost} onChange={e=>setPricing({...pricing,meta_base_cost:e.target.value})}/></div>
-   <div><label className="label">زيادة ثابتة لكل رسالة</label><input type="number" min="0" step="0.000001" className="field mt-1" value={pricing.per_message_markup_amount} onChange={e=>setPricing({...pricing,per_message_markup_amount:e.target.value})}/></div>
-   <div><label className="label">زيادة نسبية %</label><input type="number" min="0" max="1000" step="0.01" className="field mt-1" value={pricing.markup_percentage} onChange={e=>setPricing({...pricing,markup_percentage:e.target.value})}/></div>
-   <div><label className="label">تكلفة رسالة تيليجرام</label><input type="number" min="0" step="0.000001" className="field mt-1" value={pricing.telegram_message_cost} onChange={e=>setPricing({...pricing,telegram_message_cost:e.target.value})}/></div>
-   <button onClick={()=>void savePricing()} disabled={busy||!active} className="btn-primary sm:col-span-2"><Save size={16}/>حفظ التسعير</button>
-  </div></section>
-  {notice&&<div className="p-3 rounded-xl bg-emerald-50 text-emerald-800 text-sm flex gap-2"><CheckCircle2 size={16}/>{notice}</div>}
-  {error&&<div className="p-3 rounded-xl bg-red-50 text-red-700 text-sm flex gap-2"><AlertCircle size={16}/>{error}</div>}
+   {telegramUrl&&<div className="border-t border-slate-100 bg-slate-50/70 p-5">
+    <div className="flex flex-wrap items-center justify-between gap-2"><div><h4 className="font-bold text-slate-800">رابط شركتك</h4><p className="mt-1 text-xs text-slate-500">هذا الرابط مخصص لشركتك؛ احتفظ به واستخدمه في موقعك وموادك التسويقية.</p></div><span className={"rounded-full px-3 py-1 text-xs font-bold "+status(current).className}>{status(current).label}</span></div>
+    <div className="mt-3 flex flex-col gap-2 sm:flex-row"><code dir="ltr" className="min-w-0 flex-1 break-all rounded-xl border border-slate-200 bg-white p-3 text-xs text-slate-700">{telegramUrl}</code><button type="button" onClick={()=>void copyLink()} className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-700"><Copy size={15}/>نسخ الرابط</button></div>
+   </div>}
+   {!telegramUrl&&<div className="border-t border-slate-100 p-5 text-sm text-amber-700">سيظهر رابط شركتك هنا بعد حفظ الإعدادات وربط البوت المركزي من مدير المنصة.</div>}
+  </section>}
+
+  {platform!=="telegram"&&<section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
+   <div className="flex items-center gap-3"><span className={"grid h-10 w-10 place-items-center rounded-xl "+(platform==="whatsapp"?"bg-emerald-50 text-emerald-700":"bg-violet-50 text-violet-700")}>{platform==="whatsapp"?<MessageCircle size={20}/>:<Mail size={20}/>}</span><div><h3 className="font-black">{channelMeta[platform].label}</h3><p className="mt-1 text-xs text-slate-500">{channelMeta[platform].description}</p></div></div>
+   <div className="mt-5 rounded-xl border border-slate-100 bg-slate-50 p-4"><div className="flex items-center justify-between gap-3"><span className="text-sm font-semibold text-slate-700">حالة القناة</span><span className={"rounded-full px-3 py-1 text-xs font-bold "+status(current).className}>{status(current).label}</span></div><p className="mt-3 text-sm leading-6 text-slate-500">{current?(platform==="whatsapp"?(current.display_phone||"تم إنشاء سجل القناة. يحتاج إعداد اتصال Meta واعتماده من مدير المنصة."):(current.email_address||"تم إنشاء سجل البريد. يحتاج اعتماد عنوان المرسل وإعداد مزود البريد من مدير المنصة.")):"لم يتم إنشاء قناة لهذه الشركة بعد. يتولى مدير المنصة إعداد بيانات الربط والتحقق من المزود."}</p></div>
+   <div className="mt-4 flex items-start gap-3 rounded-xl border border-sky-100 bg-sky-50 p-4 text-sm leading-6 text-sky-900"><ShieldCheck size={18} className="mt-0.5 shrink-0"/><p>لحماية حساب شركتك، لا نطلب منك إدخال Access Token أو رموز تحقق أو مفاتيح API في إعدادات مساحة العمل. تتم إدارة بيانات الربط السرية من لوحة مدير المنصة.</p></div>
+  </section>}
+
+  {notice&&<div className="flex items-center gap-2 rounded-xl border border-emerald-100 bg-emerald-50 p-3 text-sm text-emerald-800"><CheckCircle2 size={17}/>{notice}</div>}
+  {error&&<div className="flex items-center gap-2 rounded-xl border border-rose-100 bg-rose-50 p-3 text-sm text-rose-700"><AlertCircle size={17}/>{error}</div>}
  </div>;
 }
+export default TenantChannelsHub;
