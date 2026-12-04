@@ -18,7 +18,7 @@ export async function getTenant(db:any,tenantId:string){
  if(error) throw error; return data;
 }
 export async function getOrCreateLead(db:any,tenantId:string,platform:string,externalId:string,name:string|null,username:string|null){
- const normalized=platform==="whatsapp"?"+"+externalId.replace(/^\\+/,""):externalId.toLowerCase();
+ const normalized=platform==="whatsapp"?"+"+(externalId.startsWith("+")?externalId:"+"+externalId):externalId.toLowerCase();
  let q=db.from("leads").select("id,tenant_id,phone_e164,full_name,email,external_customer_id").eq("tenant_id",tenantId);
  if(platform==="whatsapp")q=q.eq("phone_e164",normalized);
  else if(platform==="email")q=q.eq("email",normalized);
@@ -63,7 +63,7 @@ export async function sendOutbound(db:any,channel:Channel,platform:string,recipi
  if(platform==="whatsapp"){
   if(category!=="service")throw new Error("Messages outside the 24-hour customer service window require an approved WhatsApp template.");
   const version=Deno.env.get("WHATSAPP_GRAPH_API_VERSION")||"v22.0";
-  const response=await fetch("https://graph.facebook.com/"+version+"/"+channel.phone_number_id+"/messages",{method:"POST",headers:{Authorization:"Bearer "+channel.access_token,"Content-Type":"application/json"},body:JSON.stringify({messaging_product:"whatsapp",to:recipient.replace(/^\\+/,""),type:"text",text:{body}})});
+  const response=await fetch("https://graph.facebook.com/"+version+"/"+channel.phone_number_id+"/messages",{method:"POST",headers:{Authorization:"Bearer "+channel.access_token,"Content-Type":"application/json"},body:JSON.stringify({messaging_product:"whatsapp",to:(recipient.startsWith("+")?recipient.slice(1):recipient),type:"text",text:{body}})});
   provider=await response.json().catch(()=>({}));ok=response.ok;
  }else if(platform==="telegram"){
   const response=await fetch("https://api.telegram.org/bot"+channel.telegram_bot_token+"/sendMessage",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({chat_id:recipient,text:body,disable_web_page_preview:true})});
