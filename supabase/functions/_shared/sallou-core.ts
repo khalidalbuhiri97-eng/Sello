@@ -68,7 +68,7 @@ export async function sendOutbound(db:any,channel:Channel,platform:string,recipi
  }else if(platform==="telegram"){
   let botToken=channel.telegram_bot_token||"";
   if(!botToken){
-   const central=await db.schema("private").from("central_telegram_bot_credentials").select("bot_token").eq("singleton",true).maybeSingle();
+   const central=await db.rpc("admin_get_central_telegram_credentials");
    if(central.error)throw central.error;
    botToken=String(central.data?.bot_token||"");
   }
