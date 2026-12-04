@@ -1,28 +1,24 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
 const supabaseUrl = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim() ?? '';
-const publishableKey = (
-  (import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined) ??
-  (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined) ??
-  ''
+const supabaseKey = (
+  (import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined) ||
+  (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined) || ''
 ).trim();
 
+const configured = !!supabaseUrl && !!supabaseKey && /^https:\/\//.test(supabaseUrl);
 export const supabaseEnvStatus = {
-  hasUrl: Boolean(supabaseUrl && supabaseUrl.startsWith('https://')),
-  hasPublishableKey: Boolean(publishableKey),
-  isConfigured: Boolean(supabaseUrl && supabaseUrl.startsWith('https://') && publishableKey),
+  hasUrl: !!supabaseUrl,
+  hasAnonKey: !!supabaseKey,
+  isConfigured: configured,
+  urlPreview: supabaseUrl ? `${supabaseUrl.slice(0,28)}...` : '',
 };
-
 let client: SupabaseClient | null = null;
-
 export function getSupabaseClient(): SupabaseClient {
-  if (!supabaseEnvStatus.isConfigured) {
-    throw new Error('Missing VITE_SUPABASE_URL or VITE_SUPABASE_PUBLISHABLE_KEY.');
-  }
-  if (!client) {
-    client = createClient(supabaseUrl, publishableKey, {
-      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
-    });
-  }
+  if (!configured) throw new Error('Supabase environment variables are missing.');
+  if (!client) client = createClient(supabaseUrl, supabaseKey, {
+    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
+    global: { headers: { 'x-application-name': 'sello-saas' } },
+  });
   return client;
 }
