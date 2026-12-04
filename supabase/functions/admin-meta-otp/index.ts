@@ -16,17 +16,12 @@ async function getUser(req: Request) {
  const result = await client.auth.getUser();
  return result.error || !result.data.user ? null : result.data.user;
 }
-async function isPlatformAdmin(db: any, userId: string) {
- const { data, error } = await db.schema("private").from("platform_admins").select("user_id").eq("user_id", userId).maybeSingle();
- if (error) throw error;
- return !!data;
-}
 async function hasPlatformPermission(db: any, userId: string, permission: string) {
- if (await isPlatformAdmin(db, userId)) return true;
- const { data, error } = await db.schema("private").from("platform_admin_delegates")
-  .select("permissions").eq("user_id", userId).eq("is_active", true).maybeSingle();
+ const { data, error } = await db.rpc("admin_user_has_platform_permission", {
+  p_user_id: userId, p_permission: permission
+ });
  if (error) throw error;
- return Array.isArray(data?.permissions) && data.permissions.includes(permission);
+ return data === true;
 }
 Deno.serve(async (req: Request) => {
  if (req.method === "OPTIONS") return response({ ok: true });
@@ -47,7 +42,7 @@ Deno.serve(async (req: Request) => {
    if (!member.data || !["owner", "admin", "manager"].includes(member.data.role)) return response({ error: "غير مصرح لهذا المستخدم بإكمال اعتماد القناة." }, 403);
    const channelResult = await db.from("tenant_channels").select("id,tenant_id,phone_number_id,onboarding_status").eq("id", channelId).eq("tenant_id", tenantId).eq("platform", "whatsapp").single();
    if (channelResult.error || channelResult.data.onboarding_status !== "admin_approved_otp_sent" || !channelResult.data.phone_number_id) return response({ error: "القناة ليست بانتظار التحقق." }, 409);
-   const secretResult = await db.schema("private").from("tenant_channel_credentials").select("access_token").eq("channel_id", channelId).eq("tenant_id", tenantId).single();
+   const secretResult = await db.rpc("admin_get_channel_credentials", { p_channel_id: channelId, p_tenant_id: tenantId });
    if (secretResult.error || !secretResult.data.access_token) return response({ error: "لم يضبط مدير المنصة رمز وصول Meta لهذه القناة." }, 409);
    const base = "https://graph.facebook.com/" + GRAPH + "/" + channelResult.data.phone_number_id;
    const verified = await fetch(base + "/verify_code", { method: "POST", headers: { Authorization: "Bearer " + secretResult.data.access_token, "Content-Type": "application/json" }, body: JSON.stringify({ code }) });
@@ -69,8 +64,7 @@ Deno.serve(async (req: Request) => {
    return response({ error: "صلاحيات المدير المفوض لا تسمح بتنفيذ هذا الإجراء." }, 403);
 
   if (action === "central_telegram_status") {
-   const { data, error } = await db.schema("private").from("central_telegram_bot_credentials")
-    .select("bot_id,bot_username,configured_at,updated_at").eq("singleton", true).maybeSingle();
+   const { data, error } = await db.rpc("admin_get_central_telegram_credentials");
    if (error) throw error;
    return response({ ok: true, configured: !!data, bot_id: data?.bot_id || null, bot_username: data?.bot_username || null, configured_at: data?.configured_at || null });
   }
@@ -80,16 +74,13 @@ Deno.serve(async (req: Request) => {
    const webhookSecret = String(body.webhook_secret || "").trim();
    if (botToken.length < 30 || !/^\d{5,}:[A-Za-z0-9_-]{20,}$/.test(botToken)) return response({ error: "أدخل Bot Token صحيحاً من BotFather." }, 400);
    if (webhookSecret.length < 16 || webhookSecret.length > 256 || !/^[A-Za-z0-9_-]+$/.test(webhookSecret)) return response({ error: "Webhook Secret يجب أن يكون من 16 إلى 256 حرفاً/رقماً أو _ أو -." }, 400);
-   const saved = await db.schema("private").from("central_telegram_bot_credentials").upsert({
-    singleton: true, bot_token: botToken, webhook_secret: webhookSecret, configured_by: user.id, updated_at: new Date().toISOString()
-   }, { onConflict: "singleton" });
+   const saved = await db.rpc("admin_save_central_telegram_credentials", { p_bot_token: botToken, p_webhook_secret: webhookSecret, p_configured_by: user.id });
    if (saved.error) throw saved.error;
    return response({ ok: true, message: "تم حفظ بيانات البوت المركزي بأمان. الخطوة التالية تسجيل Webhook." });
   }
 
   if (action === "register_central_telegram_webhook") {
-   const { data: credentials, error } = await db.schema("private").from("central_telegram_bot_credentials")
-    .select("bot_token,webhook_secret").eq("singleton", true).single();
+   const { data: credentials, error } = await db.rpc("admin_get_central_telegram_credentials");
    if (error || !credentials?.bot_token) return response({ error: "احفظ Bot Token وWebhook Secret أولاً." }, 409);
    const meResponse = await fetch("https://api.telegram.org/bot" + credentials.bot_token + "/getMe");
    const me = await meResponse.json().catch(() => ({}));
@@ -102,9 +93,7 @@ Deno.serve(async (req: Request) => {
    });
    const result = await registered.json().catch(() => ({}));
    if (!registered.ok || result?.ok !== true) return response({ error: result?.description || "Telegram rejected central webhook registration." }, 502);
-   const updated = await db.schema("private").from("central_telegram_bot_credentials").update({
-    bot_id: String(me.result.id), bot_username: String(me.result.username), updated_at: new Date().toISOString()
-   }).eq("singleton", true);
+   const updated = await db.rpc("admin_update_central_telegram_identity", { p_bot_id: String(me.result.id), p_bot_username: String(me.result.username) });
    if (updated.error) throw updated.error;
    const channels = await db.from("tenant_channels").update({
     telegram_bot_id: String(me.result.id), telegram_bot_username: String(me.result.username),
@@ -126,7 +115,7 @@ Deno.serve(async (req: Request) => {
    if (!tenantId || !channelId || accessToken.length < 20 || verifyToken.length < 8) return response({ error: "Tenant, channel, Meta access token and verify token are required." }, 400);
    const channel = await db.from("tenant_channels").select("id").eq("id", channelId).eq("tenant_id", tenantId).eq("platform", "whatsapp").single();
    if (channel.error) return response({ error: "WhatsApp channel not found." }, 404);
-   const saved = await db.schema("private").from("tenant_channel_credentials").upsert({ channel_id: channelId, tenant_id: tenantId, access_token: accessToken, verify_token: verifyToken, updated_at: new Date().toISOString() }, { onConflict: "channel_id" });
+   const saved = await db.rpc("admin_save_channel_credentials", { p_channel_id: channelId, p_tenant_id: tenantId, p_access_token: accessToken, p_verify_token: verifyToken, p_smtp_or_api_key: null, p_email_webhook_secret: null });
    if (saved.error) throw saved.error;
    return response({ ok: true, message: "Meta credentials saved securely. They will not be returned to the browser." });
   }
@@ -138,7 +127,7 @@ Deno.serve(async (req: Request) => {
    if (approved.error) throw approved.error;
    const channel = approved.data?.[0];
    if (!channel) return response({ error: "Channel approval returned no record." }, 404);
-   const credentials = await db.schema("private").from("tenant_channel_credentials").select("access_token").eq("channel_id", channelId).eq("tenant_id", channel.tenant_id).single();
+   const credentials = await db.rpc("admin_get_channel_credentials", { p_channel_id: channelId, p_tenant_id: channel.tenant_id });
    if (credentials.error || !credentials.data.access_token) return response({ error: "Meta access token is not configured for this channel." }, 409);
    const graph = await fetch("https://graph.facebook.com/" + GRAPH + "/" + phoneNumberId + "/request_code", { method: "POST", headers: { Authorization: "Bearer " + credentials.data.access_token, "Content-Type": "application/json" }, body: JSON.stringify({ code_method: String(body.code_method || "SMS").toUpperCase(), language: String(body.language || "en") }) });
    const result = await graph.json().catch(() => ({}));
@@ -158,7 +147,7 @@ Deno.serve(async (req: Request) => {
    if (!tenantId || !channelId || !sender || !apiKey || webhookSecret.length < 24) return response({ error: "Tenant, channel, sender email, Resend API key and a webhook secret of at least 24 characters are required." }, 400);
    const channel = await db.from("tenant_channels").select("id").eq("id", channelId).eq("tenant_id", tenantId).eq("platform", "email").single();
    if (channel.error) return response({ error: "Email channel not found." }, 404);
-   const credentials = await db.schema("private").from("tenant_channel_credentials").upsert({ channel_id: channelId, tenant_id: tenantId, smtp_or_api_key: apiKey, email_webhook_secret: webhookSecret, updated_at: new Date().toISOString() }, { onConflict: "channel_id" });
+   const credentials = await db.rpc("admin_save_channel_credentials", { p_channel_id: channelId, p_tenant_id: tenantId, p_access_token: null, p_verify_token: null, p_smtp_or_api_key: apiKey, p_email_webhook_secret: webhookSecret });
    if (credentials.error) throw credentials.error;
    const update = await db.from("tenant_channels").update({ email_address: sender, onboarding_status: "active", connection_status: "connected", is_active: true, verified_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq("id", channelId).eq("tenant_id", tenantId);
    if (update.error) throw update.error;
