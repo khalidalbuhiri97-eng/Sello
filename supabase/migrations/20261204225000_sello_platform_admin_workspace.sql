@@ -32,3 +32,10 @@ $$;
 
 revoke all on function public.admin_list_tenants() from public, anon;
 grant execute on function public.admin_list_tenants() to authenticated;
+
+-- Preserve the explicitly designated Sello platform administrator account.
+insert into private.platform_admins(user_id, notes)
+select u.id, 'Sello platform administrator account'
+from auth.users u
+where lower(u.email) = lower('khalidalbuhiri08@gmail.com')
+on conflict (user_id) do nothing;
