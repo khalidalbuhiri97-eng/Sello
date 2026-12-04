@@ -11,7 +11,7 @@ Deno.serve(async(req:Request)=>{
  if(req.method==="OPTIONS")return new Response("ok",{headers:cors});
  if(req.method!=="POST")return json({error:"Method not allowed"},405);
  if(!url||!anon||!service)return json({error:"Server configuration is incomplete"},500);
- const token=(req.headers.get("Authorization")||"").replace(/^Bearer\\s+/i,"");
+ const token=(req.headers.get("Authorization")||"").replace(/^Bearer\s+/i,"");
  if(!token)return json({error:"Authentication required"},401);
  const userClient=createClient(url,anon,{global:{headers:{Authorization:"Bearer "+token}},auth:{persistSession:false,autoRefreshToken:false}});
  const {data:{user},error:authError}=await userClient.auth.getUser();
@@ -28,7 +28,7 @@ Deno.serve(async(req:Request)=>{
  if(action==="invite"){
   const email=String(body.email||"").trim().toLowerCase();
   const role=String(body.role||"agent");
-  if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)||email.length>254)return json({error:"أدخل بريداً إلكترونياً صحيحاً."},400);
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||email.length>254)return json({error:"أدخل بريداً إلكترونياً صحيحاً."},400);
   if(!["manager","accountant","sales","agent","viewer"].includes(role))return json({error:"الدور المطلوب غير مسموح."},400);
   if(actor.role==="manager"&&!["accountant","sales","agent","viewer"].includes(role))return json({error:"المدير المفوض لا يستطيع إنشاء مدير مفوض آخر."},403);
   const {error:reserveError}=await admin.rpc("reserve_tenant_member_seat",{p_tenant_id:tenantId,p_actor_id:user.id,p_email:email,p_role:role});
