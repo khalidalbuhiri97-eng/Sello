@@ -159,13 +159,13 @@ export async function answerCustomer(db:any,channel:Channel,platform:string,reci
   const contents=history.slice(-14);
   const terms=extractKnowledgeTerms(text);
   let plannedQueries:string[]=[];
-  const isSmallTalk=/^(مرحبا|مرحباً|اهلا|أهلاً|السلام عليكم|وعليكم السلام|شكرا|شكراً|تمام|صباح الخير|مساء الخير|hi|hello|hey|thanks)[!.؟\\s]*$/i.test(text.trim());
+  const isSmallTalk=/^(مرحبا|مرحباً|اهلا|أهلاً|السلام عليكم|وعليكم السلام|شكرا|شكراً|تمام|صباح الخير|مساء الخير|hi|hello|hey|thanks)[!.؟\s]*$/i.test(text.trim());
   if(!isSmallTalk&&text.trim().length>8){
    try{
     const planResponse=await fetch(API+model+":generateContent?key="+encodeURIComponent(apiKey),{
      method:"POST",headers:{"Content-Type":"application/json"},
      body:JSON.stringify({
-      systemInstruction:{parts:[{text:"حلل رسالة العميل وسياق آخر المحادثة لاستخراج عبارات بحث قصيرة للعثور على الخدمات أو المنتجات أو الأسعار أو السياسات ذات الصلة في قاعدة بيانات الشركة. استخدم مرادفات عربية وإنجليزية عند الحاجة، ولا تجب على العميل. أعد JSON فقط بالشكل {\\\"queries\\\":[\\\"عبارة بحث\\\"]}. بحد أقصى 5 عبارات دقيقة، ولا تضع تحيات أو كلمات عامة."}]},
+      systemInstruction:{parts:[{text:`حلل رسالة العميل وسياق آخر المحادثة لاستخراج عبارات بحث قصيرة للعثور على الخدمات أو المنتجات أو الأسعار أو السياسات ذات الصلة في قاعدة بيانات الشركة. استخدم مرادفات عربية وإنجليزية عند الحاجة، ولا تجب على العميل. أعد JSON فقط بالشكل {"queries":["عبارة بحث"]}. بحد أقصى 5 عبارات دقيقة، ولا تضع تحيات أو كلمات عامة.`}]},
       contents,
       generationConfig:{temperature:0.1,maxOutputTokens:180,responseMimeType:"application/json"}
      })
