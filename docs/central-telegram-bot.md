@@ -14,8 +14,8 @@ The Telegram sender identity remains the central Sello bot. Telegram does not al
 
 1. A tenant owner/admin opens **قنوات التواصل → Telegram**.
 2. They save the company's display name, optional public logo URL, and welcome message.
-3. Sello generates an opaque `telegram_start_key` for that tenant channel.
-4. The company shares its deep link: `https://t.me/<central_bot_username>?start=<telegram_start_key>`.
+3. Sello generates an opaque `telegram_start_key` for that tenant channel and persists the complete `telegram_deep_link` in the same `tenant_channels` row.
+4. The company shares the stored deep link: `https://t.me/<central_bot_username>?start=<telegram_start_key>`. If the central bot is configured later, a database trigger fills the link automatically when its username is synchronized.
 5. Telegram sends `/start <key>` to the one central bot.
 6. The webhook resolves the key to a tenant channel and stores the chat-to-tenant route in the private schema.
 7. Later messages from that Telegram private chat are saved under the resolved tenant, and the tenant AI or human agent replies through the same central bot.
