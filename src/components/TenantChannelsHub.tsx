@@ -14,7 +14,7 @@ export function TenantChannelsHub({supabase,tenantId}:{supabase:any;tenantId:str
    if(error)setError(error.message);else{setNotice("تم حفظ إعدادات Telegram للشركة. رابط الشركة أصبح جاهزاً بعد ربط البوت المركزي من مدير المنصة.");setForm({...form,telegram_welcome_message:"",telegram_avatar_url:""});await load();}
    setBusy(false);return;
   }
-  const args:any={p_tenant_id:tenantId,p_platform:platform,p_display_name:form.display_name,p_phone_number_id:platform==="whatsapp"?form.phone_number_id:null,p_bot_username:platform==="telegram"?form.bot_username:null,p_access_token:platform==="whatsapp"?form.access_token:null,p_verify_token:platform==="whatsapp"?form.verify_token:null,p_telegram_bot_token:platform==="telegram"?form.telegram_bot_token:null,p_telegram_webhook_secret:platform==="telegram"?form.telegram_webhook_secret:null};
+  const args:any={p_tenant_id:tenantId,p_platform:platform,p_display_name:form.display_name,p_phone_number_id:platform==="whatsapp"?form.phone_number_id:null,p_bot_username:null,p_access_token:form.access_token,p_verify_token:form.verify_token,p_telegram_bot_token:null,p_telegram_webhook_secret:null};
   const {data,error}=await supabase.rpc("upsert_tenant_channel",args);
   if(error)setError(error.message);else{setNotice("تم حفظ القناة بأمان. معرّف القناة: "+data);setForm({...form,access_token:"",telegram_bot_token:""});await load();}
   setBusy(false);
