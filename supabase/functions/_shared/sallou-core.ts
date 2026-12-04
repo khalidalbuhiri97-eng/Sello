@@ -23,7 +23,7 @@ export async function getOrCreateLead(db:any,tenantId:string,platform:string,ext
  if(platform==="whatsapp")q=q.eq("phone_e164",normalized);
  else if(platform==="email")q=q.eq("email",normalized);
  else q=q.eq("external_customer_id",externalId);
- const found=await q.maybeSingle();if(found.error)throw found.error;if(found.data)return found.data;
+ const found=await q.order("created_at",{ascending:true}).limit(1).maybeSingle();if(found.error)throw found.error;if(found.data)return found.data;
  const payload:any={tenant_id:tenantId,full_name:name,source:platform,stage:"new",external_customer_id:platform==="telegram"||platform==="email"?externalId:null,username};
  if(platform==="whatsapp")payload.phone_e164=normalized;
  else if(platform==="email"){payload.email=normalized;payload.phone_e164="email:"+normalized;}
@@ -47,7 +47,7 @@ export async function getConversation(db:any,channel:Channel,platform:string,lea
  return data;
 }
 export async function saveInbound(db:any,channel:Channel,platform:string,conversation:any,lead:any,externalId:string,text:string,providerId:string,payload:any,mediaUrl:string|null=null){
- const {error}=await db.from("messages").insert({tenant_id:channel.tenant_id,conversation_id:conversation.id,lead_id:lead.id,direction:"inbound",sender_type:"customer",body:text,provider_message_id:providerId,status:"received",payload,channel_type:platform,message_category:"inbound",sender_mode:"customer",provider_chat_id:externalId,media_url:mediaUrl});
+ const {error}=await db.from("messages").insert({tenant_id:channel.tenant_id,conversation_id:conversation.id,lead_id:lead.id,direction:"inbound",sender_type:"customer",body:text,provider_message_id:providerId,idempotency_key:"inbound:"+platform+":"+providerId,status:"received",payload,channel_type:platform,message_category:"inbound",sender_mode:"customer",provider_chat_id:externalId,media_url:mediaUrl});
  if(error && error.code!=="23505") throw error;
  await db.from("conversations").update({last_inbound_at:new Date().toISOString()}).eq("id",conversation.id).eq("tenant_id",channel.tenant_id);
 }
