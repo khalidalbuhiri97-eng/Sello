@@ -28,7 +28,7 @@ Deno.serve(async (req: Request) => {
   if (caller.error) return jsonResponse({ error: caller.error }, caller.error.includes("not configured") ? 503 : 401);
   const actorId = caller.actorId;
 
-  const body = await req.jsonResponse().catch(() => null);
+  const body = await req.json().catch(() => null);
   const tenantId = String(body?.tenant_id || "");
   const leadId = String(body?.lead_id || "");
   if (!tenantId || !leadId) return jsonResponse({ error: "tenant_id and lead_id are required." }, 400);
@@ -254,7 +254,7 @@ Deno.serve(async (req: Request) => {
               type: "text", text: { body: reply },
             }),
           });
-          const sendData = await sendResponse.jsonResponse().catch(() => ({}));
+          const sendData = await sendResponse.json().catch(() => ({}));
           whatsapp = { sent: sendResponse.ok, error: sendResponse.ok ? null : sendData?.error?.message || "WhatsApp send failed." };
           await admin.from("messages").insert({
             tenant_id: tenantId, conversation_id: conversation.id, lead_id: leadId,
