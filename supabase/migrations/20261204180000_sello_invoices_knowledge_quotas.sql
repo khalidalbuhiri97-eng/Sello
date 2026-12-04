@@ -354,3 +354,18 @@ using (private.has_tenant_role(tenant_id,array['owner','admin']::text[]))
 with check (private.has_tenant_role(tenant_id,array['owner','admin']::text[]));
 create policy tenant_subscription_delete_manage on public.tenant_subscriptions for delete to authenticated
 using (private.has_tenant_role(tenant_id,array['owner','admin']::text[]));
+
+-- Include discovery leads in the automatic quoted-stage transition.
+create or replace function public.advance_lead_when_quoted()
+returns trigger
+language plpgsql
+set search_path=pg_catalog,public
+as $$
+begin
+  update public.leads
+     set stage='quoted',updated_at=now()
+   where id=new.lead_id and tenant_id=new.tenant_id
+     and stage in ('new','discovery','contacted','qualified');
+  return new;
+end;
+$$;
