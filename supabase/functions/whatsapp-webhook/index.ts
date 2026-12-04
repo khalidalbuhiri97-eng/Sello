@@ -82,7 +82,7 @@ Deno.serve(async(req)=>{
       console.error("WhatsApp AI reply failed; escalating to team",e);
       const takeover=await db.from("conversations").update({is_human_takeover:true,takeover_at:new Date().toISOString(),updated_at:new Date().toISOString()}).eq("id",conversation.id).eq("tenant_id",channel.tenant_id);
       if(takeover.error)console.error("Could not activate WhatsApp human handoff",takeover.error.message);
-      try{await sendOutbound(db,channel,"whatsapp",external,"شكراً لتواصلك معنا 🌷 نعتذر، تعذر علينا إكمال الرد الآلي الآن. وصل طلبك إلى فريقنا، وسيتواصل معك أحد الموظفين المتاحين في أقرب وقت.",{...conversation,last_inbound_at:new Date().toISOString()},lead,"automatic","service","ai-fallback:"+providerId);}
+      try{await sendOutbound(db,channel,"whatsapp",external,"أعتذر، واجه مساعدنا الذكي عائقاً مؤقتاً أثناء إعداد إجابة دقيقة. أوقفت الرد الآلي على هذه المحادثة وأحلتها إلى فريق الشركة لمراجعتها من لوحة المحادثات. 🌷",{...conversation,last_inbound_at:new Date().toISOString()},lead,"automatic","service","ai-fallback:"+providerId);}
       catch(sendError){console.error("Could not send WhatsApp AI fallback",sendError);}
      }
     }
