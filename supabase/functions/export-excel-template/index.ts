@@ -1,23 +1,8 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createAdminClient, validateCaller } from "../_shared/auth.ts";
+import { jsonResponse, optionsResponse, corsHeaders } from "../_shared/http.ts";
 import * as XLSX from "npm:xlsx@0.18.5";
 
-const cors = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
-function json(body: unknown, status = 200) {
-  return new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
-}
-function isServiceToken(token: string): boolean {
-  try {
-    const part = token.split(".")[1];
-    if (!part) return false;
-    const normalized = part.replace(/-/g, "+").replace(/_/g, "/");
-    return JSON.parse(atob(normalized.padEnd(Math.ceil(normalized.length / 4) * 4, "="))).role === "service_role";
-  } catch { return false; }
-}
 function addSheet(workbook: XLSX.WorkBook, name: string, headers: string[], rows: unknown[][] = []) {
   const sheet = XLSX.utils.aoa_to_sheet([headers, ...rows]);
   sheet["!cols"] = headers.map((h) => ({ wch: Math.max(14, Math.min(32, h.length + 4)) }));
@@ -32,41 +17,32 @@ function addSheet(workbook: XLSX.WorkBook, name: string, headers: string[], rows
 }
 
 Deno.serve(async (req: Request) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
-  if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
+  if (req.method === "OPTIONS") return optionsResponse();
+  if (req.method !== "POST") return jsonResponse({ error: "Method not allowed" }, 405);
   const authorization = req.headers.get("Authorization") || "";
   const bearer = authorization.replace(/^Bearer\\s+/i, "").trim();
-  if (!bearer) return json({ error: "Authentication required" }, 401);
+  if (!bearer) return jsonResponse({ error: "Authentication required" }, 401);
 
   const url = Deno.env.get("SUPABASE_URL") || "";
   const anon = Deno.env.get("SUPABASE_ANON_KEY") || "";
   const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
-  if (!url || !service) return json({ error: "Supabase server configuration is incomplete." }, 503);
-  const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
+  if (!url || !service) return jsonResponse({ error: "Supabase server configuration is incomplete." }, 503);
+  const admin = createAdminClient(url, service);
+  const caller = await validateCaller(bearer, url, anon);
+  if (caller.error) return jsonResponse({ error: caller.error }, caller.error.includes("not configured") ? 503 : 401);
+  const actorId = caller.actorId;
 
-  let actorId: string | null = null;
-  if (!isServiceToken(bearer)) {
-    if (!anon) return json({ error: "Supabase publishable key is not configured." }, 503);
-    const userClient = createClient(url, anon, {
-      auth: { persistSession: false, autoRefreshToken: false },
-      global: { headers: { Authorization: "Bearer " + bearer } },
-    });
-    const { data, error } = await userClient.auth.getUser();
-    if (error || !data.user) return json({ error: "Invalid user session." }, 401);
-    actorId = data.user.id;
-  }
-
-  const body = await req.json().catch(() => ({}));
+  const body = await req.jsonResponse().catch(() => ({}));
   const tenantId = String(body?.tenant_id || "");
   const mode = body?.mode === "data" ? "data" : "template";
-  if (!tenantId) return json({ error: "tenant_id is required." }, 400);
+  if (!tenantId) return jsonResponse({ error: "tenant_id is required." }, 400);
   const { data: tenant } = await admin.from("tenants").select("id,name,currency_code")
     .eq("id", tenantId).maybeSingle();
-  if (!tenant) return json({ error: "Workspace not found." }, 404);
+  if (!tenant) return jsonResponse({ error: "Workspace not found." }, 404);
   if (actorId) {
     const { data: member } = await admin.from("tenant_members").select("role")
       .eq("tenant_id", tenantId).eq("user_id", actorId).maybeSingle();
-    if (!member) return json({ error: "Workspace access denied." }, 403);
+    if (!member) return jsonResponse({ error: "Workspace access denied." }, 403);
   }
 
   const workbook = XLSX.utils.book_new();
@@ -85,16 +61,16 @@ Deno.serve(async (req: Request) => {
       admin.from("invoices").select("*").eq("tenant_id", tenantId).order("created_at", { ascending: false }).limit(5000),
       admin.from("quotes").select("*").eq("tenant_id", tenantId).order("created_at", { ascending: false }).limit(5000),
     ]);
-    if (invoiceError) return json({ error: invoiceError.message }, 500);
-    if (quoteError) return json({ error: quoteError.message }, 500);
+    if (invoiceError) return jsonResponse({ error: invoiceError.message }, 500);
+    if (quoteError) return jsonResponse({ error: quoteError.message }, 500);
     const invoiceIds = (invoices || []).map((x: any) => x.id);
     const quoteIds = (quotes || []).map((x: any) => x.id);
     const [{ data: invoiceItems, error: invoiceItemsError }, { data: quoteItems, error: quoteItemsError }] = await Promise.all([
       invoiceIds.length ? admin.from("invoice_items").select("*").eq("tenant_id", tenantId).in("invoice_id", invoiceIds) : Promise.resolve({ data: [], error: null } as any),
       quoteIds.length ? admin.from("quote_items").select("*").eq("tenant_id", tenantId).in("quote_id", quoteIds) : Promise.resolve({ data: [], error: null } as any),
     ]);
-    if (invoiceItemsError) return json({ error: invoiceItemsError.message }, 500);
-    if (quoteItemsError) return json({ error: quoteItemsError.message }, 500);
+    if (invoiceItemsError) return jsonResponse({ error: invoiceItemsError.message }, 500);
+    if (quoteItemsError) return jsonResponse({ error: quoteItemsError.message }, 500);
 
     const invoiceNumberById = new Map((invoices || []).map((x: any) => [x.id, x.invoice_number || x.id]));
     const quoteNumberById = new Map((quotes || []).map((x: any) => [x.id, x.quote_number]));
@@ -137,7 +113,7 @@ Deno.serve(async (req: Request) => {
   return new Response(bytes, {
     status: 200,
     headers: {
-      ...cors,
+      ...corsHeaders,
       "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
       "Content-Disposition": 'attachment; filename="' + fileName + '"',
       "Cache-Control": "no-store",
