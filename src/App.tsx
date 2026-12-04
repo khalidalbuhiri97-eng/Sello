@@ -78,7 +78,7 @@ function Onboarding({onCreated}:{onCreated:()=>void}) {
 function App() {
   const [session,setSession]=useState<any>(null);const [authLoading,setAuthLoading]=useState(true);
   const [tenant,setTenant]=useState<Tenant|null>(null);const [tenantLoading,setTenantLoading]=useState(true);
-  const [tab,setTab]=useState<Tab>('conversations');const [isPlatformAdmin,setIsPlatformAdmin]=useState(false);const [language,setLanguage]=useState<'ar'|'en'>('ar');
+  const [tab,setTab]=useState<Tab>('conversations');const [isPlatformAdmin,setIsPlatformAdmin]=useState(false);const [isSuperAdmin,setIsSuperAdmin]=useState(false);const [platformPermissions,setPlatformPermissions]=useState<string[]>([]);const [language,setLanguage]=useState<'ar'|'en'>('ar');
   const [products,setProducts]=useState<Product[]>([]);const [leads,setLeads]=useState<Lead[]>([]);const [conversations,setConversations]=useState<Conversation[]>([]);
   const [plans,setPlans]=useState<Plan[]>([]);const [subscription,setSubscription]=useState<any>(null);
   const [messages,setMessages]=useState<Message[]>([]);const [activeLead,setActiveLead]=useState<Lead|null>(null);
@@ -102,8 +102,16 @@ function App() {
   const loadTenant=useCallback(async()=>{
     if(!supabase||!session?.user){setTenantLoading(false);return;}setTenantLoading(true);
     try{
-      const {data:adminFlag,error:adminError}=await supabase.rpc('current_user_is_platform_admin');
-      const platformAdmin=!adminError&&adminFlag===true;
+      const [{data:adminFlag,error:adminError},{data:delegateFlag,error:delegateError},{data:permissionList,error:permissionError}]=await Promise.all([
+        supabase.rpc('current_user_is_platform_admin'),
+        supabase.rpc('current_user_is_platform_delegate'),
+        supabase.rpc('current_user_platform_permissions')
+      ]);
+      const rootAdmin=!adminError&&adminFlag===true;
+      const delegateAdmin=!delegateError&&delegateFlag===true;
+      const platformAdmin=rootAdmin||delegateAdmin;
+      setIsSuperAdmin(rootAdmin);
+      setPlatformPermissions(!permissionError&&Array.isArray(permissionList)?permissionList:[]);
       setIsPlatformAdmin(platformAdmin);
       if(platformAdmin){setTenant(null);return;}
       const {data:members,error}=await supabase.from('tenant_members').select('tenant_id,role').eq('user_id',session.user.id).order('created_at',{ascending:true});
@@ -118,7 +126,13 @@ function App() {
     finally{setTenantLoading(false);}
   },[session?.user?.id]);
   useEffect(()=>{if(session)loadTenant();else{setTenant(null);setTenantLoading(false);}},[session,loadTenant]);
-  useEffect(()=>{let alive=true;if(!session||!supabase){setIsPlatformAdmin(false);return;}supabase.rpc('current_user_is_platform_admin').then(({data,error}:any)=>{if(alive)setIsPlatformAdmin(!error&&data===true);});return()=>{alive=false;};},[session?.user?.id]);
+  useEffect(()=>{let alive=true;if(!session||!supabase){setIsPlatformAdmin(false);setIsSuperAdmin(false);setPlatformPermissions([]);return;}
+    Promise.all([supabase.rpc('current_user_is_platform_admin'),supabase.rpc('current_user_is_platform_delegate'),supabase.rpc('current_user_platform_permissions')]).then(([root,delegate,permissions]:any[])=>{
+      if(!alive)return;const isRoot=!root.error&&root.data===true;const isDelegate=!delegate.error&&delegate.data===true;
+      setIsSuperAdmin(isRoot);setIsPlatformAdmin(isRoot||isDelegate);setPlatformPermissions(!permissions.error&&Array.isArray(permissions.data)?permissions.data:[]);
+    });
+    return()=>{alive=false;};
+  },[session?.user?.id]);
 
   const refresh=useCallback(async()=>{
     if(!supabase||!tenant)return;setLoading(true);
@@ -196,7 +210,7 @@ function App() {
   if(!session)return <AuthScreen/>;
   if(isPlatformAdmin)return <div className="min-h-screen bg-[#f4f7fb] text-slate-900" dir={isAr?'rtl':'ltr'}>
     <header className="h-16 bg-white border-b border-slate-200 px-4 sm:px-8 flex items-center justify-between sticky top-0 z-30"><div className="flex items-center gap-3"><div className="w-10 h-10 rounded-xl bg-slate-950 text-white grid place-items-center"><ShieldCheck size={21}/></div><div><div className="font-black text-lg">Sello Control</div><div className="text-[11px] text-slate-400">PLATFORM ADMINISTRATION</div></div></div><div className="flex items-center gap-2"><span className="hidden sm:inline text-xs text-slate-500">{session.user.email}</span><button onClick={signOut} className="btn-secondary"><LogOut size={16}/>تسجيل الخروج</button></div></header>
-    <main className="max-w-[1600px] mx-auto p-4 sm:p-8"><div className="mb-7"><div className="text-xs font-bold text-sky-700 tracking-wider">CONTROL CENTER</div><h1 className="text-2xl sm:text-3xl font-black mt-2">إدارة منصة Sello</h1><p className="text-sm text-slate-500 mt-2">إدارة المنصة والشركات والتكاملات من مساحة إدارية مستقلة.</p></div><PlatformAdminPanel supabase={supabase!}/></main>
+    <main className="max-w-[1600px] mx-auto p-4 sm:p-8"><div className="mb-7"><div className="text-xs font-bold text-sky-700 tracking-wider">CONTROL CENTER</div><h1 className="text-2xl sm:text-3xl font-black mt-2">إدارة منصة Sello</h1><p className="text-sm text-slate-500 mt-2">إدارة المنصة والشركات والتكاملات من مساحة إدارية مستقلة.</p></div><PlatformAdminPanel supabase={supabase!} permissions={platformPermissions} isSuperAdmin={isSuperAdmin}/></main>
   </div>;
   if(!tenant)return <Onboarding onCreated={loadTenant}/>;
   const title=nav.find(n=>n.id===tab)?.[isAr?'label':'en'];
