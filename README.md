@@ -88,3 +88,11 @@ https://gwqlloozuibjlzgmzabb.supabase.co/functions/v1/whatsapp-webhook
 7. اختبار Meta webhook verification وHMAC signature.
 8. اختبار رفع/تنزيل ملفات الفواتير الخاصة.
 9. اختبار تصدير Excel وفتح الملف في Excel أو LibreOffice.
+
+## Central Telegram bot (approved Sello architecture)
+
+Sello uses **one central Telegram bot for every company**. Each company receives its own opaque deep link and tenant-isolated conversations; the sender remains the central Sello bot (Telegram cannot change bot identity per chat). Company branding is represented by its display name, welcome message, optional logo sent at `/start`, and tenant-specific AI tone.
+
+- Platform admin setup: `مدير المنصة → بوت Telegram المركزي` (BotFather token + webhook secret, saved server-side only).
+- Company setup: `قنوات التواصل → Telegram` (display name, logo URL, welcome message, then share the generated company link).
+- Technical details and operational limits: [docs/central-telegram-bot.md](docs/central-telegram-bot.md).
