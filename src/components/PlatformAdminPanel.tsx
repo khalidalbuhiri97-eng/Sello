@@ -3,7 +3,7 @@ import {getFunctionErrorMessage} from "../lib/functionError";
 import {
  ShieldCheck,RefreshCw,Send,CheckCircle2,AlertCircle,Building2,UserPlus,Trash2,
  LockKeyhole,LayoutDashboard,Users,Radio,MessageCircle,ChevronLeft,Copy,ExternalLink,
- Mail,BarChart3,Search,Activity,Globe2,Settings,Smartphone,PlugZap
+ Mail,BarChart3,Search,Activity,Globe2,Settings,Smartphone,PlugZap,Menu,X
 } from "lucide-react";
 
 type Section = "overview"|"companies"|"analytics"|"whatsapp"|"email"|"telegram"|"admins";
@@ -18,6 +18,7 @@ const StatusPill=({active,label}:{active:boolean;label:string})=><span className
 
 export function PlatformAdminPanel({supabase,permissions=[],isSuperAdmin=false}:{supabase:any;permissions?:string[];isSuperAdmin?:boolean}){
  const [section,setSection]=useState<Section>("overview");
+ const [mobileMenuOpen,setMobileMenuOpen]=useState(false);
  const [channels,setChannels]=useState<Channel[]>([]);
  const [companies,setCompanies]=useState<any[]>([]);
  const [delegates,setDelegates]=useState<any[]>([]);
@@ -138,7 +139,7 @@ export function PlatformAdminPanel({supabase,permissions=[],isSuperAdmin=false}:
  const copyLink=(value:string)=>{void navigator.clipboard?.writeText(value);setNotice("تم نسخ رابط الشركة.");};
  const navButton=(item:any,compact=false)=>{
   const Icon=item.icon;
-  return <button key={item.id} onClick={()=>setSection(item.id)} aria-current={section===item.id?"page":undefined}
+  return <button key={item.id} onClick={()=>{setSection(item.id);setMobileMenuOpen(false);}} aria-current={section===item.id?"page":undefined}
    className={"flex items-center gap-3 rounded-xl transition-all "+(compact?"shrink-0 min-w-[76px] flex-col justify-center px-2 py-2 text-[10px]":"w-full px-3 py-3 text-sm text-right")+(section===item.id?" bg-emerald-700 text-white shadow-sm":" text-slate-500 hover:bg-slate-100 hover:text-slate-900")}>
    <Icon size={compact?19:18}/><span className={compact?"leading-tight text-center":"font-semibold"}>{item.label}</span>
   </button>;
@@ -168,7 +169,7 @@ export function PlatformAdminPanel({supabase,permissions=[],isSuperAdmin=false}:
  return <div className="min-h-[calc(100dvh-4rem)] pb-24 lg:pb-0" dir="rtl">
   <div className="mb-5 flex items-center justify-between gap-3">
    <div className="min-w-0"><div className="mb-1 flex items-center gap-2 text-[11px] font-bold tracking-wide text-emerald-700"><ShieldCheck size={14}/>SELLO CONTROL CENTER</div><h1 className="truncate text-xl font-black text-slate-900 sm:text-2xl">{title}</h1><p className="mt-1 text-xs text-slate-500 sm:text-sm">{isSuperAdmin?"الإدارة المركزية للمنصة والشركات والتكاملات":"مساحة الإدارة وفق الصلاحيات الممنوحة"}</p></div>
-   <button onClick={()=>void load()} disabled={busy} className="btn-secondary shrink-0"><RefreshCw size={15} className={busy?"animate-spin":""}/><span className="hidden sm:inline">تحديث البيانات</span></button>
+   <div className="flex shrink-0 items-center gap-2"><button type="button" onClick={()=>setMobileMenuOpen(true)} className="grid h-10 w-10 place-items-center rounded-xl border border-slate-200 bg-white text-slate-700 shadow-sm lg:hidden" aria-label="فتح قائمة الإدارة"><Menu size={19}/></button><button onClick={()=>void load()} disabled={busy} className="btn-secondary shrink-0"><RefreshCw size={15} className={busy?"animate-spin":""}/><span className="hidden sm:inline">تحديث البيانات</span></button></div>
   </div>
   <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[248px_minmax(0,1fr)]">
    <aside className="sticky top-4 hidden min-h-[calc(100dvh-2rem)] flex-col rounded-3xl border border-slate-200 bg-white p-3 shadow-sm lg:flex">
@@ -182,7 +183,7 @@ export function PlatformAdminPanel({supabase,permissions=[],isSuperAdmin=false}:
 
     {section==="overview"&&<div className="space-y-5">
      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-l from-slate-950 via-slate-900 to-emerald-950 p-5 text-white sm:p-7"><div className="relative z-10 max-w-2xl"><div className="mb-2 text-xs font-bold text-emerald-300">{isSuperAdmin?"SUPER ADMINISTRATOR":"DELEGATED ADMINISTRATOR"}</div><h2 className="text-2xl font-black leading-tight sm:text-3xl">كل المنصة. من مركز واحد.</h2><p className="mt-3 max-w-xl text-sm leading-7 text-slate-300">تابع الشركات والقنوات وحالة التكاملات، وراقب مؤشرات التشغيل مع فصل كامل بين إدارة المنصة ومساحات عمل الشركات.</p><div className="mt-5 flex flex-wrap gap-2"><button onClick={()=>setSection("companies")} className="rounded-xl bg-white px-4 py-2.5 text-sm font-bold text-slate-900">استعراض الشركات <ChevronLeft className="inline" size={15}/></button><button onClick={()=>setSection("analytics")} className="rounded-xl border border-white/20 px-4 py-2.5 text-sm font-semibold text-white">عرض التحليلات</button></div></div><div className="absolute -left-14 -top-20 h-72 w-72 rounded-full border-[36px] border-white/5"/><div className="absolute -left-2 top-16 h-40 w-40 rounded-full border border-emerald-300/10"/></section>
-     <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">{canCompanies&&<>{metric("إجمالي الشركات",companies.length,activeCompanies+" شركة نشطة",Building2)}{metric("أعضاء الشركات",memberTotal,"حسابات ضمن مساحات العمل",Users)}</>}{canChannels&&<>{metric("قنوات التواصل",channelTotal,activeChannels+" قناة متصلة",Radio)}{metric("قنوات WhatsApp",whatsappChannels.length,whatsappChannels.filter(c=>c.is_active).length+" متصلة",MessageCircle)}</>}{canIntegrations&&metric("بوت Telegram",centralStatus?.configured?"مهيأ":"غير مهيأ",centralStatus?.bot_username?"@"+centralStatus.bot_username:"يحتاج إعداداً",Send)}</div>
+     <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">{canCompanies&&<>{metric("إجمالي الشركات",companies.length,activeCompanies+" شركة نشطة",Building2)}{metric("أعضاء الشركات",memberTotal,"حسابات ضمن مساحات العمل",Users)}</>}{canChannels&&<>{metric("قنوات التواصل",channelTotal,activeChannels+" قناة متصلة",Radio)}{metric("قنوات WhatsApp",whatsappChannels.length,whatsappChannels.filter(c=>c.is_active).length+" متصلة",MessageCircle)}{metric("قنوات البريد",emailChannels.length,emailChannels.filter(c=>c.is_active).length+" متصلة",Mail)}</>}{canIntegrations&&metric("بوت Telegram",centralStatus?.configured?"مهيأ":"غير مهيأ",centralStatus?.bot_username?"@"+centralStatus.bot_username:"يحتاج إعداداً",Send)}</div>
      <div className="grid gap-4 xl:grid-cols-2">
       <section className="rounded-3xl border border-slate-200 bg-white p-4 sm:p-5"><div className="mb-4 flex items-center justify-between"><div><h3 className="font-black">القنوات والتكاملات</h3><p className="mt-1 text-xs text-slate-500">نظرة فورية على حالات الربط</p></div><PlugZap className="text-emerald-700"/></div><div className="space-y-3">
        {[{id:"whatsapp" as Section,label:"WhatsApp",count:whatsappChannels.length,active:whatsappChannels.filter(c=>c.is_active).length,icon:MessageCircle},{id:"email" as Section,label:"البريد الإلكتروني",count:emailChannels.length,active:emailChannels.filter(c=>c.is_active).length,icon:Mail},{id:"telegram" as Section,label:"Telegram",count:telegramChannels.length,active:telegramChannels.filter(c=>c.is_active).length,icon:Send}].map(x=>{const Icon=x.icon;return <button key={x.id} onClick={()=>setSection(x.id)} className="flex w-full items-center gap-3 rounded-2xl bg-slate-50 p-3 text-right hover:bg-emerald-50"><span className="grid h-10 w-10 place-items-center rounded-xl bg-white text-slate-700"><Icon size={19}/></span><span className="min-w-0 flex-1"><span className="block text-sm font-bold">{x.label}</span><span className="mt-0.5 block text-[11px] text-slate-500">{x.active} متصلة من {x.count}</span></span><ChevronLeft size={16} className="text-slate-400"/></button>})}
@@ -221,8 +222,10 @@ export function PlatformAdminPanel({supabase,permissions=[],isSuperAdmin=false}:
     {busy&&<div className="py-2 text-center text-xs text-slate-400">جارٍ تحديث البيانات…</div>}
    </main>
   </div>
-  <nav aria-label="التنقل الرئيسي" className="fixed inset-x-0 bottom-0 z-30 flex items-stretch gap-1 overflow-x-auto border-t border-slate-200 bg-white/95 px-2 pb-safe pt-2 shadow-[0_-8px_30px_rgba(15,23,42,.08)] backdrop-blur lg:hidden">
-   {nav.map(item=>navButton(item,true))}
+  <nav aria-label="التنقل السريع" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 gap-1 border-t border-slate-200 bg-white/95 px-2 pb-safe pt-2 shadow-[0_-8px_30px_rgba(15,23,42,.08)] backdrop-blur lg:hidden">
+   {(["overview","companies","analytics"] as Section[]).filter(id=>nav.some(item=>item.id===id)).map(id=>{const item=nav.find(x=>x.id===id)!;return navButton(item,true);})}
+   <button type="button" onClick={()=>setMobileMenuOpen(true)} className="flex min-h-[54px] flex-col items-center justify-center gap-1 rounded-xl px-2 py-2 text-[10px] font-semibold text-slate-500 hover:bg-slate-50"><Menu size={19}/><span>المزيد</span></button>
   </nav>
+  {mobileMenuOpen&&<div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="قائمة إدارة Sello"><button type="button" className="absolute inset-0 h-full w-full bg-slate-950/45" aria-label="إغلاق القائمة" onClick={()=>setMobileMenuOpen(false)}/><aside className="absolute inset-y-0 right-0 flex w-[min(86vw,340px)] flex-col overflow-y-auto border-l border-slate-200 bg-white p-4 shadow-2xl"><div className="mb-4 flex items-center justify-between border-b border-slate-100 pb-4"><div className="flex items-center gap-3"><span className="grid h-10 w-10 place-items-center rounded-xl bg-slate-950 text-white"><ShieldCheck size={20}/></span><span><span className="block font-black">Sello Control</span><span className="block text-[10px] text-slate-400">{isSuperAdmin?"المدير الأعلى":"مدير مفوض"}</span></span></div><button type="button" onClick={()=>setMobileMenuOpen(false)} className="icon-btn" aria-label="إغلاق"><X size={18}/></button></div>{["الرئيسية","إدارة المنصة","القنوات والتكاملات","الأمان"].map(group=><div key={group} className="mb-4"><div className="mb-2 px-2 text-[10px] font-bold text-slate-400">{group}</div><div className="space-y-1">{nav.filter(item=>item.group===group).map(item=>navButton(item))}</div></div>)}<div className="mt-auto rounded-2xl bg-slate-50 p-3 text-[11px] leading-5 text-slate-500">جميع أقسام الإدارة متاحة من هذه القائمة، مع إظهار الأقسام المسموح بها لحسابك فقط.</div></aside></div>}
  </div>;
 }
