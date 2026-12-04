@@ -210,3 +210,30 @@ drop trigger if exists set_updated_at on public.invoices;
 create trigger set_updated_at before update on public.invoices for each row execute function public.set_updated_at();
 drop trigger if exists set_updated_at on public.tenant_quotas;
 create trigger set_updated_at before update on public.tenant_quotas for each row execute function public.set_updated_at();
+
+-- Private invoice storage. Tenant UUID is the first folder segment:
+-- <tenant_id>/<invoice_id>/<filename>
+insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types)
+values('sello-invoices','sello-invoices',false,20971520,array['image/jpeg','image/png','image/webp','application/pdf'])
+on conflict(id) do nothing;
+
+drop policy if exists sello_invoice_files_member_read on storage.objects;
+create policy sello_invoice_files_member_read on storage.objects
+for select to authenticated
+using (bucket_id='sello-invoices' and private.is_tenant_member(((storage.foldername(name))[1])::uuid));
+
+drop policy if exists sello_invoice_files_accounting_insert on storage.objects;
+create policy sello_invoice_files_accounting_insert on storage.objects
+for insert to authenticated
+with check (bucket_id='sello-invoices' and private.has_tenant_role(((storage.foldername(name))[1])::uuid,array['owner','admin','accountant']::text[]));
+
+drop policy if exists sello_invoice_files_accounting_update on storage.objects;
+create policy sello_invoice_files_accounting_update on storage.objects
+for update to authenticated
+using (bucket_id='sello-invoices' and private.has_tenant_role(((storage.foldername(name))[1])::uuid,array['owner','admin','accountant']::text[]))
+with check (bucket_id='sello-invoices' and private.has_tenant_role(((storage.foldername(name))[1])::uuid,array['owner','admin','accountant']::text[]));
+
+drop policy if exists sello_invoice_files_accounting_delete on storage.objects;
+create policy sello_invoice_files_accounting_delete on storage.objects
+for delete to authenticated
+using (bucket_id='sello-invoices' and private.has_tenant_role(((storage.foldername(name))[1])::uuid,array['owner','admin','accountant']::text[]));
