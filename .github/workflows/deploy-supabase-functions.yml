@@ -25,10 +25,16 @@ jobs:
         uses: supabase/setup-cli@v2
         with:
           version: latest
-      - name: Verify required secrets
+      - name: Check deployment secrets
+        id: secrets
         shell: bash
         run: |
-          test -n "$SUPABASE_ACCESS_TOKEN" || (echo "Missing SUPABASE_ACCESS_TOKEN" && exit 1)
-          test -n "$SUPABASE_PROJECT_ID" || (echo "Missing SUPABASE_PROJECT_ID" && exit 1)
+          if [ -n "$SUPABASE_ACCESS_TOKEN" ] && [ -n "$SUPABASE_PROJECT_ID" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Edge Function deployment skipped. Add SUPABASE_ACCESS_TOKEN and SUPABASE_PROJECT_ID to GitHub Actions secrets to enable automatic deployment. Current functions were deployed directly to Supabase."
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+          fi
       - name: Deploy Edge Functions
+        if: steps.secrets.outputs.configured == 'true'
         run: supabase functions deploy --project-ref "$SUPABASE_PROJECT_ID"
