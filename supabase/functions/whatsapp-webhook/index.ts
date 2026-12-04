@@ -43,8 +43,12 @@ Deno.serve(async(req)=>{
  const db=adminClient();
  if(req.method==="GET"){
   const u=new URL(req.url),mode=u.searchParams.get("hub.mode"),token=u.searchParams.get("hub.verify_token"),challenge=u.searchParams.get("hub.challenge"),phone=u.searchParams.get("phone_number_id");
-  if(mode!=="subscribe"||!token||!challenge||!phone)return new Response("Forbidden",{status:403});
-  try{const c=await findChannel(db,"whatsapp",phone);const expected=c?.verify_token||Deno.env.get("WHATSAPP_VERIFY_TOKEN")||"";if(expected&&equal(token,expected))return new Response(challenge,{headers:{"Content-Type":"text/plain"}});}catch(e){console.error(e);}
+  if(mode!=="subscribe"||!token||!challenge)return new Response("Forbidden",{status:403});
+  const globalVerify=Deno.env.get("WHATSAPP_VERIFY_TOKEN")||"";
+  if(globalVerify&&equal(token,globalVerify))return new Response(challenge,{headers:{"Content-Type":"text/plain"}});
+  if(phone){
+   try{const channel=await findChannel(db,"whatsapp",phone);const expected=channel?.verify_token||"";if(expected&&equal(token,expected))return new Response(challenge,{headers:{"Content-Type":"text/plain"}});}catch(e){console.error(e);}
+  }
   return new Response("Forbidden",{status:403});
  }
  if(req.method!=="POST")return json({error:"Method not allowed"},405);
