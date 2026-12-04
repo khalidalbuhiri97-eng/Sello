@@ -176,7 +176,10 @@ Deno.serve(async (req: Request) => {
   const fingerprint = await sha256(bytes);
   const { data: existingByFingerprint } = await admin.from("invoices").select("id,status,needs_human_review,total,currency_code")
     .eq("tenant_id", tenantId).eq("fingerprint", fingerprint).maybeSingle();
-  if (existingByFingerprint) return json({ ok: true, duplicate: true, invoice: existingByFingerprint });
+  if (existingByFingerprint) {
+    if (body?.storage_path) await admin.storage.from("sello-invoices").remove([String(body.storage_path)]);
+    return json({ ok: true, duplicate: true, invoice: existingByFingerprint });
+  }
 
   const idempotencyKey = String(body?.idempotency_key || ("invoice:" + fingerprint));
   const reservation = await admin.rpc("check_and_consume_quota", {
@@ -245,11 +248,13 @@ Deno.serve(async (req: Request) => {
     invoiceId = invoiceInsert.data.id;
 
     const extension = mimeType === "application/pdf" ? "pdf" : mimeType.split("/")[1] === "jpeg" ? "jpg" : mimeType.split("/")[1];
-    uploadedPath = tenantId + "/" + invoiceId + "/source." + extension;
-    const upload = await admin.storage.from("sello-invoices").upload(uploadedPath, bytes, {
-      contentType: mimeType, upsert: false,
-    });
-    if (upload.error) throw new Error("Invoice extracted but secure file storage failed: " + upload.error.message);
+    uploadedPath = body?.storage_path ? String(body.storage_path) : tenantId + "/" + invoiceId + "/source." + extension;
+    if (!body?.storage_path) {
+      const upload = await admin.storage.from("sello-invoices").upload(uploadedPath, bytes, {
+        contentType: mimeType, upsert: false,
+      });
+      if (upload.error) throw new Error("Invoice extracted but secure file storage failed: " + upload.error.message);
+    }
 
     const items = (Array.isArray(extracted.items) ? extracted.items : []).map((item: any) => ({
       tenant_id: tenantId, invoice_id: invoiceId, description: String(item.description || "بند غير معروف").slice(0, 500),
