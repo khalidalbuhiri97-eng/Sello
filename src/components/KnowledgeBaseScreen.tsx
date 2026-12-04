@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import type { FormEvent } from "react";
 import { BookOpen, Plus, RefreshCw, Trash2 } from "lucide-react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -20,7 +21,7 @@ export function KnowledgeBaseScreen({ supabase, tenantId, userId }: Props) {
     setLoading(false);
   }, [supabase, tenantId]);
   useEffect(() => { void refresh(); }, [refresh]);
-  const add = async (event: React.FormEvent) => {
+  const add = async (event: FormEvent) => {
     event.preventDefault(); if (!title.trim() || !content.trim()) return;
     setSaving(true); setNotice("");
     const { error } = await supabase.from("knowledge_base").insert({
