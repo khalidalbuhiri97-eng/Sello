@@ -1,90 +1,53 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createAdminClient, validateCaller } from "../_shared/auth.ts";
+import { corsHeaders, jsonResponse, optionsResponse } from "../_shared/http.ts";
+import { geminiGenerateContent } from "../_shared/gemini.ts";
 
-const cors = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
-const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
-
-function serviceRoleFromJwt(token: string): boolean {
-  try {
-    const payload = token.split(".")[1];
-    if (!payload) return false;
-    const normalized = payload.replace(/-/g, "+").replace(/_/g, "/");
-    const claims = JSON.parse(atob(normalized.padEnd(Math.ceil(normalized.length / 4) * 4, "=")));
-    return claims.role === "service_role";
-  } catch {
-    return false;
-  }
-}
 function cents(value: unknown): number {
   const n = Number(value);
   if (!Number.isFinite(n) || n < 0) throw new Error("Invalid monetary value in catalog.");
   return Math.round(n * 100);
 }
-async function geminiRequest(apiKey: string, model: string, payload: unknown) {
-  const response = await fetch(
-    "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) +
-      ":generateContent?key=" + encodeURIComponent(apiKey),
-    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) },
-  );
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data?.error?.message || "Gemini request failed.");
-  return data;
-}
-
 Deno.serve(async (req: Request) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
-  if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
+  if (req.method === "OPTIONS") return optionsResponse();
+  if (req.method !== "POST") return jsonResponse({ error: "Method not allowed" }, 405);
 
   const authorization = req.headers.get("Authorization") || "";
   const bearer = authorization.replace(/^Bearer\s+/i, "").trim();
-  if (!bearer) return json({ error: "Authentication required" }, 401);
+  if (!bearer) return jsonResponse({ error: "Authentication required" }, 401);
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL") || "";
   const anonKey = Deno.env.get("SUPABASE_ANON_KEY") || "";
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
   const geminiKey = Deno.env.get("GEMINI_API_KEY") || "";
-  if (!supabaseUrl || !serviceKey) return json({ error: "Supabase server configuration is incomplete." }, 503);
-  if (!geminiKey) return json({ error: "GEMINI_API_KEY is not configured in Supabase Edge Function secrets." }, 503);
+  if (!supabaseUrl || !serviceKey) return jsonResponse({ error: "Supabase server configuration is incomplete." }, 503);
+  if (!geminiKey) return jsonResponse({ error: "GEMINI_API_KEY is not configured in Supabase Edge Function secrets." }, 503);
 
-  const admin = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
-  const isService = serviceRoleFromJwt(bearer);
-  let actorId: string | null = null;
-  if (!isService) {
-    if (!anonKey) return json({ error: "Supabase publishable key is not configured for user validation." }, 503);
-    const userClient = createClient(supabaseUrl, anonKey, {
-      auth: { persistSession: false, autoRefreshToken: false },
-      global: { headers: { Authorization: "Bearer " + bearer } },
-    });
-    const { data: authData, error: authError } = await userClient.auth.getUser();
-    if (authError || !authData.user) return json({ error: "Invalid user session." }, 401);
-    actorId = authData.user.id;
-  }
+  const admin = createAdminClient(supabaseUrl, serviceKey);
+  const caller = await validateCaller(bearer, supabaseUrl, anonKey);
+  if (caller.error) return jsonResponse({ error: caller.error }, caller.error.includes("not configured") ? 503 : 401);
+  const actorId = caller.actorId;
 
-  const body = await req.json().catch(() => null);
+  const body = await req.jsonResponse().catch(() => null);
   const tenantId = String(body?.tenant_id || "");
   const leadId = String(body?.lead_id || "");
-  if (!tenantId || !leadId) return json({ error: "tenant_id and lead_id are required." }, 400);
+  if (!tenantId || !leadId) return jsonResponse({ error: "tenant_id and lead_id are required." }, 400);
 
   const { data: tenant, error: tenantError } = await admin.from("tenants")
     .select("id,name,industry,sales_persona,tone,reply_style,custom_reply_instructions,currency_code,max_discount_percent,default_tax_percent,payment_terms,delivery_terms,is_active")
     .eq("id", tenantId).maybeSingle();
-  if (tenantError || !tenant || !tenant.is_active) return json({ error: "Workspace not found or inactive." }, 404);
+  if (tenantError || !tenant || !tenant.is_active) return jsonResponse({ error: "Workspace not found or inactive." }, 404);
 
   if (actorId) {
     const { data: member } = await admin.from("tenant_members")
       .select("role").eq("tenant_id", tenantId).eq("user_id", actorId).maybeSingle();
-    if (!member) return json({ error: "Workspace access denied." }, 403);
+    if (!member) return jsonResponse({ error: "Workspace access denied." }, 403);
   }
 
   const { data: lead, error: leadError } = await admin.from("leads")
     .select("id,tenant_id,full_name,phone_e164,email,stage,intent,lead_score,notes,source")
     .eq("tenant_id", tenantId).eq("id", leadId).maybeSingle();
-  if (leadError || !lead) return json({ error: "Lead not found in this workspace." }, 404);
+  if (leadError || !lead) return jsonResponse({ error: "Lead not found in this workspace." }, 404);
 
   let conversationQuery = admin.from("conversations").select("id,status,is_human_takeover")
     .eq("tenant_id", tenantId).eq("lead_id", leadId).eq("status", "open");
@@ -98,9 +61,9 @@ Deno.serve(async (req: Request) => {
     : { data: [] as any[] };
 
   const inboundMessage = String(body?.message || messages?.find((m: any) => m.direction === "inbound")?.body || "").trim();
-  if (!inboundMessage) return json({ error: "No customer message was supplied or found." }, 400);
+  if (!inboundMessage) return jsonResponse({ error: "No customer message was supplied or found." }, 400);
   if (conversation?.is_human_takeover && !body?.force_ai) {
-    return json({ ok: true, human_takeover: true, reply: null, message: "This conversation is assigned to a human." });
+    return jsonResponse({ ok: true, human_takeover: true, reply: null, message: "This conversation is assigned to a human." });
   }
 
   const idempotencyKey = String(body?.idempotency_key || ("manual:" + crypto.randomUUID()));
@@ -110,10 +73,10 @@ Deno.serve(async (req: Request) => {
     p_idempotency_key: idempotencyKey,
     p_units: 1,
   });
-  if (reservation.error) return json({ error: "Could not reserve AI quota: " + reservation.error.message }, 500);
+  if (reservation.error) return jsonResponse({ error: "Could not reserve AI quota: " + reservation.error.message }, 500);
   if (!reservation.data?.allowed) {
-    if (reservation.data?.duplicate) return json({ ok: true, duplicate: true, status: reservation.data.status });
-    return json({ error: "Monthly AI quota exceeded.", quota: reservation.data }, 429);
+    if (reservation.data?.duplicate) return jsonResponse({ ok: true, duplicate: true, status: reservation.data.status });
+    return jsonResponse({ error: "Monthly AI quota exceeded.", quota: reservation.data }, 429);
   }
 
   try {
@@ -202,7 +165,7 @@ Deno.serve(async (req: Request) => {
     let analysis: any = null;
 
     for (let step = 0; step < 4; step++) {
-      const result = await geminiRequest(geminiKey, model, {
+      const result = await geminiGenerateContent(geminiKey, model, {
         contents,
         tools,
         generationConfig: { temperature: 0.2, maxOutputTokens: 900 },
@@ -291,7 +254,7 @@ Deno.serve(async (req: Request) => {
               type: "text", text: { body: reply },
             }),
           });
-          const sendData = await sendResponse.json().catch(() => ({}));
+          const sendData = await sendResponse.jsonResponse().catch(() => ({}));
           whatsapp = { sent: sendResponse.ok, error: sendResponse.ok ? null : sendData?.error?.message || "WhatsApp send failed." };
           await admin.from("messages").insert({
             tenant_id: tenantId, conversation_id: conversation.id, lead_id: leadId,
@@ -309,12 +272,12 @@ Deno.serve(async (req: Request) => {
       }).eq("tenant_id", tenantId).eq("id", conversation.id);
     }
 
-    return json({ ok: true, reply, model, analysis, quote, escalation_required: escalationRequired, whatsapp });
+    return jsonResponse({ ok: true, reply, model, analysis, quote, escalation_required: escalationRequired, whatsapp });
   } catch (error) {
     await admin.rpc("finalize_quota_usage", {
       p_tenant_id: tenantId, p_event_type: "ai_message", p_idempotency_key: idempotencyKey,
       p_success: false, p_result: { error: error instanceof Error ? error.message : "unknown" },
     });
-    return json({ error: error instanceof Error ? error.message : "AI sales agent failed." }, 502);
+    return jsonResponse({ error: error instanceof Error ? error.message : "AI sales agent failed." }, 502);
   }
 });
