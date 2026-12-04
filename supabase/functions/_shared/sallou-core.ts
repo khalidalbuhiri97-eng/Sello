@@ -67,7 +67,8 @@ export async function sendOutbound(db:any,channel:Channel,platform:string,recipi
  if(!ok) throw new Error(provider?.error?.message||provider?.description||"Provider rejected outbound message");
  const id=platform==="whatsapp"?provider?.messages?.[0]?.id:String(provider?.result?.message_id||"");
  const cost=messageCost(channel,platform,category);
- const {error}=await db.rpc("record_message_cost",{p_tenant_id:channel.tenant_id,p_conversation_id:conversation.id,p_lead_id:lead.id,p_direction:"outbound",p_sender_type:mode==="manual"?"human":"agent",p_body:body,p_platform:platform,p_category:category,p_sender_mode:mode,p_provider_message_id:id||null,p_provider_chat_id:recipient,p_meta_base_cost:cost.base,p_markup_amount:cost.markup,p_billed_cost:cost.total,p_currency_code:"USD",p_payload:provider,p_idempotency_key:idempotencyKey||null});
+ const tenantCurrency=await db.from("tenants").select("currency_code").eq("id",channel.tenant_id).maybeSingle();
+ const {error}=await db.rpc("record_message_cost",{p_tenant_id:channel.tenant_id,p_conversation_id:conversation.id,p_lead_id:lead.id,p_direction:"outbound",p_sender_type:mode==="manual"?"human":"agent",p_body:body,p_platform:platform,p_category:category,p_sender_mode:mode,p_provider_message_id:id||null,p_provider_chat_id:recipient,p_meta_base_cost:cost.base,p_markup_amount:cost.markup,p_billed_cost:cost.total,p_currency_code:tenantCurrency.data?.currency_code||"USD",p_payload:provider,p_idempotency_key:idempotencyKey||null});
  if(error) console.error("Message cost ledger write failed",error.message);
  return {provider,id,cost};
 }
