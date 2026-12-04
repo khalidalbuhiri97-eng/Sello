@@ -3,7 +3,7 @@ import {
   Activity, ArrowDownLeft, ArrowUpRight, Bot, Boxes, Building2, Check,
   ChevronDown, CircleDollarSign, CreditCard, FileSpreadsheet, FileText, BookOpen, Globe2, LayoutDashboard,
   Loader2, LogOut, MessageCircle, Package, Plus, RefreshCw, Search,
-  Send, Settings, ShieldCheck, Sparkles, Users, Wallet, X
+  Send, Settings, ShieldCheck, Sparkles, Users, Wallet, X, Moon, Sun
 } from 'lucide-react';
 import { getSupabaseClient, supabaseEnvStatus } from './lib/supabase';
 import { InvoicesScreen } from './components/InvoicesScreen';
@@ -86,6 +86,8 @@ function App() {
   const [waForm,setWaForm]=useState({whatsapp_phone_id:'',display_phone_number:'',access_token:''});
   const [profileName,setProfileName]=useState('');
   const isAr=language==='ar';
+  const [theme,setTheme]=useState<'light'|'dark'>(()=>localStorage.getItem('sello-theme')==='dark'?'dark':'light');
+  useEffect(()=>{document.documentElement.classList.toggle('dark',theme==='dark');localStorage.setItem('sello-theme',theme);},[theme]);
 
   useEffect(()=>{if(!supabase){setAuthLoading(false);return;}let mounted=true;
     supabase.auth.getSession().then(({data})=>{if(mounted){setSession(data.session);setAuthLoading(false);}});
@@ -196,7 +198,7 @@ function App() {
     <main className="flex-1 min-w-0">
       <header className="h-16 bg-white border-b border-slate-200 px-4 sm:px-7 flex items-center justify-between sticky top-0 z-20">
         <div><div className="text-xs text-slate-400">Sello / {isAr?'لوحة التحكم':'Dashboard'}</div><h1 className="font-bold text-lg">{title}</h1></div>
-        <div className="flex items-center gap-2"><button onClick={()=>setTab('settings')} className="icon-btn lg:hidden" title="إعدادات الشركة"><Settings size={17}/></button><button onClick={()=>refresh()} className="icon-btn" title="تحديث"><RefreshCw size={17} className={loading?'animate-spin':''}/></button><button onClick={()=>setLanguage(isAr?'en':'ar')} className="icon-btn"><Globe2 size={17}/></button><div className="w-9 h-9 rounded-full bg-emerald-100 text-emerald-800 grid place-items-center font-bold text-xs">{initials(profileName||session.user.email||'S')}</div></div>
+        <div className="flex items-center gap-2"><button onClick={()=>setTheme(theme==='dark'?'light':'dark')} className="icon-btn" title={theme==='dark'?'الوضع النهاري':'الوضع الليلي'}>{theme==='dark'?<Sun size={17}/>:<Moon size={17}/>}</button><button onClick={()=>setTab('settings')} className="icon-btn lg:hidden" title="إعدادات الشركة"><Settings size={17}/></button><button onClick={()=>refresh()} className="icon-btn" title="تحديث"><RefreshCw size={17} className={loading?'animate-spin':''}/></button><button onClick={()=>setLanguage(isAr?'en':'ar')} className="icon-btn"><Globe2 size={17}/></button><div className="w-9 h-9 rounded-full bg-emerald-100 text-emerald-800 grid place-items-center font-bold text-xs">{initials(profileName||session.user.email||'S')}</div></div>
       </header>
       {notice&&<div className="mx-4 sm:mx-7 mt-4 rounded-xl bg-emerald-50 border border-emerald-100 text-emerald-800 p-3 text-sm flex justify-between gap-3"><span>{notice}</span><button onClick={()=>setNotice('')}><X size={16}/></button></div>}
       <div className="p-4 sm:p-7 max-w-[1500px] mx-auto space-y-6">
