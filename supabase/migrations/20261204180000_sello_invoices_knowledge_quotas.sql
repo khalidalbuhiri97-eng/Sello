@@ -301,3 +301,34 @@ begin
 end; $$;
 revoke all on function public.create_quote_for_agent(uuid,uuid,jsonb,numeric,text,text) from public,anon,authenticated;
 grant execute on function public.create_quote_for_agent(uuid,uuid,jsonb,numeric,text,text) to service_role;
+
+-- Keep read access separate from accounting write policies to avoid permissive SELECT overlap.
+drop policy if exists invoices_accounting_write on public.invoices;
+create policy invoices_accounting_insert on public.invoices for insert to authenticated
+with check (private.has_tenant_role(tenant_id,array['owner','admin','accountant']::text[]));
+create policy invoices_accounting_update on public.invoices for update to authenticated
+using (private.has_tenant_role(tenant_id,array['owner','admin','accountant']::text[]))
+with check (private.has_tenant_role(tenant_id,array['owner','admin','accountant']::text[]));
+create policy invoices_accounting_delete on public.invoices for delete to authenticated
+using (private.has_tenant_role(tenant_id,array['owner','admin','accountant']::text[]));
+
+drop policy if exists invoice_items_accounting_write on public.invoice_items;
+create policy invoice_items_accounting_insert on public.invoice_items for insert to authenticated
+with check (private.has_tenant_role(tenant_id,array['owner','admin','accountant']::text[]));
+create policy invoice_items_accounting_update on public.invoice_items for update to authenticated
+using (private.has_tenant_role(tenant_id,array['owner','admin','accountant']::text[]))
+with check (private.has_tenant_role(tenant_id,array['owner','admin','accountant']::text[]));
+create policy invoice_items_accounting_delete on public.invoice_items for delete to authenticated
+using (private.has_tenant_role(tenant_id,array['owner','admin','accountant']::text[]));
+
+drop policy if exists knowledge_base_admin_write on public.knowledge_base;
+create policy knowledge_base_admin_insert on public.knowledge_base for insert to authenticated
+with check (private.has_tenant_role(tenant_id,array['owner','admin','accountant']::text[]));
+create policy knowledge_base_admin_update on public.knowledge_base for update to authenticated
+using (private.has_tenant_role(tenant_id,array['owner','admin','accountant']::text[]))
+with check (private.has_tenant_role(tenant_id,array['owner','admin','accountant']::text[]));
+create policy knowledge_base_admin_delete on public.knowledge_base for delete to authenticated
+using (private.has_tenant_role(tenant_id,array['owner','admin','accountant']::text[]));
+
+-- Credential writes now go through the authenticated tenant-whatsapp-config Edge Function.
+revoke execute on function public.set_whatsapp_credentials(uuid,uuid,text) from authenticated;
