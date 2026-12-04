@@ -1,0 +1,172 @@
+import React,{useCallback,useEffect,useMemo,useState} from "react";
+import {Mail,MessageCircle,Send,Settings,ArrowLeft,CheckCircle2,Clock3,ShieldCheck,Paperclip,RefreshCw,UserRound,Bot,Hand,Power,Save,AlertCircle,ExternalLink} from "lucide-react";
+
+type Platform="whatsapp"|"telegram"|"email";
+type Channel=any;
+type Conversation=any;
+const channelMeta:Record<Platform,{label:string;icon:any;color:string}>={
+ whatsapp:{label:"واتساب",icon:MessageCircle,color:"text-emerald-700"},
+ telegram:{label:"تيليجرام",icon:Send,color:"text-sky-600"},
+ email:{label:"البريد الإلكتروني",icon:Mail,color:"text-violet-600"}
+};
+const SUPABASE_URL=String(import.meta.env.VITE_SUPABASE_URL||"").replace(/\/$/,"");
+
+export function SallouInboxWorkspace({supabase,tenantId,tenantName}:{supabase:any;tenantId:string;tenantName:string}){
+ const [platform,setPlatform]=useState<Platform>("whatsapp");
+ const [mode,setMode]=useState<"chat"|"setup">("chat");
+ const [channels,setChannels]=useState<Channel[]>([]);
+ const [conversations,setConversations]=useState<Conversation[]>([]);
+ const [selected,setSelected]=useState<Conversation|null>(null);
+ const [messages,setMessages]=useState<any[]>([]);
+ const [draft,setDraft]=useState("");
+ const [busy,setBusy]=useState(false);
+ const [error,setError]=useState("");
+ const [notice,setNotice]=useState("");
+ const [code,setCode]=useState("");
+ const [registrationPin,setRegistrationPin]=useState("");
+ const [form,setForm]=useState({pending_phone:"",display_name:"",avatar_url:"",channel_bio:"",email_address:"",phone_number_id:"",waba_id:"",bot_username:"",telegram_bot_token:"",telegram_webhook_secret:""});
+ const [search,setSearch]=useState("");
+ const channel=channels.find(c=>c.platform===platform)||null;
+ const reloadChannels=useCallback(async()=>{
+  const ensured=await supabase.rpc("ensure_tenant_default_channels",{p_tenant_id:tenantId});
+  if(ensured.error)throw ensured.error;
+  const result=await supabase.from("tenant_channels").select("id,tenant_id,platform,display_name,pending_phone,display_phone,phone_number_id,waba_id,avatar_url,channel_bio,email_address,telegram_bot_username,bot_username,onboarding_status,connection_status,is_active,otp_sent_at,verified_at").eq("tenant_id",tenantId).order("platform");
+  if(result.error)throw result.error;
+  setChannels(result.data||[]);
+ },[supabase,tenantId]);
+ const reloadConversations=useCallback(async()=>{
+  const result=await supabase.from("conversations").select("id,tenant_id,lead_id,channel_type,tenant_channel_id,customer_external_id,last_message_at,last_inbound_at,auto_reply_enabled,is_human_takeover,status,lead:leads(id,full_name,phone_e164,email,username,external_customer_id)").eq("tenant_id",tenantId).eq("channel_type",platform).eq("status","open").order("last_message_at",{ascending:false,nullsFirst:false});
+  if(result.error)throw result.error;
+  setConversations(result.data||[]);
+  if(selected){
+   const fresh=(result.data||[]).find((x:any)=>x.id===selected.id);
+   if(fresh)setSelected(fresh);
+   else setSelected(null);
+  }
+ },[supabase,tenantId,platform,selected?.id]);
+ const reloadMessages=useCallback(async(id:string)=>{
+  const result=await supabase.from("messages").select("id,body,direction,sender_type,sender_mode,created_at,status,message_category,billed_cost,currency_code,media_url").eq("tenant_id",tenantId).eq("conversation_id",id).order("created_at",{ascending:true}).limit(250);
+  if(result.error)throw result.error;
+  setMessages(result.data||[]);
+ },[supabase,tenantId]);
+ useEffect(()=>{setError("");void reloadChannels().catch(e=>setError(e.message||"تعذر تحميل القنوات"));},[reloadChannels]);
+ useEffect(()=>{setSelected(null);setMessages([]);void reloadConversations().catch(e=>setError(e.message||"تعذر تحميل المحادثات"));},[platform,tenantId]);
+ useEffect(()=>{if(selected)void reloadMessages(selected.id).catch(e=>setError(e.message||"تعذر تحميل الرسائل"));},[selected?.id,reloadMessages]);
+ useEffect(()=>{
+  if(!channel)return;
+  setForm(v=>({...v,pending_phone:channel.pending_phone||"",display_name:channel.display_name||"",avatar_url:channel.avatar_url||"",channel_bio:channel.channel_bio||"",email_address:channel.email_address||"",phone_number_id:channel.phone_number_id||"",waba_id:channel.waba_id||"",bot_username:channel.telegram_bot_username||channel.bot_username||""}));
+ },[channel?.id]);
+ const choosePlatform=(next:Platform)=>{
+  setPlatform(next);setError("");setNotice("");
+  const found=channels.find(c=>c.platform===next);
+  setMode(!found||found.onboarding_status==="draft"||found.onboarding_status==="pending_admin_phone"||found.onboarding_status==="admin_approved_otp_sent"?"setup":"chat");
+ };
+ const filtered=useMemo(()=>conversations.filter(c=>{
+  const l=c.lead||{};const hay=[l.full_name,l.phone_e164,l.email,l.username,c.customer_external_id].join(" ").toLowerCase();
+  return hay.includes(search.toLowerCase());
+ }),[conversations,search]);
+ const saveSetup=async(e:React.FormEvent)=>{
+  e.preventDefault();setBusy(true);setError("");setNotice("");
+  try{
+   if(platform==="whatsapp"){
+    const {data,error}=await supabase.rpc("submit_channel_setup_for_approval",{p_tenant_id:tenantId,p_platform:"whatsapp",p_pending_phone:form.pending_phone,p_display_name:form.display_name,p_avatar_url:form.avatar_url,p_channel_bio:form.channel_bio,p_email_address:null});
+    if(error)throw error;
+    setNotice("تم إرسال بيانات واتساب إلى لوحة مدير النظام. ستظهر حالة الاعتماد هنا بعد إرسال رمز Meta.");
+   }else if(platform==="telegram"){
+    const {data,error}=await supabase.rpc("upsert_tenant_channel",{p_tenant_id:tenantId,p_platform:"telegram",p_display_name:form.display_name,p_phone_number_id:null,p_bot_username:form.bot_username,p_access_token:null,p_verify_token:null,p_telegram_bot_token:form.telegram_bot_token,p_telegram_webhook_secret:form.telegram_webhook_secret});
+    if(error)throw error;
+    const channelId=String(data||"");
+    const update=await supabase.from("tenant_channels").update({telegram_bot_username:form.bot_username.replace(/^@/,""),onboarding_status:"active",is_active:true,connection_status:"pending",display_name:form.display_name||"Telegram"}).eq("id",channelId).eq("tenant_id",tenantId);
+    if(update.error)throw update.error;
+    const registered=await supabase.functions.invoke("register-telegram-webhook",{body:{tenant_id:tenantId,channel_id:channelId}});
+    if(registered.error||registered.data?.error)throw new Error(registered.data?.error||registered.error?.message||"فشل تسجيل Webhook تيليجرام");
+    setNotice("تم حفظ بيانات البوت وتسجيل Webhook تيليجرام بنجاح.");
+    setForm(v=>({...v,telegram_bot_token:"",telegram_webhook_secret:""}));
+   }else{
+    const {error}=await supabase.rpc("submit_channel_setup_for_approval",{p_tenant_id:tenantId,p_platform:"email",p_pending_phone:null,p_display_name:form.display_name,p_avatar_url:form.avatar_url,p_channel_bio:form.channel_bio,p_email_address:form.email_address});
+    if(error)throw error;
+    setNotice("تم حفظ عنوان البريد. يحتاج تفعيل مزود الإرسال من مدير المنصة قبل استقبال الرسائل وإرسالها.");
+   }
+   await reloadChannels();
+   if(platform!=="whatsapp"&&platform!=="email")setMode("chat");
+  }catch(e){setError(e instanceof Error?e.message:"تعذر حفظ إعدادات القناة.");}
+  finally{setBusy(false);}
+ };
+ const verifyWhatsApp=async(e:React.FormEvent)=>{
+  e.preventDefault();if(!channel)return;setBusy(true);setError("");setNotice("");
+  try{
+   const {data,error}=await supabase.functions.invoke("admin-meta-otp",{body:{action:"verify_otp",tenant_id:tenantId,channel_id:channel.id,code,registration_pin:registrationPin}});
+   if(error||data?.error)throw new Error(data?.error||error?.message||"فشل التحقق");
+   setCode("");setRegistrationPin("");setNotice(data.message||"تم اعتماد واتساب.");await reloadChannels();setMode("chat");
+  }catch(e){setError(e instanceof Error?e.message:"تعذر التحقق من الرقم.");}
+  finally{setBusy(false);}
+ };
+ const send=async(e:React.FormEvent)=>{
+  e.preventDefault();if(!selected||!draft.trim())return;setBusy(true);setError("");
+  try{
+   const {data,error}=await supabase.functions.invoke("send-manual-reply",{body:{tenant_id:tenantId,conversation_id:selected.id,message:draft.trim()}});
+   if(error||data?.error)throw new Error(data?.error||error?.message||"تعذر إرسال الرسالة");
+   setDraft("");await reloadMessages(selected.id);await reloadConversations();
+  }catch(e){setError(e instanceof Error?e.message:"تعذر إرسال الرد.");}
+  finally{setBusy(false);}
+ };
+ const toggleAuto=async()=>{
+  if(!selected)return;setBusy(true);setError("");
+  const next=selected.auto_reply_enabled===false||selected.is_human_takeover;
+  const {error}=await supabase.from("conversations").update({auto_reply_enabled:next,is_human_takeover:!next,takeover_by:next?null:(await supabase.auth.getUser()).data.user?.id,takeover_at:next?null:new Date().toISOString()}).eq("id",selected.id).eq("tenant_id",tenantId);
+  if(error)setError(error.message);else{setNotice(next?"تم تشغيل الرد الآلي.":"تم إيقاف الرد الآلي وتفعيل الرد اليدوي.");await reloadConversations();}
+  setBusy(false);
+ };
+ const windowOpen=selected?.last_inbound_at?Date.now()-new Date(selected.last_inbound_at).getTime()<24*60*60*1000:false;
+ return <div className="space-y-4" dir="rtl">
+  <div className="rounded-2xl border border-slate-200 bg-white p-3 sm:p-4 shadow-sm">
+   <div className="flex items-center justify-between gap-3 mb-3">
+    <div><div className="text-xs text-slate-400">صندوق الوارد الموحد</div><h2 className="font-black text-lg">{tenantName}</h2></div>
+    <button className="btn-secondary" onClick={()=>{void reloadChannels();void reloadConversations();}} title="تحديث"><RefreshCw size={16}/></button>
+   </div>
+   <div className="grid grid-cols-3 gap-2">
+    {(["whatsapp","telegram","email"] as Platform[]).map(p=>{const m=channelMeta[p],Icon=m.icon,c=channels.find(x=>x.platform===p);return <button key={p} onClick={()=>choosePlatform(p)} className={"rounded-xl border p-3 flex flex-col sm:flex-row items-center justify-center gap-2 transition "+(platform===p?"border-emerald-500 bg-emerald-50 ring-1 ring-emerald-200":"border-slate-200 hover:bg-slate-50")}><Icon size={21} className={m.color}/><span className="font-bold text-xs sm:text-sm">{m.label}</span><span className={"w-2 h-2 rounded-full "+(c?.is_active?"bg-emerald-500":"bg-amber-400")}/></button>;})}
+   </div>
+   <div className="mt-3 flex gap-2">
+    <button onClick={()=>setMode("chat")} className={"btn-secondary flex-1 "+(mode==="chat"?"ring-2 ring-emerald-600":"")}><MessageCircle size={15}/>المحادثات</button>
+    <button onClick={()=>setMode("setup")} className={"btn-secondary flex-1 "+(mode==="setup"?"ring-2 ring-emerald-600":"")}><Settings size={15}/>إعداد القناة والاعتماد</button>
+   </div>
+  </div>
+  {notice&&<div className="rounded-xl bg-emerald-50 border border-emerald-100 text-emerald-800 p-3 text-sm flex gap-2"><CheckCircle2 size={17}/>{notice}</div>}
+  {error&&<div className="rounded-xl bg-red-50 border border-red-100 text-red-700 p-3 text-sm flex gap-2"><AlertCircle size={17}/>{error}</div>}
+  {mode==="setup"?<section className="panel p-4 sm:p-6 space-y-4">
+   <div className="flex items-center justify-between"><div><h3 className="font-black text-lg">إعداد {channelMeta[platform].label}</h3><p className="text-xs text-slate-500 mt-1">تُحفظ بيانات الاعتماد الحساسة على الخادم ولا تُعرض مرة أخرى في الواجهة.</p></div><span className="pill">{channel?.onboarding_status||"draft"}</span></div>
+   <form onSubmit={saveSetup} className="grid sm:grid-cols-2 gap-4">
+    <div><label className="label">اسم العرض</label><input className="field mt-1" value={form.display_name} onChange={e=>setForm({...form,display_name:e.target.value})} placeholder={tenantName}/></div>
+    <div><label className="label">رابط الأيقونة أو الشعار</label><input className="field mt-1" dir="ltr" value={form.avatar_url} onChange={e=>setForm({...form,avatar_url:e.target.value})} placeholder="https://..."/></div>
+    <div className="sm:col-span-2"><label className="label">نبذة القناة</label><textarea className="field mt-1 min-h-20" value={form.channel_bio} onChange={e=>setForm({...form,channel_bio:e.target.value})}/></div>
+    {platform==="whatsapp"&&<div className="sm:col-span-2"><label className="label">رقم الهاتف المراد اعتماده</label><input required className="field mt-1" dir="ltr" value={form.pending_phone} onChange={e=>setForm({...form,pending_phone:e.target.value})} placeholder="+967..."/></div>}
+    {platform==="telegram"&&<><div><label className="label">اسم المستخدم للبوت</label><input className="field mt-1" dir="ltr" value={form.bot_username} onChange={e=>setForm({...form,bot_username:e.target.value})} placeholder="@your_bot"/></div><div><label className="label">Webhook Secret</label><input required minLength={16} className="field mt-1" dir="ltr" type="password" value={form.telegram_webhook_secret} onChange={e=>setForm({...form,telegram_webhook_secret:e.target.value})}/></div><div className="sm:col-span-2"><label className="label">Bot Token من BotFather</label><input required type="password" className="field mt-1" dir="ltr" value={form.telegram_bot_token} onChange={e=>setForm({...form,telegram_bot_token:e.target.value})}/></div></>}
+    {platform==="email"&&<div className="sm:col-span-2"><label className="label">عنوان البريد المراد ربطه</label><input required type="email" className="field mt-1" dir="ltr" value={form.email_address} onChange={e=>setForm({...form,email_address:e.target.value})} placeholder="support@example.com"/></div>}
+    <button disabled={busy} className="btn-primary sm:col-span-2"><Save size={16}/>{busy?"جارٍ الحفظ...":"حفظ بيانات القناة"}</button>
+   </form>
+   {platform==="whatsapp"&&<div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-2"><div className="font-bold flex items-center gap-2"><Clock3 size={16}/>مسار الاعتماد</div><p className="text-sm text-slate-600">1. احفظ رقم الهاتف. 2. يراجع مدير المنصة الطلب ويربط معرّف Meta وWABA. 3. يرسل Meta رمز التحقق. 4. أدخل الرمز ورمز PIN الخاص بتسجيل Cloud API هنا.</p><div className="text-xs text-slate-500">الرقم المعتمد: <b dir="ltr">{channel?.display_phone||"لم يعتمد بعد"}</b></div>
+    {channel?.onboarding_status==="admin_approved_otp_sent"&&<form onSubmit={verifyWhatsApp} className="grid sm:grid-cols-2 gap-3 pt-2"><div><label className="label">رمز Meta المرسل للهاتف</label><input required inputMode="numeric" maxLength={6} className="field mt-1" dir="ltr" value={code} onChange={e=>setCode(e.target.value.replace(/\D/g,"").slice(0,6))}/></div><div><label className="label">PIN تسجيل واتساب (6 أرقام)</label><input required inputMode="numeric" maxLength={6} className="field mt-1" dir="ltr" value={registrationPin} onChange={e=>setRegistrationPin(e.target.value.replace(/\D/g,"").slice(0,6))}/></div><button disabled={busy} className="btn-primary sm:col-span-2"><ShieldCheck size={16}/>تحقق وتفعيل القناة</button></form>}
+   </div>}
+   {platform==="email"&&<p className="text-xs text-slate-500">بعد حفظ العنوان، يضيف مدير المنصة مفتاح مزود البريد وسر Webhook من لوحة الإدارة.</p>}
+  </section>:<div className="grid lg:grid-cols-[340px_minmax(0,1fr)] gap-4 min-h-[620px]">
+   <section className="panel overflow-hidden">
+    <div className="p-3 border-b border-slate-100"><div className="font-bold">{channelMeta[platform].label} · المحادثات</div><input className="field mt-2" placeholder="ابحث عن عميل..." value={search} onChange={e=>setSearch(e.target.value)}/></div>
+    <div className="max-h-[580px] overflow-y-auto divide-y divide-slate-100">
+     {filtered.map(c=>{const lead=c.lead||{};return <button key={c.id} onClick={()=>setSelected(c)} className={"w-full p-3 text-right flex gap-3 hover:bg-slate-50 "+(selected?.id===c.id?"bg-emerald-50":"")}><div className="w-10 h-10 rounded-full bg-slate-100 grid place-items-center shrink-0"><UserRound size={18}/></div><div className="min-w-0 flex-1"><div className="flex justify-between gap-2"><b className="text-sm truncate">{lead.full_name||lead.email||lead.phone_e164||c.customer_external_id}</b><span className="text-[10px] text-slate-400">{c.last_message_at?new Date(c.last_message_at).toLocaleDateString():""}</span></div><div className="text-xs text-slate-500 truncate" dir="ltr">{lead.username?"@"+lead.username:lead.email||lead.phone_e164||c.customer_external_id}</div><div className="text-[10px] mt-1 text-slate-400">{c.auto_reply_enabled===false?"رد يدوي":"رد آلي"}</div></div></button>;})}
+     {!filtered.length&&<div className="p-8 text-center text-sm text-slate-400">لا توجد محادثات بعد في هذه القناة.</div>}
+    </div>
+   </section>
+   <section className="panel flex flex-col min-h-[540px] overflow-hidden">
+    {!selected?<div className="flex-1 grid place-items-center p-8 text-center text-slate-400"><div><MessageCircle size={38} className="mx-auto mb-3 opacity-40"/><b className="text-slate-600 block">اختر محادثة للبدء</b><p className="text-xs mt-1">ستظهر رسائل العملاء والردود هنا.</p></div></div>:<>
+     <div className="p-3 border-b border-slate-100 flex items-center justify-between gap-3"><div className="min-w-0"><b className="block truncate">{selected.lead?.full_name||selected.lead?.email||selected.customer_external_id}</b><span className="text-xs text-slate-400" dir="ltr">{selected.lead?.email||selected.lead?.phone_e164||selected.customer_external_id}</span></div><div className="flex items-center gap-2"><span className={"text-[10px] rounded-full px-2 py-1 "+(platform!=="whatsapp"?"bg-slate-100 text-slate-600":windowOpen?"bg-emerald-50 text-emerald-700":"bg-amber-50 text-amber-700")}>{platform==="whatsapp"?(windowOpen?"نافذة 24 ساعة نشطة":"انتهت نافذة 24 ساعة"):"قناة نشطة"}</span><button onClick={()=>void toggleAuto()} className="btn-secondary text-xs" disabled={busy}><Power size={14}/>{selected.auto_reply_enabled===false?"تشغيل الآلي":"إيقاف الآلي"}</button></div></div>
+     <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-slate-50/70">
+      {messages.map(m=><div key={m.id} className={"flex "+(m.direction==="outbound"?"justify-start":"justify-end")}><div className={"max-w-[88%] rounded-2xl p-3 shadow-sm "+(m.direction==="outbound"?"bg-white border border-slate-100":"bg-emerald-100 text-slate-900")}><div className="flex items-center gap-2 text-[10px] opacity-60 mb-1">{m.direction==="outbound"?(m.sender_mode==="manual"?<Hand size={12}/>:<Bot size={12}/>):<UserRound size={12}/>}<span>{m.direction==="outbound"?(m.sender_mode==="manual"?"رد موظف":"رد آلي"):"العميل"}</span><span>{new Date(m.created_at).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"})}</span></div><p className="text-sm whitespace-pre-wrap break-words">{m.body}</p>{m.direction==="outbound"&&Number(m.billed_cost)>0&&<div className="text-[10px] mt-2 opacity-60">التكلفة: {Number(m.billed_cost).toFixed(4)} {m.currency_code}</div>}</div></div>)}
+      {!messages.length&&<div className="text-center text-xs text-slate-400 pt-10">لا توجد رسائل في هذه المحادثة.</div>}
+     </div>
+     <form onSubmit={send} className="p-3 border-t border-slate-100 flex gap-2"><input className="field flex-1" value={draft} onChange={e=>setDraft(e.target.value)} placeholder="اكتب ردك للعميل..." maxLength={4000}/><button className="btn-primary" disabled={busy||!draft.trim()}><Send size={16}/><span className="hidden sm:inline">إرسال</span></button></form>
+    </>}
+   </section>
+  </div>}
+ </div>;
+}
