@@ -2,7 +2,7 @@ import React,{useCallback,useEffect,useMemo,useState} from "react";
 import {
  ShieldCheck,RefreshCw,Send,CheckCircle2,AlertCircle,Building2,UserPlus,Trash2,
  LockKeyhole,LayoutDashboard,Users,Radio,MessageCircle,ChevronLeft,Copy,ExternalLink,
- Activity,Menu,Mail,Globe,Settings2
+ Mail
 } from "lucide-react";
 
 type Section = "overview"|"companies"|"telegram"|"channels"|"admins";
@@ -192,7 +192,8 @@ export function PlatformAdminPanel({supabase,permissions=[],isSuperAdmin=false}:
      {canChannels&&<section className="rounded-3xl border border-slate-200 bg-white p-4 sm:p-5 space-y-3">
       <div><h2 className="font-black">روابط الشركات</h2><p className="text-xs text-slate-500 mt-1">لكل شركة رابط عميق مستقل يوجّه رسائل عملائها إلى مساحة عملها.</p></div>
       {telegramChannels.length?telegramChannels.map(c=>{
-       const url=centralStatus?.bot_username&&c.telegram_start_key?"https://t.me/"+centralStatus.bot_username+"?start="+c.telegram_start_key:"";
+       const botUsername=centralStatus?.bot_username||c.telegram_bot_username;
+       const url=botUsername&&c.telegram_start_key?"https://t.me/"+botUsername+"?start="+c.telegram_start_key:"";
        return <article key={c.id} className="rounded-2xl border border-slate-100 p-3 sm:p-4">
         <div className="flex items-start justify-between gap-3"><div className="min-w-0"><div className="font-bold truncate">{c.tenants?.name||c.display_name||"شركة"}</div><div className="text-[11px] text-slate-400 mt-1">{c.display_name||"اسم قناة غير محدد"}</div></div><span className={"rounded-full px-2 py-1 text-[10px] "+(c.is_active?"bg-emerald-50 text-emerald-700":"bg-slate-100 text-slate-500")}>{c.is_active?"نشطة":"موقوفة"}</span></div>
         {url?<div className="mt-3 flex flex-col sm:flex-row sm:items-center gap-2"><code dir="ltr" className="min-w-0 flex-1 break-all rounded-xl bg-slate-950 px-3 py-3 text-[11px] text-emerald-100">{url}</code><button onClick={()=>copyLink(url)} className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 px-3 py-3 text-xs font-bold"><Copy size={14}/>نسخ الرابط</button></div>:<p className="mt-3 rounded-xl bg-amber-50 p-3 text-xs text-amber-800">{centralStatus?.bot_username?"لا يوجد مفتاح رابط لهذه القناة.":"اربط البوت المركزي أولاً ليظهر رابط الشركة."}</p>}
