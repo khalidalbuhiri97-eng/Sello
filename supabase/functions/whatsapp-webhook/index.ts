@@ -1,5 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-import { adminClient,findChannel,getOrCreateLead,getConversation,saveInbound,answerCustomer,json } from "../_shared/sallou-core.ts";
+import { adminClient,findChannel,getOrCreateLead,getConversation,saveInbound,answerCustomer,sendOutbound,json } from "../_shared/sallou-core.ts";
 function equal(a:string,b:string){if(a.length!==b.length)return false;let d=0;for(let i=0;i<a.length;i++)d|=a.charCodeAt(i)^b.charCodeAt(i);return d===0;}
 async function validSignature(raw:string,signature:string,secret:string){
  if(!signature.startsWith("sha256=")||!secret)return false;
@@ -8,6 +8,33 @@ async function validSignature(raw:string,signature:string,secret:string){
  const expected="sha256="+[...new Uint8Array(hash)].map(b=>b.toString(16).padStart(2,"0")).join("");
  return equal(signature,expected);
 }
+
+async function processInvoiceMedia(db:any,channel:any,external:string,providerId:string,m:any,conversation:any,lead:any){
+ const media=m[m.type]||{},mediaId=String(media.id||"");
+ if(!mediaId)throw new Error("WhatsApp media id is missing");
+ const version=Deno.env.get("WHATSAPP_GRAPH_API_VERSION")||"v22.0";
+ const metaRes=await fetch("https://graph.facebook.com/"+version+"/"+mediaId,{headers:{Authorization:"Bearer "+channel.access_token}});
+ const meta=await metaRes.json().catch(()=>({}));
+ if(!metaRes.ok||!meta.url)throw new Error(meta?.error?.message||"Could not resolve media URL");
+ const fileRes=await fetch(meta.url,{headers:{Authorization:"Bearer "+channel.access_token}});
+ if(!fileRes.ok)throw new Error("Could not download WhatsApp media");
+ const mime=String(fileRes.headers.get("content-type")||meta.mime_type||"application/octet-stream").split(";")[0].toLowerCase();
+ if(!["image/jpeg","image/png","image/webp","application/pdf"].includes(mime))throw new Error("Only JPEG, PNG, WebP and PDF invoice files are supported");
+ const bytes=new Uint8Array(await fileRes.arrayBuffer());if(bytes.length>20*1024*1024)throw new Error("Invoice attachment exceeds 20 MB");
+ const ext=mime==="application/pdf"?"pdf":mime==="image/jpeg"?"jpg":mime.split("/")[1];
+ const invoiceId=crypto.randomUUID(),storagePath=channel.tenant_id+"/"+invoiceId+"/whatsapp-"+invoiceId+"."+ext;
+ const upload=await db.storage.from("sello-invoices").upload(storagePath,bytes,{contentType:mime,upsert:false});
+ if(upload.error)throw new Error("Could not store invoice attachment: "+upload.error.message);
+ const key=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+ const result=await fetch(Deno.env.get("SUPABASE_URL")+"/functions/v1/extract-invoice",{method:"POST",headers:{Authorization:"Bearer "+key,apikey:key,"Content-Type":"application/json"},body:JSON.stringify({tenant_id:channel.tenant_id,storage_path:storagePath,source:"whatsapp",file_name:String(meta.filename||mediaId),mime_type:mime,idempotency_key:"whatsapp-invoice:"+providerId})});
+ const data=await result.json().catch(()=>({}));
+ const reply=result.ok&&data.invoice
+  ? (data.invoice.needs_human_review?"استلمنا الفاتورة. توجد حقول أو فروقات تحتاج مراجعة بشرية قبل اعتمادها.":"تم استخراج الفاتورة وفحص حساباتها.")+"\nرقم الفاتورة: "+(data.invoice.invoice_number||"غير واضح")+"\nالإجمالي: "+data.invoice.total+" "+data.invoice.currency_code+"\nالثقة: "+Math.round(Number(data.invoice.overall_confidence||data.invoice.confidence||0)*100)+"%"
+  : "استلمنا الفاتورة، لكن تعذر استخراجها الآن. احتفظنا بالملف للمراجعة.";
+ await sendOutbound(db,channel,"whatsapp",external,reply,{...conversation,last_inbound_at:new Date().toISOString()},lead,"automatic","service","invoice-reply:"+providerId);
+ await db.from("messages").update({media_url:storagePath,payload:{...m,invoice_extraction:data}}).eq("tenant_id",channel.tenant_id).eq("provider_message_id",providerId);
+}
+
 Deno.serve(async(req)=>{
  if(req.method==="OPTIONS")return new Response("ok",{headers:{"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"authorization,apikey,content-type,x-hub-signature-256"}});
  const db=adminClient();
@@ -41,7 +68,7 @@ Deno.serve(async(req)=>{
     const body=m.type==="text"?String(m.text?.body||""):String(m[m.type]?.caption||"استلمنا مرفقك. سنراجعه ونعود إليك.");
     await saveInbound(db,channel,"whatsapp",conversation,lead,external,body,providerId,m);
     processed++;
-    if(m.type==="text"&&!conversation.is_human_takeover&&conversation.auto_reply_enabled!==false){
+    if((m.type==="image"||m.type==="document")){try{await processInvoiceMedia(db,channel,external,providerId,m,conversation,lead);}catch(e){console.error("WhatsApp invoice extraction failed",e);try{await sendOutbound(db,channel,"whatsapp",external,"وصل الملف لكن تعذرت معالجته. يرجى المحاولة لاحقاً أو التواصل مع المحاسب.",{...conversation,last_inbound_at:new Date().toISOString()},lead,"automatic","service","invoice-failed:"+providerId);}catch(sendError){console.error(sendError);}}}else if(m.type==="text"&&!conversation.is_human_takeover&&conversation.auto_reply_enabled!==false){
      try{await answerCustomer(db,channel,"whatsapp",external,body,{...conversation,last_inbound_at:new Date().toISOString()},lead,providerId);}
      catch(e){console.error("WhatsApp AI reply failed",e);}
     }
