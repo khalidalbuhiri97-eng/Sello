@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AlertTriangle, CheckCircle2, Download, FileSpreadsheet, FileUp, Loader2, RefreshCw, Save, ShieldCheck, UploadCloud } from "lucide-react";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import {getFunctionErrorMessage} from "../lib/functionError";
 
 type Invoice = {
   id: string; invoice_number: string | null; supplier_name: string | null; issue_date: string | null;
@@ -98,7 +99,7 @@ export function InvoicesScreen({ supabase, tenantId, userId, currencyCode }: Pro
           file_name: file.name, source: "upload", idempotency_key: "invoice-upload:" + uploadId,
         },
       });
-      if (error) throw error;
+      if (error) throw new Error(await getFunctionErrorMessage(error,"تعذر تحليل الفاتورة."));
       if (data?.error) throw new Error(data.error);
       setNotice(data?.duplicate ? "هذه الفاتورة موجودة مسبقاً؛ لم يتم خصم الحصة." : data?.invoice?.needs_human_review
         ? "تم استخراج الفاتورة وتحتاج إلى مراجعة بشرية." : "تم استخراج الفاتورة وفحص حساباتها بنجاح.");
