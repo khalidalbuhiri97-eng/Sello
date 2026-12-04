@@ -1,14 +1,16 @@
 import React,{useCallback,useEffect,useState} from "react";
 import {ShieldCheck,RefreshCw,Send,Mail,CheckCircle2,AlertCircle,Clock3,Building2} from "lucide-react";
 export function PlatformAdminPanel({supabase}:{supabase:any}){
- const [channels,setChannels]=useState<any[]>([]),[busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
+ const [channels,setChannels]=useState<any[]>([]),[companies,setCompanies]=useState<any[]>([]),[busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
  const [ids,setIds]=useState<Record<string,{phone_number_id:string;waba_id:string;access_token:string;verify_token:string}>>({});
  const [email,setEmail]=useState<Record<string,{email_address:string;api_key:string;webhook_secret:string}>>({});
  const [centralTelegram,setCentralTelegram]=useState({bot_token:"",webhook_secret:""});
  const [centralStatus,setCentralStatus]=useState<any>(null);
  const load=useCallback(async()=>{
   setBusy(true);setError("");
-  const {data,error}=await supabase.functions.invoke("admin-meta-otp",{body:{action:"list_channels"}});
+  const [channelResult,companyResult]=await Promise.all([supabase.functions.invoke("admin-meta-otp",{body:{action:"list_channels"}}),supabase.rpc("admin_list_tenants")]);
+  const {data,error}=channelResult;
+  if(!companyResult.error)setCompanies(companyResult.data||[]);
   if(error||data?.error)setError(data?.error||error?.message||"غير مصرح بالدخول إلى لوحة الإدارة.");
   else setChannels(data.channels||[]);
   const central=await supabase.functions.invoke("admin-meta-otp",{body:{action:"central_telegram_status"}});
@@ -49,6 +51,16 @@ export function PlatformAdminPanel({supabase}:{supabase:any}){
  return <div className="space-y-4" dir="rtl">
   <div className="panel p-5 flex items-center justify-between gap-3"><div className="flex items-center gap-3"><div className="w-11 h-11 rounded-xl bg-slate-900 text-white grid place-items-center"><ShieldCheck/></div><div><h2 className="font-black text-lg">مدير منصة سلو</h2><p className="text-xs text-slate-500">اعتماد القنوات وإدارة ربط Meta والبريد الإلكتروني</p></div></div><button className="btn-secondary" onClick={()=>void load()} disabled={busy}><RefreshCw size={16}/>تحديث</button></div>
   {notice&&<div className="rounded-xl bg-emerald-50 text-emerald-800 p-3 text-sm flex gap-2"><CheckCircle2 size={16}/>{notice}</div>}
+  <div className="grid sm:grid-cols-2 xl:grid-cols-4 gap-3">
+   <div className="panel p-4"><div className="text-xs text-slate-500">إجمالي الشركات</div><div className="text-2xl font-black mt-2">{companies.length}</div><div className="text-xs text-slate-400 mt-1">مساحات العمل المسجلة</div></div>
+   <div className="panel p-4"><div className="text-xs text-slate-500">الشركات النشطة</div><div className="text-2xl font-black mt-2">{companies.filter(c=>c.is_active).length}</div><div className="text-xs text-slate-400 mt-1">حسابات مفعلة</div></div>
+   <div className="panel p-4"><div className="text-xs text-slate-500">أعضاء الشركات</div><div className="text-2xl font-black mt-2">{companies.reduce((n,c)=>n+Number(c.member_count||0),0)}</div><div className="text-xs text-slate-400 mt-1">مستخدمون ضمن مساحات العمل</div></div>
+   <div className="panel p-4"><div className="text-xs text-slate-500">قنوات التواصل</div><div className="text-2xl font-black mt-2">{companies.reduce((n,c)=>n+Number(c.channel_count||0),0)}</div><div className="text-xs text-slate-400 mt-1">قنوات مرتبطة بالشركات</div></div>
+  </div>
+  <section className="panel p-5 space-y-4">
+   <div className="flex items-center justify-between gap-3"><div><h3 className="font-black">دليل الشركات</h3><p className="text-xs text-slate-500 mt-1">نظرة مركزية على مساحات العمل وأعضائها وقنواتها</p></div><span className="pill">{companies.length} شركة</span></div>
+   {companies.length?<div className="overflow-x-auto"><table className="w-full text-sm text-right"><thead><tr className="text-xs text-slate-400 border-b border-slate-100"><th className="py-3 px-2">الشركة</th><th className="py-3 px-2">الأعضاء</th><th className="py-3 px-2">القنوات</th><th className="py-3 px-2">العملة</th><th className="py-3 px-2">الحالة</th></tr></thead><tbody>{companies.map(c=><tr key={c.id} className="border-b border-slate-50"><td className="py-3 px-2"><div className="font-bold">{c.name}</div><div className="text-[11px] text-slate-400" dir="ltr">{c.slug}</div></td><td className="py-3 px-2 tabular-nums">{c.member_count}</td><td className="py-3 px-2 tabular-nums">{c.channel_count}</td><td className="py-3 px-2">{c.currency_code}</td><td className="py-3 px-2"><span className={c.is_active?"pill-green":"pill"}>{c.is_active?"نشطة":"موقوفة"}</span></td></tr>)}</tbody></table></div>:<p className="text-sm text-slate-500">لا توجد شركات ظاهرة أو لم تُطبق ترقية قاعدة البيانات بعد.</p>}
+  </section>
   <section className="panel p-5 space-y-4">
    <div className="flex items-center justify-between gap-3"><div><h3 className="font-black">بوت Telegram المركزي</h3><p className="text-xs text-slate-500 mt-1">إعداد واحد لجميع شركات Sello؛ لا تنشئ بوتاً لكل شركة.</p></div><span className={centralStatus?.configured?"pill-green":"pill"}>{centralStatus?.configured?"تم حفظ بيانات البوت":"غير مهيأ"}</span></div>
    {centralStatus?.bot_username&&<div className="rounded-xl bg-sky-50 text-sky-800 p-3 text-sm">البوت المرتبط: <b dir="ltr">@{centralStatus.bot_username}</b> · يتم توجيه العملاء حسب رابط الشركة.</div>}
