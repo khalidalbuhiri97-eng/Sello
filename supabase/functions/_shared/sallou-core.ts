@@ -14,7 +14,7 @@ export async function findChannel(db:any,platform:string,lookup:string):Promise<
  return (data?.[0]||null) as Channel|null;
 }
 export async function getTenant(db:any,tenantId:string){
- const {data,error}=await db.from("tenants").select("id,name,currency_code,reply_style,tone,industry,custom_reply_instructions,payment_terms,delivery_terms").eq("id",tenantId).single();
+ const {data,error}=await db.from("tenants").select("id,name,currency_code,reply_style,tone,industry,sales_persona,custom_reply_instructions,payment_terms,delivery_terms").eq("id",tenantId).single();
  if(error) throw error; return data;
 }
 export async function getOrCreateLead(db:any,tenantId:string,platform:string,externalId:string,name:string|null,username:string|null){
