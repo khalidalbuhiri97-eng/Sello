@@ -1,4 +1,5 @@
 import React,{useCallback,useEffect,useMemo,useState} from "react";
+import {getFunctionErrorMessage} from "../lib/functionError";
 import {
  ShieldCheck,RefreshCw,Send,CheckCircle2,AlertCircle,Building2,UserPlus,Trash2,
  LockKeyhole,LayoutDashboard,Users,Radio,MessageCircle,ChevronLeft,Copy,ExternalLink,
@@ -46,9 +47,11 @@ export function PlatformAdminPanel({supabase,permissions=[],isSuperAdmin=false}:
     canIntegrations?supabase.functions.invoke("admin-meta-otp",{body:{action:"central_telegram_status"}}):Promise.resolve({data:null,error:null}),
     isSuperAdmin?supabase.rpc("admin_list_platform_delegates"):Promise.resolve({data:[],error:null})
    ]);
-   if(channelResult.error||channelResult.data?.error)throw new Error(channelResult.data?.error||channelResult.error?.message||"تعذر تحميل القنوات.");
+   if(channelResult.error)throw new Error(await getFunctionErrorMessage(channelResult.error,"تعذر تحميل القنوات."));
+   if(channelResult.data?.error)throw new Error(channelResult.data.error);
    if(companyResult.error)throw companyResult.error;
-   if(centralResult.error||centralResult.data?.error)throw new Error(centralResult.data?.error||centralResult.error?.message||"تعذر قراءة حالة البوت المركزي.");
+   if(centralResult.error)throw new Error(await getFunctionErrorMessage(centralResult.error,"تعذر قراءة حالة البوت المركزي."));
+   if(centralResult.data?.error)throw new Error(centralResult.data.error);
    if(delegateResult.error)throw delegateResult.error;
    setChannels(channelResult.data?.channels||[]);
    setCompanies(companyResult.data||[]);
@@ -71,11 +74,13 @@ export function PlatformAdminPanel({supabase,permissions=[],isSuperAdmin=false}:
     bot_token:centralTelegram.bot_token.trim(),
     webhook_secret:centralTelegram.webhook_secret.trim()
    }});
-   if(saved.error||saved.data?.error)throw new Error(saved.data?.error||saved.error?.message||"تعذر حفظ إعدادات البوت.");
+   if(saved.error)throw new Error(await getFunctionErrorMessage(saved.error,"تعذر حفظ إعدادات البوت."));
+   if(saved.data?.error)throw new Error(saved.data.error);
    setCentralTelegram({bot_token:"",webhook_secret:""});
    const registered=await supabase.functions.invoke("admin-meta-otp",{body:{action:"register_central_telegram_webhook"}});
    if(registered.error||registered.data?.error){
-    setNotice("حُفظت بيانات البوت، لكن تسجيل Webhook لم يكتمل: "+(registered.data?.error||registered.error?.message||"خطأ غير معروف"));
+    const detail=registered.error?await getFunctionErrorMessage(registered.error,"تعذر تسجيل Webhook."):registered.data?.error||"خطأ غير معروف";
+    setNotice("حُفظت بيانات البوت، لكن تسجيل Webhook لم يكتمل: "+detail);
    }else{
     setNotice("تم ربط البوت المركزي @" + registered.data.bot_username + " وتفعيله لجميع الشركات.");
    }
