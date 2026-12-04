@@ -126,7 +126,7 @@ alter table public.messages add column if not exists media_url text;
 do $$ begin
  if not exists(select 1 from pg_constraint where conname='conversations_tenant_channel_fk') then
   alter table public.conversations add constraint conversations_tenant_channel_fk
-   foreign key(tenant_channel_id,tenant_id) references public.tenant_channels(id,tenant_id) on delete set null;
+   foreign key(tenant_channel_id,tenant_id) references public.tenant_channels(id,tenant_id) on delete set null (tenant_channel_id);
  end if;
 end $$;
 create index if not exists conversations_channel_type_idx
@@ -272,7 +272,7 @@ language sql security definer set search_path=pg_catalog,public,private as $$
  from public.tenant_channels c join private.tenant_channel_credentials cr on cr.channel_id=c.id and cr.tenant_id=c.tenant_id
  where c.platform=p_platform and c.is_active and
   ((p_platform='whatsapp' and c.phone_number_id=p_lookup) or
-   (p_platform='telegram' and encode(digest(cr.telegram_bot_token,'sha256'),'hex')=p_lookup))
+   (p_platform='telegram' and cr.telegram_bot_token=p_lookup))
  limit 1
 $$;
 
