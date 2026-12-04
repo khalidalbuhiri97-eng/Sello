@@ -1,3 +1,4 @@
+/// <reference lib="deno.ns" />
 import { assertEquals } from "jsr:@std/assert@1";
 import { auditInvoiceMath, roundMoney } from "./invoice-math.ts";
 
