@@ -301,11 +301,6 @@ Deno.serve(async (req: Request) => {
           });
         }
       }
-    } else if (conversation) {
-      await admin.from("messages").insert({
-        tenant_id: tenantId, conversation_id: conversation.id, lead_id: leadId,
-        direction: "outbound", sender_type: "agent", body: reply, status: "queued",
-      });
     }
 
     if (escalationRequired && conversation) {
