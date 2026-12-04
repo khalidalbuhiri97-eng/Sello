@@ -45,6 +45,17 @@ async function telegramSend(token: string, chatId: string, text: string) {
   return result;
 }
 
+async function telegramSendPhoto(token: string, chatId: string, photoUrl: string) {
+  const response = await fetch(`${TELEGRAM_API}/bot${token}/sendPhoto`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ chat_id: chatId, photo: photoUrl }),
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok || result.ok !== true) throw new Error(result.description || "Telegram sendPhoto failed");
+  return result;
+}
+
 function commandOf(message: TelegramMessage): string | null {
   const text = String(message.text || "").trim();
   const match = text.match(/^\/(start|help|setup|inbox|catalog|invoices|quota|admin)(?:@[a-z0-9_]+)?(?:\s|$)/i);
@@ -72,6 +83,11 @@ async function handleCommand(
 
   if (command === "start") {
     const companyGreeting = String(channel.telegram_welcome_message || "").trim();
+    const avatarUrl = String(channel.avatar_url || "").trim();
+    if (/^https?:\/\//i.test(avatarUrl)) {
+      try { await telegramSendPhoto(token, chatId, avatarUrl); }
+      catch (error) { console.error("Company Telegram logo delivery failed", error); }
+    }
     await telegramSend(token, chatId,
       companyGreeting || `مرحباً بك في ${tenantName}.\nيسعدنا استقبال استفساراتك حول المنتجات والخدمات.\nأرسل سؤالك هنا أو استخدم /help لمعرفة طريقة الاستخدام.`);
     return;
@@ -361,7 +377,7 @@ Deno.serve(async (req: Request) => {
     const startKey = startMatch?.[1] || "";
     if (startKey) {
       const target = await db.from("tenant_channels")
-        .select("id,tenant_id,display_name,is_active,connection_status,telegram_start_key,telegram_welcome_message,telegram_bot_username")
+        .select("id,tenant_id,display_name,avatar_url,is_active,connection_status,telegram_start_key,telegram_welcome_message,telegram_bot_username")
         .eq("platform", "telegram").eq("telegram_start_key", startKey).eq("is_active", true).maybeSingle();
       if (target.error) throw target.error;
       if (target.data) {
@@ -395,7 +411,7 @@ Deno.serve(async (req: Request) => {
 
     const [channelState, tenant] = await Promise.all([
       db.from("tenant_channels")
-        .select("id,tenant_id,display_name,is_active,connection_status,telegram_start_key,telegram_welcome_message,telegram_bot_username,telegram_message_cost")
+        .select("id,tenant_id,display_name,avatar_url,is_active,connection_status,telegram_start_key,telegram_welcome_message,telegram_bot_username,telegram_message_cost")
         .eq("id", route.channel_id).eq("tenant_id", route.tenant_id).eq("platform", "telegram").maybeSingle(),
       getTenant(db, route.tenant_id),
     ]);
