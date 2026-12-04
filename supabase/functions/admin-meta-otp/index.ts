@@ -56,8 +56,54 @@ Deno.serve(async (req: Request) => {
 
   if (!(await isPlatformAdmin(db, user.id))) return response({ error: "Platform administrator access required." }, 403);
 
+  if (action === "central_telegram_status") {
+   const { data, error } = await db.schema("private").from("central_telegram_bot_credentials")
+    .select("bot_id,bot_username,configured_at,updated_at").eq("singleton", true).maybeSingle();
+   if (error) throw error;
+   return response({ ok: true, configured: !!data, bot_id: data?.bot_id || null, bot_username: data?.bot_username || null, configured_at: data?.configured_at || null });
+  }
+
+  if (action === "configure_central_telegram") {
+   const botToken = String(body.bot_token || "").trim();
+   const webhookSecret = String(body.webhook_secret || "").trim();
+   if (botToken.length < 30 || !/^\d{5,}:[A-Za-z0-9_-]{20,}$/.test(botToken)) return response({ error: "أدخل Bot Token صحيحاً من BotFather." }, 400);
+   if (webhookSecret.length < 16 || webhookSecret.length > 256 || !/^[A-Za-z0-9_-]+$/.test(webhookSecret)) return response({ error: "Webhook Secret يجب أن يكون من 16 إلى 256 حرفاً/رقماً أو _ أو -." }, 400);
+   const saved = await db.schema("private").from("central_telegram_bot_credentials").upsert({
+    singleton: true, bot_token: botToken, webhook_secret: webhookSecret, configured_by: user.id, updated_at: new Date().toISOString()
+   }, { onConflict: "singleton" });
+   if (saved.error) throw saved.error;
+   return response({ ok: true, message: "تم حفظ بيانات البوت المركزي بأمان. الخطوة التالية تسجيل Webhook." });
+  }
+
+  if (action === "register_central_telegram_webhook") {
+   const { data: credentials, error } = await db.schema("private").from("central_telegram_bot_credentials")
+    .select("bot_token,webhook_secret").eq("singleton", true).single();
+   if (error || !credentials?.bot_token) return response({ error: "احفظ Bot Token وWebhook Secret أولاً." }, 409);
+   const meResponse = await fetch("https://api.telegram.org/bot" + credentials.bot_token + "/getMe");
+   const me = await meResponse.json().catch(() => ({}));
+   if (!meResponse.ok || !me.ok || !me.result?.id || !me.result?.username) return response({ error: me.description || "Telegram getMe failed" }, 502);
+   const supabaseUrl = Deno.env.get("SUPABASE_URL") || "";
+   const webhookUrl = supabaseUrl + "/functions/v1/telegram-webhook";
+   const registered = await fetch("https://api.telegram.org/bot" + credentials.bot_token + "/setWebhook", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ url: webhookUrl, secret_token: credentials.webhook_secret, allowed_updates: ["message", "edited_message"], drop_pending_updates: false })
+   });
+   const result = await registered.json().catch(() => ({}));
+   if (!registered.ok || result?.ok !== true) return response({ error: result?.description || "Telegram rejected central webhook registration." }, 502);
+   const updated = await db.schema("private").from("central_telegram_bot_credentials").update({
+    bot_id: String(me.result.id), bot_username: String(me.result.username), updated_at: new Date().toISOString()
+   }).eq("singleton", true);
+   if (updated.error) throw updated.error;
+   const channels = await db.from("tenant_channels").update({
+    telegram_bot_id: String(me.result.id), telegram_bot_username: String(me.result.username),
+    connection_status: "connected", updated_at: new Date().toISOString()
+   }).eq("platform", "telegram").eq("is_active", true);
+   if (channels.error) throw channels.error;
+   return response({ ok: true, bot_username: me.result.username, webhook_url: webhookUrl, message: "تم ربط البوت المركزي وتسجيل Webhook لجميع الشركات." });
+  }
+
   if (action === "list_channels") {
-   const { data, error } = await db.from("tenant_channels").select("id,tenant_id,platform,display_name,pending_phone,display_phone,phone_number_id,waba_id,avatar_url,channel_bio,email_address,telegram_bot_id,telegram_bot_username,onboarding_status,connection_status,is_active,otp_sent_at,verified_at,admin_notes,created_at,tenants(name,slug)").order("created_at", { ascending: false }).limit(500);
+   const { data, error } = await db.from("tenant_channels").select("id,tenant_id,platform,display_name,pending_phone,display_phone,phone_number_id,waba_id,avatar_url,channel_bio,email_address,telegram_bot_id,telegram_bot_username,telegram_start_key,telegram_welcome_message,onboarding_status,connection_status,is_active,otp_sent_at,verified_at,admin_notes,created_at,tenants(name,slug)").order("created_at", { ascending: false }).limit(500);
    if (error) throw error;
    return response({ ok: true, channels: data || [] });
   }

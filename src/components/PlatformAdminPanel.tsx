@@ -4,11 +4,15 @@ export function PlatformAdminPanel({supabase}:{supabase:any}){
  const [channels,setChannels]=useState<any[]>([]),[busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
  const [ids,setIds]=useState<Record<string,{phone_number_id:string;waba_id:string;access_token:string;verify_token:string}>>({});
  const [email,setEmail]=useState<Record<string,{email_address:string;api_key:string;webhook_secret:string}>>({});
+ const [centralTelegram,setCentralTelegram]=useState({bot_token:"",webhook_secret:""});
+ const [centralStatus,setCentralStatus]=useState<any>(null);
  const load=useCallback(async()=>{
   setBusy(true);setError("");
   const {data,error}=await supabase.functions.invoke("admin-meta-otp",{body:{action:"list_channels"}});
   if(error||data?.error)setError(data?.error||error?.message||"غير مصرح بالدخول إلى لوحة الإدارة.");
   else setChannels(data.channels||[]);
+  const central=await supabase.functions.invoke("admin-meta-otp",{body:{action:"central_telegram_status"}});
+  if(!central.error&&!central.data?.error)setCentralStatus(central.data);
   setBusy(false);
  },[supabase]);
  useEffect(()=>{void load();},[load]);
@@ -30,10 +34,30 @@ export function PlatformAdminPanel({supabase}:{supabase:any}){
   else{setNotice(data.message||"تم تفعيل البريد.");setEmail(v=>({...v,[channel.id]:{...values,api_key:"",webhook_secret:""}}));await load();}
   setBusy(false);
  };
+ const saveCentralTelegram=async()=>{
+  setBusy(true);setError("");setNotice("");
+  const saved=await supabase.functions.invoke("admin-meta-otp",{body:{action:"configure_central_telegram",bot_token:centralTelegram.bot_token,webhook_secret:centralTelegram.webhook_secret}});
+  if(saved.error||saved.data?.error){setError(saved.data?.error||saved.error?.message||"تعذر حفظ إعدادات البوت المركزي");setBusy(false);return;}
+  setCentralTelegram({bot_token:"",webhook_secret:""});
+  const registered=await supabase.functions.invoke("admin-meta-otp",{body:{action:"register_central_telegram_webhook"}});
+  if(registered.error||registered.data?.error){setError(registered.data?.error||registered.error?.message||"تم الحفظ لكن تعذر تسجيل Webhook");}
+  else setNotice("تم حفظ وربط البوت المركزي @"+registered.data.bot_username+" لجميع الشركات.");
+  await load();setBusy(false);
+ };
  const grouped=channels.filter(c=>c.platform==="whatsapp"||c.platform==="email");
+ const telegramChannels=channels.filter(c=>c.platform==="telegram");
  return <div className="space-y-4" dir="rtl">
   <div className="panel p-5 flex items-center justify-between gap-3"><div className="flex items-center gap-3"><div className="w-11 h-11 rounded-xl bg-slate-900 text-white grid place-items-center"><ShieldCheck/></div><div><h2 className="font-black text-lg">مدير منصة سلو</h2><p className="text-xs text-slate-500">اعتماد القنوات وإدارة ربط Meta والبريد الإلكتروني</p></div></div><button className="btn-secondary" onClick={()=>void load()} disabled={busy}><RefreshCw size={16}/>تحديث</button></div>
   {notice&&<div className="rounded-xl bg-emerald-50 text-emerald-800 p-3 text-sm flex gap-2"><CheckCircle2 size={16}/>{notice}</div>}
+  <section className="panel p-5 space-y-4">
+   <div className="flex items-center justify-between gap-3"><div><h3 className="font-black">بوت Telegram المركزي</h3><p className="text-xs text-slate-500 mt-1">إعداد واحد لجميع شركات Sello؛ لا تنشئ بوتاً لكل شركة.</p></div><span className={centralStatus?.configured?"pill-green":"pill"}>{centralStatus?.configured?"تم حفظ بيانات البوت":"غير مهيأ"}</span></div>
+   {centralStatus?.bot_username&&<div className="rounded-xl bg-sky-50 text-sky-800 p-3 text-sm">البوت المرتبط: <b dir="ltr">@{centralStatus.bot_username}</b> · يتم توجيه العملاء حسب رابط الشركة.</div>}
+   <div className="grid sm:grid-cols-2 gap-3"><div><label className="label">Bot Token من BotFather</label><input type="password" className="field mt-1" dir="ltr" autoComplete="new-password" value={centralTelegram.bot_token} onChange={e=>setCentralTelegram(v=>({...v,bot_token:e.target.value}))} placeholder="123456:ABC..."/></div><div><label className="label">Webhook Secret Token</label><input type="password" className="field mt-1" dir="ltr" autoComplete="new-password" value={centralTelegram.webhook_secret} onChange={e=>setCentralTelegram(v=>({...v,webhook_secret:e.target.value}))} placeholder="سر عشوائي طويل"/></div></div>
+   <button className="btn-primary" disabled={busy||!centralTelegram.bot_token||!centralTelegram.webhook_secret} onClick={()=>void saveCentralTelegram()}><Send size={16}/>حفظ وربط البوت المركزي</button>
+   <p className="text-xs text-slate-400">يُحفظ الرمز في مخطط قاعدة بيانات خاص ولا يُعاد إلى المتصفح. استخدم Secret Token عشوائياً بطول 16 حرفاً على الأقل.</p>
+  </section>
+  <section className="panel p-5 space-y-3"><h3 className="font-bold">شركات Telegram المرتبطة</h3>{telegramChannels.length?telegramChannels.map(c=><div key={c.id} className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3"><div><b>{c.tenants?.name||c.display_name||"شركة"}</b><div className="text-xs text-slate-500">{c.connection_status}</div></div>{centralStatus?.bot_username&&c.telegram_start_key?<a className="text-sm text-sky-700 underline break-all" href={"https://t.me/"+centralStatus.bot_username+"?start="+c.telegram_start_key} target="_blank" rel="noreferrer">فتح رابط الشركة</a>:<span className="text-xs text-slate-400">الرابط سيظهر بعد حفظ إعدادات الشركة</span>}</div>):<p className="text-sm text-slate-500">لا توجد قنوات Telegram للشركات حتى الآن.</p>}</section>
+
   {error&&<div className="rounded-xl bg-red-50 text-red-700 p-3 text-sm flex gap-2"><AlertCircle size={16}/>{error}</div>}
   {!error&&!channels.length&&!busy&&<div className="panel p-8 text-center text-slate-500">لا توجد قنوات مسجلة بعد.</div>}
   {grouped.map(c=><section key={c.id} className="panel p-4 sm:p-5 space-y-3">
