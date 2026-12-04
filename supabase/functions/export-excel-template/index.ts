@@ -32,7 +32,7 @@ Deno.serve(async (req: Request) => {
   if (caller.error) return jsonResponse({ error: caller.error }, caller.error.includes("not configured") ? 503 : 401);
   const actorId = caller.actorId;
 
-  const body = await req.jsonResponse().catch(() => ({}));
+  const body = await req.json().catch(() => ({}));
   const tenantId = String(body?.tenant_id || "");
   const mode = body?.mode === "data" ? "data" : "template";
   if (!tenantId) return jsonResponse({ error: "tenant_id is required." }, 400);
