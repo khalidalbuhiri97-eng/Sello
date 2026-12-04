@@ -1,90 +1,77 @@
-import { getSupabaseClient } from '../lib/supabase';
-import type { Tenant, TenantInsert, TenantUpdate } from '../types/database';
+import { getSupabaseClient } from "../lib/supabase";
+import type { Tenant, TenantInsert, TenantUpdate } from "../types/database";
+
+const TENANT_COLUMNS = [
+  "id", "name", "slug", "currency_code", "max_discount_percent", "reply_style",
+  "custom_reply_instructions", "industry", "sales_persona", "tone", "payment_terms",
+  "delivery_terms", "default_tax_percent", "is_active", "created_at", "updated_at",
+].join(",");
 
 function normalizeTenant(row: Record<string, unknown>): Tenant {
   return {
     id: String(row.id),
-    name: String(row.name ?? ''),
-    industry: row.industry ? String(row.industry) : null,
-    sales_persona: row.sales_persona ? String(row.sales_persona) : null,
+    name: String(row.name ?? ""),
+    slug: String(row.slug ?? ""),
+    currency_code: String(row.currency_code ?? "USD").trim(),
     max_discount_percent: Number(row.max_discount_percent ?? 0),
-    currency: String(row.currency ?? 'SAR'),
-    whatsapp_phone_id: row.whatsapp_phone_id ? String(row.whatsapp_phone_id) : null,
-    whatsapp_access_token: row.whatsapp_access_token ? String(row.whatsapp_access_token) : null,
+    reply_style: String(row.reply_style ?? "professional"),
+    custom_reply_instructions: row.custom_reply_instructions ? String(row.custom_reply_instructions) : null,
+    industry: String(row.industry ?? "general"),
+    sales_persona: String(row.sales_persona ?? ""),
+    tone: String(row.tone ?? "professional"),
+    payment_terms: String(row.payment_terms ?? ""),
+    delivery_terms: String(row.delivery_terms ?? ""),
+    default_tax_percent: Number(row.default_tax_percent ?? 0),
     is_active: Boolean(row.is_active),
-    created_at: row.created_at ? String(row.created_at) : undefined,
+    created_at: String(row.created_at ?? ""),
+    updated_at: String(row.updated_at ?? ""),
   };
 }
 
 export async function fetchTenants(): Promise<Tenant[]> {
   const supabase = getSupabaseClient();
-  const { data, error } = await supabase
-    .from('tenants')
-    .select('*')
-    .order('created_at', { ascending: true });
-
+  const { data, error } = await supabase.from("tenants").select(TENANT_COLUMNS).order("created_at", { ascending: true });
   if (error) throw error;
   return (data ?? []).map((row) => normalizeTenant(row as Record<string, unknown>));
 }
 
 export async function createTenant(payload: TenantInsert): Promise<Tenant> {
   const supabase = getSupabaseClient();
-  const sanitized: TenantInsert = {
-    name: payload.name.trim(),
-    industry: payload.industry?.trim() || '',
-    sales_persona: payload.sales_persona?.trim() || '',
-    max_discount_percent: Math.max(0, Math.min(100, Number(payload.max_discount_percent) || 0)),
-    currency: (payload.currency || 'SAR').trim().toUpperCase(),
-    whatsapp_phone_id: payload.whatsapp_phone_id?.trim() || '',
-    whatsapp_access_token: payload.whatsapp_access_token?.trim() || '',
-    is_active: Boolean(payload.is_active),
-  };
+  const slug = (payload.slug || ("sello-" + crypto.randomUUID().slice(0, 8)))
+    .toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "");
+  const { data: tenantId, error: createError } = await supabase.rpc("create_tenant_with_owner", {
+    p_name: payload.name.trim(),
+    p_slug: slug,
+    p_currency_code: (payload.currency_code || "USD").toUpperCase(),
+  });
+  if (createError) throw createError;
 
-  const { data, error } = await supabase
-    .from('tenants')
-    .insert(sanitized)
-    .select('*')
-    .single();
-
+  const updates: Record<string, unknown> = {};
+  for (const key of ["industry", "sales_persona", "tone", "max_discount_percent", "reply_style", "custom_reply_instructions", "payment_terms", "delivery_terms", "default_tax_percent"] as const) {
+    if (payload[key] !== undefined) updates[key] = payload[key];
+  }
+  if (Object.keys(updates).length) {
+    const { error } = await supabase.from("tenants").update(updates).eq("id", tenantId);
+    if (error) throw error;
+  }
+  const { data, error } = await supabase.from("tenants").select(TENANT_COLUMNS).eq("id", tenantId).single();
   if (error) throw error;
   return normalizeTenant(data as Record<string, unknown>);
 }
 
 export async function updateTenant(id: string, updates: TenantUpdate): Promise<Tenant> {
   const supabase = getSupabaseClient();
-  const sanitized: TenantUpdate = {};
-
-  if (updates.name !== undefined) sanitized.name = updates.name.trim();
-  if (updates.industry !== undefined) sanitized.industry = updates.industry?.trim() ?? '';
-  if (updates.sales_persona !== undefined) sanitized.sales_persona = updates.sales_persona?.trim() ?? '';
-  if (updates.max_discount_percent !== undefined) {
-    sanitized.max_discount_percent = Math.max(
-      0,
-      Math.min(100, Number(updates.max_discount_percent) || 0),
-    );
+  const safeUpdates: Record<string, unknown> = {};
+  for (const key of ["name", "currency_code", "max_discount_percent", "reply_style", "custom_reply_instructions", "industry", "sales_persona", "tone", "payment_terms", "delivery_terms", "default_tax_percent", "is_active"] as const) {
+    if (updates[key] !== undefined) safeUpdates[key] = updates[key];
   }
-  if (updates.currency !== undefined) sanitized.currency = updates.currency.trim().toUpperCase() || 'SAR';
-  if (updates.whatsapp_phone_id !== undefined) {
-    sanitized.whatsapp_phone_id = updates.whatsapp_phone_id?.trim() ?? '';
-  }
-  if (updates.whatsapp_access_token !== undefined) {
-    sanitized.whatsapp_access_token = updates.whatsapp_access_token?.trim() ?? '';
-  }
-  if (updates.is_active !== undefined) sanitized.is_active = Boolean(updates.is_active);
-
-  const { data, error } = await supabase
-    .from('tenants')
-    .update(sanitized)
-    .eq('id', id)
-    .select('*')
-    .single();
-
+  const { data, error } = await supabase.from("tenants").update(safeUpdates).eq("id", id).select(TENANT_COLUMNS).single();
   if (error) throw error;
   return normalizeTenant(data as Record<string, unknown>);
 }
 
 export async function deleteTenant(id: string): Promise<void> {
   const supabase = getSupabaseClient();
-  const { error } = await supabase.from('tenants').delete().eq('id', id);
+  const { error } = await supabase.from("tenants").delete().eq("id", id);
   if (error) throw error;
 }
