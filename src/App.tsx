@@ -197,9 +197,35 @@ function App() {
     }catch(e){setNotice(e instanceof Error?e.message:'تعذر إرسال الرسالة.');}finally{setReplyBusy(false);}
   };
   const askAi=async()=>{
-    if(!supabase||!tenant||!activeLead)return;setReplyBusy(true);
-    try{const {data:{session:current}}=await supabase.auth.getSession();const response=await fetch(import.meta.env.VITE_SUPABASE_URL+'/functions/v1/ai-sales-agent',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+current?.access_token,'apikey':import.meta.env.VITE_SUPABASE_ANON_KEY||import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY},body:JSON.stringify({tenant_id:tenant.id,lead_id:activeLead.id,conversation_id:conversations.find(x=>x.lead_id===activeLead.id)?.id,idempotency_key:'draft:'+crypto.randomUUID()})});const result=await response.json();if(!response.ok)throw new Error(result.error||'تعذر توليد الرد');setReply(result.reply||'');}
-    catch(e){setNotice(e instanceof Error?e.message:'تعذر تشغيل مساعد الذكاء الاصطناعي.');}finally{setReplyBusy(false);}
+    if(!supabase||!tenant||!activeLead)return;
+    setReplyBusy(true);
+    setNotice('');
+    try{
+      const {data:{session:current},error:sessionError}=await supabase.auth.getSession();
+      if(sessionError)throw sessionError;
+      if(!current?.access_token)throw new Error('انتهت جلسة الدخول. سجّل الدخول مجدداً ثم أعد المحاولة.');
+      const response=await fetch(import.meta.env.VITE_SUPABASE_URL+'/functions/v1/ai-sales-agent',{
+        method:'POST',
+        headers:{
+          'Content-Type':'application/json',
+          'Authorization':'Bearer '+current.access_token,
+          'apikey':import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY||import.meta.env.VITE_SUPABASE_ANON_KEY
+        },
+        body:JSON.stringify({
+          tenant_id:tenant.id,
+          lead_id:activeLead.id,
+          conversation_id:conversations.find(x=>x.lead_id===activeLead.id)?.id,
+          idempotency_key:'draft:'+crypto.randomUUID()
+        })
+      });
+      const raw=await response.text();
+      let result:any={};
+      try{result=raw?JSON.parse(raw):{};}catch{result={error:raw||'استجابة غير صالحة من خدمة الذكاء الاصطناعي.'};}
+      if(!response.ok)throw new Error(result.error||('تعذر توليد الرد (HTTP '+response.status+').'));
+      if(result?.error)throw new Error(result.error);
+      setReply(result.reply||'');
+    }catch(e){setNotice(e instanceof Error?e.message:'تعذر تشغيل مساعد الذكاء الاصطناعي.');}
+    finally{setReplyBusy(false);}
   };
   const signOut=async()=>{await supabase?.auth.signOut();setSession(null);setTenant(null);};
   const filteredLeads=useMemo(()=>leads.filter(l=>[l.full_name,l.phone_e164,l.email].some(x=>(x||'').toLowerCase().includes(query.toLowerCase()))),[leads,query]);
