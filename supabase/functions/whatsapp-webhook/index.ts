@@ -43,9 +43,10 @@ Deno.serve(async(req)=>{
   if(mode!=="subscribe"||!token||!challenge)return new Response("Forbidden",{status:403});
   const globalVerify=Deno.env.get("WHATSAPP_VERIFY_TOKEN")||"";
   if(globalVerify&&equal(token,globalVerify))return new Response(challenge,{headers:{"Content-Type":"text/plain"}});
-  if(phone){
-   try{const channel=await findChannel(db,"whatsapp",phone);const expected=channel?.verify_token||"";if(expected&&equal(token,expected))return new Response(challenge,{headers:{"Content-Type":"text/plain"}});}catch(e){console.error(e);}
-  }
+  try{
+   if(phone){const channel=await findChannel(db,"whatsapp",phone);if(channel?.verify_token&&equal(token,channel.verify_token))return new Response(challenge,{headers:{"Content-Type":"text/plain"}});}
+   else{const secrets=await db.schema("private").from("tenant_channel_credentials").select("verify_token").not("verify_token","is",null).limit(500);if((secrets.data||[]).some((x:any)=>x.verify_token&&equal(token,x.verify_token)))return new Response(challenge,{headers:{"Content-Type":"text/plain"}});}
+  }catch(e){console.error("Meta webhook verification lookup failed",e);}
   return new Response("Forbidden",{status:403});
  }
  if(req.method!=="POST")return json({error:"Method not allowed"},405);
