@@ -56,7 +56,7 @@ export function SallouInboxWorkspace({supabase,tenantId,tenantName}:{supabase:an
  useEffect(()=>{if(selected)void reloadMessages(selected.id).catch(e=>setError(e.message||"تعذر تحميل الرسائل"));},[selected?.id,reloadMessages]);
  useEffect(()=>{
   if(!channel)return;
-  setForm(v=>({...v,pending_phone:channel.pending_phone||"",display_name:channel.display_name||"",avatar_url:channel.avatar_url||"",channel_bio:channel.channel_bio||"",email_address:channel.email_address||"",phone_number_id:channel.phone_number_id||"",waba_id:channel.waba_id||"",telegram_welcome_message:channel.telegram_welcome_message||""}));
+  setForm(v=>({...v,pending_phone:channel.pending_phone||"",display_name:channel.display_name||tenantName,avatar_url:channel.avatar_url||"",channel_bio:channel.channel_bio||"",email_address:channel.email_address||"",phone_number_id:channel.phone_number_id||"",waba_id:channel.waba_id||"",telegram_welcome_message:channel.telegram_welcome_message||""}));
  },[channel?.id]);
  const choosePlatform=(next:Platform)=>{
   setPlatform(next);setError("");setNotice("");
