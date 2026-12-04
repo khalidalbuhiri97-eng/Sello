@@ -226,14 +226,8 @@ async function answerTelegramCustomer(
   lead: any,
   providerId: string,
 ) {
-  const fallback = "شكراً لتواصلك معنا 🌷 وصل استفسارك، ونعتذر لعدم تمكننا من خدمتك آلياً الآن. سيقوم أحد أعضاء فريقنا المتاحين بمتابعة طلبك في أقرب وقت.";
   try {
-    const sent = await answerCustomer(db, channel, "telegram", chatId, text, conversation, lead, providerId);
-    if (sent?.id) {
-      const update = await db.from("messages").update({ sender_type: "ai" })
-        .eq("tenant_id", channel.tenant_id).eq("provider_message_id", sent.id);
-      if (update.error) console.error("Could not label AI message", update.error.message);
-    }
+    await answerCustomer(db, channel, "telegram", chatId, text, conversation, lead, providerId);
   } catch (error) {
     console.error("Telegram Gemini reply failed; escalating to team", error instanceof Error ? error.message : error);
     const takeover = await db.from("conversations").update({
@@ -242,7 +236,13 @@ async function answerTelegramCustomer(
       updated_at: new Date().toISOString(),
     }).eq("id", conversation.id).eq("tenant_id", channel.tenant_id);
     if (takeover.error) console.error("Could not activate Telegram human handoff", takeover.error.message);
-    await telegramSend(String(channel.telegram_bot_token), chatId, fallback);
+    const fallback = "أعتذر، واجه مساعدنا الذكي عائقاً مؤقتاً أثناء إعداد إجابة دقيقة. أوقفت الرد الآلي على هذه المحادثة وأحلتها إلى فريق الشركة لمراجعتها من لوحة المحادثات. 🌷";
+    try {
+      await sendOutbound(db, channel, "telegram", chatId, fallback, conversation, lead,
+        "automatic", "service", "telegram-ai-fallback:" + providerId);
+    } catch (sendError) {
+      console.error("Could not send or record Telegram AI fallback", sendError instanceof Error ? sendError.message : sendError);
+    }
   }
 }
 
