@@ -272,7 +272,7 @@ language sql security definer set search_path=pg_catalog,public,private as $$
  from public.tenant_channels c join private.tenant_channel_credentials cr on cr.channel_id=c.id and cr.tenant_id=c.tenant_id
  where c.platform=p_platform and c.is_active and
   ((p_platform='whatsapp' and c.phone_number_id=p_lookup) or
-   (p_platform='telegram' and cr.telegram_bot_token=p_lookup))
+   (p_platform='telegram' and c.id::text=p_lookup))
  limit 1
 $$;
 
