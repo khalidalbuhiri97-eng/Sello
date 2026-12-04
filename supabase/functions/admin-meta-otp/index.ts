@@ -62,6 +62,17 @@ Deno.serve(async (req: Request) => {
    return response({ ok: true, channels: data || [] });
   }
 
+  if (action === "configure_whatsapp_credentials") {
+   const tenantId = String(body.tenant_id || ""), channelId = String(body.channel_id || "");
+   const accessToken = String(body.access_token || "").trim(), verifyToken = String(body.verify_token || "").trim();
+   if (!tenantId || !channelId || accessToken.length < 20 || verifyToken.length < 8) return response({ error: "Tenant, channel, Meta access token and verify token are required." }, 400);
+   const channel = await db.from("tenant_channels").select("id").eq("id", channelId).eq("tenant_id", tenantId).eq("platform", "whatsapp").single();
+   if (channel.error) return response({ error: "WhatsApp channel not found." }, 404);
+   const saved = await db.schema("private").from("tenant_channel_credentials").upsert({ channel_id: channelId, tenant_id: tenantId, access_token: accessToken, verify_token: verifyToken, updated_at: new Date().toISOString() }, { onConflict: "channel_id" });
+   if (saved.error) throw saved.error;
+   return response({ ok: true, message: "Meta credentials saved securely. They will not be returned to the browser." });
+  }
+
   if (action === "request_otp") {
    const channelId = String(body.channel_id || ""), phoneNumberId = String(body.phone_number_id || ""), wabaId = String(body.waba_id || "");
    if (!channelId || !phoneNumberId) return response({ error: "channel_id and phone_number_id are required." }, 400);
