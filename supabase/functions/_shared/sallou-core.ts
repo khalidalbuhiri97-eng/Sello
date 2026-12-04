@@ -18,7 +18,7 @@ export async function getTenant(db:any,tenantId:string){
  if(error) throw error; return data;
 }
 export async function getOrCreateLead(db:any,tenantId:string,platform:string,externalId:string,name:string|null,username:string|null){
- const normalized=platform==="whatsapp"?"+"+(externalId.startsWith("+")?externalId:"+"+externalId):externalId.toLowerCase();
+ const normalized=platform==="whatsapp"?(externalId.startsWith("+")?externalId:"+"+externalId):externalId.toLowerCase();
  let q=db.from("leads").select("id,tenant_id,phone_e164,full_name,email,external_customer_id").eq("tenant_id",tenantId);
  if(platform==="whatsapp")q=q.eq("phone_e164",normalized);
  else if(platform==="email")q=q.eq("email",normalized);
