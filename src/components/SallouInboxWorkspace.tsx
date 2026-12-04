@@ -24,13 +24,15 @@ export function SallouInboxWorkspace({supabase,tenantId,tenantName}:{supabase:an
  const [notice,setNotice]=useState("");
  const [code,setCode]=useState("");
  const [registrationPin,setRegistrationPin]=useState("");
- const [form,setForm]=useState({pending_phone:"",display_name:"",avatar_url:"",channel_bio:"",email_address:"",phone_number_id:"",waba_id:"",bot_username:"",telegram_bot_token:"",telegram_webhook_secret:""});
+ const [form,setForm]=useState({pending_phone:"",display_name:"",avatar_url:"",channel_bio:"",email_address:"",phone_number_id:"",waba_id:"",telegram_welcome_message:""});
  const [search,setSearch]=useState("");
  const channel=channels.find(c=>c.platform===platform)||null;
+ const telegramUsername=String(channel?.telegram_bot_username||channel?.bot_username||"").replace(/^@/,"");
+ const telegramUrl=telegramUsername&&channel?.telegram_start_key?"https://t.me/"+telegramUsername+"?start="+channel.telegram_start_key:"";
  const reloadChannels=useCallback(async()=>{
   const ensured=await supabase.rpc("ensure_tenant_default_channels",{p_tenant_id:tenantId});
   if(ensured.error)throw ensured.error;
-  const result=await supabase.from("tenant_channels").select("id,tenant_id,platform,display_name,pending_phone,display_phone,phone_number_id,waba_id,avatar_url,channel_bio,email_address,telegram_bot_username,bot_username,onboarding_status,connection_status,is_active,otp_sent_at,verified_at").eq("tenant_id",tenantId).order("platform");
+  const result=await supabase.from("tenant_channels").select("id,tenant_id,platform,display_name,pending_phone,display_phone,phone_number_id,waba_id,avatar_url,channel_bio,email_address,telegram_bot_username,telegram_start_key,telegram_welcome_message,bot_username,onboarding_status,connection_status,is_active,otp_sent_at,verified_at").eq("tenant_id",tenantId).order("platform");
   if(result.error)throw result.error;
   setChannels(result.data||[]);
  },[supabase,tenantId]);
@@ -54,7 +56,7 @@ export function SallouInboxWorkspace({supabase,tenantId,tenantName}:{supabase:an
  useEffect(()=>{if(selected)void reloadMessages(selected.id).catch(e=>setError(e.message||"تعذر تحميل الرسائل"));},[selected?.id,reloadMessages]);
  useEffect(()=>{
   if(!channel)return;
-  setForm(v=>({...v,pending_phone:channel.pending_phone||"",display_name:channel.display_name||"",avatar_url:channel.avatar_url||"",channel_bio:channel.channel_bio||"",email_address:channel.email_address||"",phone_number_id:channel.phone_number_id||"",waba_id:channel.waba_id||"",bot_username:channel.telegram_bot_username||channel.bot_username||""}));
+  setForm(v=>({...v,pending_phone:channel.pending_phone||"",display_name:channel.display_name||tenantName,avatar_url:channel.avatar_url||"",channel_bio:channel.channel_bio||"",email_address:channel.email_address||"",phone_number_id:channel.phone_number_id||"",waba_id:channel.waba_id||"",telegram_welcome_message:channel.telegram_welcome_message||""}));
  },[channel?.id]);
  const choosePlatform=(next:Platform)=>{
   setPlatform(next);setError("");setNotice("");
@@ -73,15 +75,9 @@ export function SallouInboxWorkspace({supabase,tenantId,tenantName}:{supabase:an
     if(error)throw error;
     setNotice("تم إرسال بيانات واتساب إلى لوحة مدير النظام. ستظهر حالة الاعتماد هنا بعد إرسال رمز Meta.");
    }else if(platform==="telegram"){
-    const {data,error}=await supabase.rpc("upsert_tenant_channel",{p_tenant_id:tenantId,p_platform:"telegram",p_display_name:form.display_name,p_phone_number_id:null,p_bot_username:form.bot_username,p_access_token:null,p_verify_token:null,p_telegram_bot_token:form.telegram_bot_token,p_telegram_webhook_secret:form.telegram_webhook_secret});
+    const {error}=await supabase.rpc("upsert_tenant_telegram_channel",{p_tenant_id:tenantId,p_display_name:form.display_name,p_welcome_message:form.telegram_welcome_message,p_avatar_url:form.avatar_url});
     if(error)throw error;
-    const channelId=String(data||"");
-    const update=await supabase.from("tenant_channels").update({telegram_bot_username:form.bot_username.replace(/^@/,""),onboarding_status:"active",is_active:true,connection_status:"pending",display_name:form.display_name||"Telegram"}).eq("id",channelId).eq("tenant_id",tenantId);
-    if(update.error)throw update.error;
-    const registered=await supabase.functions.invoke("register-telegram-webhook",{body:{tenant_id:tenantId,channel_id:channelId}});
-    if(registered.error||registered.data?.error)throw new Error(registered.data?.error||registered.error?.message||"فشل تسجيل Webhook تيليجرام");
-    setNotice("تم حفظ بيانات البوت وتسجيل Webhook تيليجرام بنجاح.");
-    setForm(v=>({...v,telegram_bot_token:"",telegram_webhook_secret:""}));
+    setNotice("تم حفظ هوية شركتك ورسالة الترحيب. رابط الشركة يستخدم البوت المركزي لمنصة Sello.");
    }else{
     const {error}=await supabase.rpc("submit_channel_setup_for_approval",{p_tenant_id:tenantId,p_platform:"email",p_pending_phone:null,p_display_name:form.display_name,p_avatar_url:form.avatar_url,p_channel_bio:form.channel_bio,p_email_address:form.email_address});
     if(error)throw error;
@@ -138,13 +134,14 @@ export function SallouInboxWorkspace({supabase,tenantId,tenantName}:{supabase:an
    <div className="flex items-center justify-between"><div><h3 className="font-black text-lg">إعداد {channelMeta[platform].label}</h3><p className="text-xs text-slate-500 mt-1">تُحفظ بيانات الاعتماد الحساسة على الخادم ولا تُعرض مرة أخرى في الواجهة.</p></div><span className="pill">{channel?.onboarding_status||"draft"}</span></div>
    <form onSubmit={saveSetup} className="grid sm:grid-cols-2 gap-4">
     <div><label className="label">اسم العرض</label><input className="field mt-1" value={form.display_name} onChange={e=>setForm({...form,display_name:e.target.value})} placeholder={tenantName}/></div>
-    <div><label className="label">رابط الأيقونة أو الشعار</label><input className="field mt-1" dir="ltr" value={form.avatar_url} onChange={e=>setForm({...form,avatar_url:e.target.value})} placeholder="https://..."/></div>
-    <div className="sm:col-span-2"><label className="label">نبذة القناة</label><textarea className="field mt-1 min-h-20" value={form.channel_bio} onChange={e=>setForm({...form,channel_bio:e.target.value})}/></div>
+    <div><label className="label">{platform==="telegram"?"رابط شعار الشركة":"رابط الأيقونة أو الشعار"}</label><input className="field mt-1" dir="ltr" type="url" value={form.avatar_url} onChange={e=>setForm({...form,avatar_url:e.target.value})} placeholder="https://..."/></div>
+    {platform==="telegram"?<div className="sm:col-span-2"><label className="label">رسالة الترحيب الخاصة بالشركة</label><textarea className="field mt-1 min-h-24" maxLength={1200} value={form.telegram_welcome_message} onChange={e=>setForm({...form,telegram_welcome_message:e.target.value})} placeholder="مرحباً بك في شركتنا، كيف يمكننا مساعدتك؟"/></div>:<div className="sm:col-span-2"><label className="label">نبذة القناة</label><textarea className="field mt-1 min-h-20" value={form.channel_bio} onChange={e=>setForm({...form,channel_bio:e.target.value})}/></div>}
     {platform==="whatsapp"&&<div className="sm:col-span-2"><label className="label">رقم الهاتف المراد اعتماده</label><input required className="field mt-1" dir="ltr" value={form.pending_phone} onChange={e=>setForm({...form,pending_phone:e.target.value})} placeholder="+967..."/></div>}
-    {platform==="telegram"&&<><div><label className="label">اسم المستخدم للبوت</label><input className="field mt-1" dir="ltr" value={form.bot_username} onChange={e=>setForm({...form,bot_username:e.target.value})} placeholder="@your_bot"/></div><div><label className="label">Webhook Secret</label><input required minLength={16} className="field mt-1" dir="ltr" type="password" value={form.telegram_webhook_secret} onChange={e=>setForm({...form,telegram_webhook_secret:e.target.value})}/></div><div className="sm:col-span-2"><label className="label">Bot Token من BotFather</label><input required type="password" className="field mt-1" dir="ltr" value={form.telegram_bot_token} onChange={e=>setForm({...form,telegram_bot_token:e.target.value})}/></div></>}
+    {platform==="telegram"&&<div className="sm:col-span-2 rounded-xl border border-sky-100 bg-sky-50 p-3 text-sm text-sky-900 space-y-1"><b>البوت المركزي لمنصة Sello</b><p>لا تحتاج إلى إنشاء بوت أو إدخال اسم مستخدم أو Token أو Webhook Secret. مدير المنصة يربط بوتاً واحداً لجميع الشركات، ويُنشأ رابط مستقل لشركتك.</p><p className="text-xs text-sky-800">تظهر هوية شركتك في رسالة الترحيب ومحتوى المحادثة، بينما يظل مرسل Telegram هو البوت المركزي.</p></div>}
     {platform==="email"&&<div className="sm:col-span-2"><label className="label">عنوان البريد المراد ربطه</label><input required type="email" className="field mt-1" dir="ltr" value={form.email_address} onChange={e=>setForm({...form,email_address:e.target.value})} placeholder="support@example.com"/></div>}
     <button disabled={busy} className="btn-primary sm:col-span-2"><Save size={16}/>{busy?"جارٍ الحفظ...":"حفظ بيانات القناة"}</button>
    </form>
+   {platform==="telegram"&&<div className="rounded-xl border border-slate-200 p-4 space-y-2"><div className="font-bold">رابط Telegram الخاص بشركتك</div>{telegramUrl?<><p className="text-sm text-slate-500">شارك هذا الرابط مع عملائك؛ يفتح البوت المركزي ويوجه المحادثة إلى صندوق وارد شركتك.</p><a className="block rounded-xl bg-slate-900 p-3 text-xs text-emerald-100 break-all" dir="ltr" href={telegramUrl} target="_blank" rel="noreferrer">{telegramUrl}</a></>:<p className="text-sm text-amber-700">سيظهر الرابط بعد إعداد البوت المركزي من مدير المنصة وحفظ إعدادات الشركة.</p>}</div>}
    {platform==="whatsapp"&&<div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-2"><div className="font-bold flex items-center gap-2"><Clock3 size={16}/>مسار الاعتماد</div><p className="text-sm text-slate-600">1. احفظ رقم الهاتف. 2. يراجع مدير المنصة الطلب ويربط معرّف Meta وWABA. 3. يرسل Meta رمز التحقق. 4. أدخل الرمز ورمز PIN الخاص بتسجيل Cloud API هنا.</p><div className="text-xs text-slate-500">الرقم المعتمد: <b dir="ltr">{channel?.display_phone||"لم يعتمد بعد"}</b></div>
     {channel?.onboarding_status==="admin_approved_otp_sent"&&<form onSubmit={verifyWhatsApp} className="grid sm:grid-cols-2 gap-3 pt-2"><div><label className="label">رمز Meta المرسل للهاتف</label><input required inputMode="numeric" maxLength={6} className="field mt-1" dir="ltr" value={code} onChange={e=>setCode(e.target.value.replace(/\D/g,"").slice(0,6))}/></div><div><label className="label">PIN تسجيل واتساب (6 أرقام)</label><input required inputMode="numeric" maxLength={6} className="field mt-1" dir="ltr" value={registrationPin} onChange={e=>setRegistrationPin(e.target.value.replace(/\D/g,"").slice(0,6))}/></div><button disabled={busy} className="btn-primary sm:col-span-2"><ShieldCheck size={16}/>تحقق وتفعيل القناة</button></form>}
    </div>}
