@@ -8,8 +8,8 @@ Deno.serve(async(req)=>{
  if(!message?.chat?.id)return json({ok:true,ignored:true});
  const chatId=String(message.chat.id);
  // Telegram's secret token header is the per-bot webhook authentication credential.
- // Resolve the channel by bot token hash is not exposed publicly; use a short-lived internal lookup token sent in URL.
- const lookup=new URL(req.url).searchParams.get("channel_key")||"";
+ // Resolve using the opaque tenant channel id; authenticate the request with Telegram's secret-token header.
+ const lookup=new URL(req.url).searchParams.get("channel_id")||"";
  if(!lookup)return json({error:"Missing channel lookup key"},401);
  let channel:any;try{channel=await findChannel(db,"telegram",lookup);}catch(e){console.error(e);return json({error:"Channel lookup failed"},500);}
  if(!channel?.telegram_bot_token)return json({error:"Unknown Telegram channel"},404);
