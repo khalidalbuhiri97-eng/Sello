@@ -29,11 +29,11 @@ export function SallouInboxWorkspace({supabase,tenantId,tenantName}:{supabase:an
  const [search,setSearch]=useState("");
  const channel=channels.find(c=>c.platform===platform)||null;
  const telegramUsername=String(channel?.telegram_bot_username||channel?.bot_username||"").replace(/^@/,"");
- const telegramUrl=telegramUsername&&channel?.telegram_start_key?"https://t.me/"+telegramUsername+"?start="+channel.telegram_start_key:"";
+ const telegramUrl=String(channel?.telegram_deep_link||(telegramUsername&&channel?.telegram_start_key?"https://t.me/"+telegramUsername+"?start="+channel.telegram_start_key:""));
  const reloadChannels=useCallback(async()=>{
   const ensured=await supabase.rpc("ensure_tenant_default_channels",{p_tenant_id:tenantId});
   if(ensured.error)throw ensured.error;
-  const result=await supabase.from("tenant_channels").select("id,tenant_id,platform,display_name,pending_phone,display_phone,phone_number_id,waba_id,avatar_url,channel_bio,email_address,telegram_bot_username,telegram_start_key,telegram_welcome_message,bot_username,onboarding_status,connection_status,is_active,otp_sent_at,verified_at").eq("tenant_id",tenantId).order("platform");
+  const result=await supabase.from("tenant_channels").select("id,tenant_id,platform,display_name,pending_phone,display_phone,phone_number_id,waba_id,avatar_url,channel_bio,email_address,telegram_bot_username,telegram_start_key,telegram_deep_link,telegram_welcome_message,bot_username,onboarding_status,connection_status,is_active,otp_sent_at,verified_at").eq("tenant_id",tenantId).order("platform");
   if(result.error)throw result.error;
   setChannels(result.data||[]);
  },[supabase,tenantId]);
@@ -78,7 +78,7 @@ export function SallouInboxWorkspace({supabase,tenantId,tenantName}:{supabase:an
    }else if(platform==="telegram"){
     const {error}=await supabase.rpc("upsert_tenant_telegram_channel",{p_tenant_id:tenantId,p_display_name:form.display_name,p_welcome_message:form.telegram_welcome_message,p_avatar_url:form.avatar_url});
     if(error)throw error;
-    setNotice("تم حفظ هوية شركتك ورسالة الترحيب. رابط الشركة يستخدم البوت المركزي لمنصة Sello.");
+    setNotice("تم إنشاء قناة الشركة وحفظ مفتاح التعرف ورابط Telegram في سجل الشركة. سيكتمل الرابط تلقائياً عند ربط البوت المركزي إذا لم يكن مربوطاً بعد.");
    }else{
     const {error}=await supabase.rpc("submit_channel_setup_for_approval",{p_tenant_id:tenantId,p_platform:"email",p_pending_phone:null,p_display_name:form.display_name,p_avatar_url:form.avatar_url,p_channel_bio:form.channel_bio,p_email_address:form.email_address});
     if(error)throw error;
