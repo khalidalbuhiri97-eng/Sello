@@ -1,6 +1,6 @@
-import React,{useCallback,useEffect,useMemo,useState} from "react";
+import React,{useCallback,useEffect,useMemo,useRef,useState} from "react";
 import {getFunctionErrorMessage} from "../lib/functionError";
-import {Mail,MessageCircle,Send,Settings,ArrowLeft,CheckCircle2,Clock3,ShieldCheck,Paperclip,RefreshCw,UserRound,Bot,Hand,Power,Save,AlertCircle,ExternalLink} from "lucide-react";
+import {Mail,MessageCircle,Send,Settings,ArrowLeft,CheckCircle2,Clock3,ShieldCheck,Paperclip,RefreshCw,UserRound,Bot,Hand,Power,Save,AlertCircle,ExternalLink,Pencil} from "lucide-react";
 
 type Platform="whatsapp"|"telegram"|"email";
 type Channel=any;
@@ -20,6 +20,7 @@ export function SallouInboxWorkspace({supabase,tenantId,tenantName}:{supabase:an
  const [selected,setSelected]=useState<Conversation|null>(null);
  const [messages,setMessages]=useState<any[]>([]);
  const [draft,setDraft]=useState("");
+ const draftInputRef=useRef<HTMLInputElement|null>(null);
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState("");
  const [notice,setNotice]=useState("");
@@ -124,7 +125,7 @@ export function SallouInboxWorkspace({supabase,tenantId,tenantName}:{supabase:an
     <button className="btn-secondary" onClick={()=>{void reloadChannels();void reloadConversations();}} title="تحديث"><RefreshCw size={16}/></button>
    </div>
    <div className="grid grid-cols-3 gap-2">
-    {(["whatsapp","telegram","email"] as Platform[]).map(p=>{const m=channelMeta[p],Icon=m.icon,c=channels.find(x=>x.platform===p);return <button key={p} onClick={()=>choosePlatform(p)} className={"rounded-xl border p-3 flex flex-col sm:flex-row items-center justify-center gap-2 transition "+(platform===p?"border-emerald-500 bg-emerald-50 ring-1 ring-emerald-200":"border-slate-200 hover:bg-slate-50")}><Icon size={21} className={m.color}/><span className="font-bold text-xs sm:text-sm">{m.label}</span><span className={"w-2 h-2 rounded-full "+(c?.is_active?"bg-emerald-500":"bg-amber-400")}/></button>;})}
+    {(["whatsapp","telegram","email"] as Platform[]).map(p=>{const m=channelMeta[p],Icon=m.icon,c=channels.find(x=>x.platform===p);return <button key={p} onClick={()=>choosePlatform(p)} className={"min-w-0 rounded-xl border px-2.5 py-2.5 flex flex-row items-center justify-center gap-2 transition "+(platform===p?"border-emerald-500 bg-emerald-50 ring-1 ring-emerald-200":"border-slate-200 hover:bg-slate-50")}><Icon size={17} strokeWidth={2} className={m.color}/><span className="truncate font-bold text-[11px] sm:text-sm">{m.label}</span><span className={"w-2 h-2 rounded-full "+(c?.is_active?"bg-emerald-500":"bg-amber-400")}/></button>;})}
    </div>
    <div className="mt-3 flex gap-2">
     <button onClick={()=>setMode("chat")} className={"btn-secondary flex-1 "+(mode==="chat"?"ring-2 ring-emerald-600":"")}><MessageCircle size={15}/>المحادثات</button>
@@ -157,14 +158,14 @@ export function SallouInboxWorkspace({supabase,tenantId,tenantName}:{supabase:an
      {!filtered.length&&<div className="p-8 text-center text-sm text-slate-400">لا توجد محادثات بعد في هذه القناة.</div>}
     </div>
    </section>
-   <section className="panel flex flex-col min-h-[540px] overflow-hidden">
+   <section className="panel relative flex flex-col min-h-[540px] overflow-hidden">
     {!selected?<div className="flex-1 grid place-items-center p-8 text-center text-slate-400"><div><MessageCircle size={38} className="mx-auto mb-3 opacity-40"/><b className="text-slate-600 block">اختر محادثة للبدء</b><p className="text-xs mt-1">ستظهر رسائل العملاء والردود هنا.</p></div></div>:<>
      <div className="p-3 border-b border-slate-100 flex items-center justify-between gap-3"><div className="min-w-0"><b className="block truncate">{selected.lead?.full_name||selected.lead?.email||selected.customer_external_id}</b><span className="text-xs text-slate-400" dir="ltr">{selected.lead?.email||selected.lead?.phone_e164||selected.customer_external_id}</span></div><div className="flex items-center gap-2"><span className={"text-[10px] rounded-full px-2 py-1 "+(platform!=="whatsapp"?"bg-slate-100 text-slate-600":windowOpen?"bg-emerald-50 text-emerald-700":"bg-amber-50 text-amber-700")}>{platform==="whatsapp"?(windowOpen?"نافذة 24 ساعة نشطة":"انتهت نافذة 24 ساعة"):"قناة نشطة"}</span><button onClick={()=>void toggleAuto()} className="btn-secondary text-xs" disabled={busy}><Power size={14}/>{selected.auto_reply_enabled===false?"تشغيل الآلي":"إيقاف الآلي"}</button></div></div>
      <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-slate-50/70">
       {messages.map(m=><div key={m.id} className={"flex "+(m.direction==="outbound"?"justify-start":"justify-end")}><div className={"max-w-[88%] rounded-2xl p-3 shadow-sm "+(m.direction==="outbound"?"bg-white border border-slate-100":"bg-emerald-100 text-slate-900")}><div className="flex items-center gap-2 text-[10px] opacity-60 mb-1">{m.direction==="outbound"?(m.sender_mode==="manual"?<Hand size={12}/>:<Bot size={12}/>):<UserRound size={12}/>}<span>{m.direction==="outbound"?(m.sender_mode==="manual"?"رد موظف":"رد آلي"):"العميل"}</span><span>{new Date(m.created_at).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"})}</span></div><p className="text-sm whitespace-pre-wrap break-words">{m.body}</p>{m.direction==="outbound"&&Number(m.billed_cost)>0&&<div className="text-[10px] mt-2 opacity-60">التكلفة: {Number(m.billed_cost).toFixed(4)} {m.currency_code}</div>}</div></div>)}
       {!messages.length&&<div className="text-center text-xs text-slate-400 pt-10">لا توجد رسائل في هذه المحادثة.</div>}
      </div>
-     <form onSubmit={send} className="p-3 border-t border-slate-100 flex gap-2"><input className="field flex-1" value={draft} onChange={e=>setDraft(e.target.value)} placeholder="اكتب ردك للعميل..." maxLength={4000}/><button className="btn-primary" disabled={busy||!draft.trim()}><Send size={16}/><span className="hidden sm:inline">إرسال</span></button></form>
+     <button type="button" onClick={()=>draftInputRef.current?.focus()} title="كتابة رد للعميل" aria-label="كتابة رد للعميل" className="absolute bottom-20 left-4 z-10 grid h-11 w-11 place-items-center rounded-full bg-emerald-700 text-white shadow-lg shadow-emerald-900/20 transition hover:scale-105 hover:bg-emerald-800"><Pencil size={18}/></button><form onSubmit={send} className="p-3 border-t border-slate-100 flex gap-2"><input ref={draftInputRef} className="field flex-1" value={draft} onChange={e=>setDraft(e.target.value)} placeholder="اكتب ردك للعميل..." maxLength={4000}/><button className="btn-primary" disabled={busy||!draft.trim()}><Send size={16}/><span className="hidden sm:inline">إرسال</span></button></form>
     </>}
    </section>
   </div>}
