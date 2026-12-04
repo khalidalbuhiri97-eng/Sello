@@ -22,8 +22,8 @@ Deno.serve(async(req)=>{
  const me=await meResponse.json().catch(()=>({}));
  if(!meResponse.ok||!me.ok||!me.result?.id)return json({error:me.description||"Telegram getMe failed"},502);
  await db.from("tenant_channels").update({telegram_bot_id:String(me.result.id),telegram_bot_username:me.result.username||channel.bot_username,connection_status:"pending"}).eq("id",channelId).eq("tenant_id",tenantId);
- const webhookUrl=url+"/functions/v1/telegram-webhook?channel_id="+encodeURIComponent(channelId);
- const result=await fetch("https://api.telegram.org/bot"+channel.telegram_bot_token+"/setWebhook",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({url:webhookUrl,secret_token:channel.telegram_webhook_secret,allowed_updates:["message","edited_message"],drop_pending_updates:false})});
+ const webhookUrl=url+"/functions/v1/telegram-webhook?channel_id="+encodeURIComponent(channelId);\n const webhookSecret=channel.telegram_webhook_secret||Deno.env.get("TELEGRAM_WEBHOOK_SECRET")||"";
+ const result=await fetch("https://api.telegram.org/bot"+channel.telegram_bot_token+"/setWebhook",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({url:webhookUrl,secret_token:webhookSecret||undefined,allowed_updates:["message","edited_message"],drop_pending_updates:false})});
  const data=await result.json().catch(()=>({}));
  if(!result.ok||!data.ok)return json({error:data.description||"Telegram rejected webhook registration",details:data},502);
  await db.from("tenant_channels").update({connection_status:"connected"}).eq("id",channelId).eq("tenant_id",tenantId);
