@@ -78,7 +78,13 @@ Deno.serve(async(req)=>{
     processed++;
     if((m.type==="image"||m.type==="document")){try{await processInvoiceMedia(db,channel,external,providerId,m,conversation,lead);}catch(e){console.error("WhatsApp invoice extraction failed",e);try{await sendOutbound(db,channel,"whatsapp",external,"وصل الملف لكن تعذرت معالجته. يرجى المحاولة لاحقاً أو التواصل مع المحاسب.",{...conversation,last_inbound_at:new Date().toISOString()},lead,"automatic","service","invoice-failed:"+providerId);}catch(sendError){console.error(sendError);}}}else if(m.type==="text"&&!conversation.is_human_takeover&&conversation.auto_reply_enabled!==false){
      try{await answerCustomer(db,channel,"whatsapp",external,body,{...conversation,last_inbound_at:new Date().toISOString()},lead,providerId);}
-     catch(e){console.error("WhatsApp AI reply failed",e);}
+     catch(e){
+      console.error("WhatsApp AI reply failed; escalating to team",e);
+      const takeover=await db.from("conversations").update({is_human_takeover:true,takeover_at:new Date().toISOString(),updated_at:new Date().toISOString()}).eq("id",conversation.id).eq("tenant_id",channel.tenant_id);
+      if(takeover.error)console.error("Could not activate WhatsApp human handoff",takeover.error.message);
+      try{await sendOutbound(db,channel,"whatsapp",external,"شكراً لتواصلك معنا 🌷 نعتذر، تعذر علينا إكمال الرد الآلي الآن. وصل طلبك إلى فريقنا، وسيتواصل معك أحد الموظفين المتاحين في أقرب وقت.",{...conversation,last_inbound_at:new Date().toISOString()},lead,"automatic","service","ai-fallback:"+providerId);}
+      catch(sendError){console.error("Could not send WhatsApp AI fallback",sendError);}
+     }
     }
    }catch(e){console.error("WhatsApp message processing failed",e);ignored++;}
   }
