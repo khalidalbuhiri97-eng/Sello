@@ -32,3 +32,6 @@ verify_jwt = false
 
 [functions.send-manual-reply]
 verify_jwt = true
+
+[functions.register-telegram-webhook]
+verify_jwt = true
