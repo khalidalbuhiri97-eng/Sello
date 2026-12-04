@@ -1,7 +1,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 const API = "https://generativelanguage.googleapis.com/v1beta/models";
 export type Channel = {
- channel_id:string; tenant_id:string; platform:string; phone_number_id:string|null; bot_username:string|null;
+ channel_id:string; tenant_id:string; platform:string; phone_number_id:string|null; bot_username:string|null; telegram_bot_id?:string|null; email_address?:string|null; smtp_or_api_key?:string|null; email_webhook_secret?:string|null; waba_id?:string|null; email_message_cost?:number;
  access_token:string|null; verify_token:string|null; telegram_bot_token:string|null; telegram_webhook_secret:string|null;
  meta_base_cost:number; per_message_markup_amount:number; markup_percentage:number; telegram_message_cost:number;
 };
@@ -45,10 +45,10 @@ export async function getConversation(db:any,channel:Channel,platform:string,lea
 export async function saveInbound(db:any,channel:Channel,platform:string,conversation:any,lead:any,externalId:string,text:string,providerId:string,payload:any,mediaUrl:string|null=null){
  const {error}=await db.from("messages").insert({tenant_id:channel.tenant_id,conversation_id:conversation.id,lead_id:lead.id,direction:"inbound",sender_type:"customer",body:text,provider_message_id:providerId,status:"received",payload,channel_type:platform,message_category:"inbound",sender_mode:"customer",provider_chat_id:externalId,media_url:mediaUrl});
  if(error && error.code!=="23505") throw error;
- await db.from("conversations").update({last_inbound_at:new Date().toISOString(),auto_reply_enabled:true}).eq("id",conversation.id).eq("tenant_id",channel.tenant_id);
+ await db.from("conversations").update({last_inbound_at:new Date().toISOString()}).eq("id",conversation.id).eq("tenant_id",channel.tenant_id);
 }
 export function messageCost(channel:Channel,platform:string,category:string){
- if(platform==="telegram") return {base:Number(channel.telegram_message_cost||0),markup:0,total:Number(channel.telegram_message_cost||0)};
+ if(platform==="telegram") return {base:Number(channel.telegram_message_cost||0),markup:0,total:Number(channel.telegram_message_cost||0)};\n if(platform==="email") return {base:Number(channel.email_message_cost||0),markup:0,total:Number(channel.email_message_cost||0)};
  const base=category==="service"?Number(channel.meta_base_cost||0):category==="utility"?Number(channel.meta_base_cost||0):0;
  const markup=base*(Number(channel.markup_percentage||0)/100)+Number(channel.per_message_markup_amount||0);
  return {base,markup,total:base+markup};
@@ -65,7 +65,7 @@ export async function sendOutbound(db:any,channel:Channel,platform:string,recipi
   provider=await res.json().catch(()=>({})); ok=res.ok&&provider.ok===true;
  }
  if(!ok) throw new Error(provider?.error?.message||provider?.description||"Provider rejected outbound message");
- const id=platform==="whatsapp"?provider?.messages?.[0]?.id:String(provider?.result?.message_id||"");
+ const id=platform==="whatsapp"?provider?.messages?.[0]?.id:platform==="telegram"?String(provider?.result?.message_id||""):String(provider?.id||"");
  const cost=messageCost(channel,platform,category);
  const tenantCurrency=await db.from("tenants").select("currency_code").eq("id",channel.tenant_id).maybeSingle();
  const {error}=await db.rpc("record_message_cost",{p_tenant_id:channel.tenant_id,p_conversation_id:conversation.id,p_lead_id:lead.id,p_direction:"outbound",p_sender_type:mode==="manual"?"human":"agent",p_body:body,p_platform:platform,p_category:category,p_sender_mode:mode,p_provider_message_id:id||null,p_provider_chat_id:recipient,p_meta_base_cost:cost.base,p_markup_amount:cost.markup,p_billed_cost:cost.total,p_currency_code:tenantCurrency.data?.currency_code||"USD",p_payload:provider,p_idempotency_key:idempotencyKey||null});
