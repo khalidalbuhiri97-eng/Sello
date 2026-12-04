@@ -335,3 +335,22 @@ revoke execute on function public.set_whatsapp_credentials(uuid,uuid,text) from 
 
 -- Edge Functions use the private credential and idempotency tables through the service role only.
 grant usage on schema private to service_role;
+
+-- Remove overlapping SELECT policies from the pre-existing member and subscription managers.
+drop policy if exists members_manage on public.tenant_members;
+create policy members_insert_manage on public.tenant_members for insert to authenticated
+with check (private.has_tenant_role(tenant_id,array['owner','admin']::text[]));
+create policy members_update_manage on public.tenant_members for update to authenticated
+using (private.has_tenant_role(tenant_id,array['owner','admin']::text[]))
+with check (private.has_tenant_role(tenant_id,array['owner','admin']::text[]));
+create policy members_delete_manage on public.tenant_members for delete to authenticated
+using (private.has_tenant_role(tenant_id,array['owner','admin']::text[]));
+
+drop policy if exists tenant_subscription_manage on public.tenant_subscriptions;
+create policy tenant_subscription_insert_manage on public.tenant_subscriptions for insert to authenticated
+with check (private.has_tenant_role(tenant_id,array['owner','admin']::text[]));
+create policy tenant_subscription_update_manage on public.tenant_subscriptions for update to authenticated
+using (private.has_tenant_role(tenant_id,array['owner','admin']::text[]))
+with check (private.has_tenant_role(tenant_id,array['owner','admin']::text[]));
+create policy tenant_subscription_delete_manage on public.tenant_subscriptions for delete to authenticated
+using (private.has_tenant_role(tenant_id,array['owner','admin']::text[]));
