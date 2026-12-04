@@ -187,7 +187,10 @@ Deno.serve(async (req: Request) => {
   });
   if (reservation.error) return json({ error: "Could not reserve invoice extraction quota: " + reservation.error.message }, 500);
   if (!reservation.data?.allowed) {
-    if (reservation.data?.duplicate) return json({ ok: true, duplicate: true, status: reservation.data.status });
+    if (reservation.data?.duplicate) {
+      if (body?.storage_path) await admin.storage.from("sello-invoices").remove([String(body.storage_path)]);
+      return json({ ok: true, duplicate: true, status: reservation.data.status });
+    }
     return json({ error: "Monthly AI quota exceeded.", quota: reservation.data }, 429);
   }
 
