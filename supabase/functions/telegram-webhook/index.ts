@@ -71,8 +71,9 @@ async function handleCommand(
   const sectionLink = (section: string) => appUrl ? dashboardUrl(appUrl, section) : "";
 
   if (command === "start") {
+    const companyGreeting = String(channel.telegram_welcome_message || "").trim();
     await telegramSend(token, chatId,
-      `مرحباً بك في ${tenantName}.\nيسعدنا استقبال استفساراتك حول المنتجات والخدمات.\nأرسل سؤالك هنا أو استخدم /help لمعرفة طريقة الاستخدام.`);
+      companyGreeting || `مرحباً بك في ${tenantName}.\nيسعدنا استقبال استفساراتك حول المنتجات والخدمات.\nأرسل سؤالك هنا أو استخدم /help لمعرفة طريقة الاستخدام.`);
     return;
   }
   if (command === "help") {
@@ -258,7 +259,8 @@ async function answerTelegramCustomer(
       })),
     };
     const systemInstruction = [
-      "أنت مساعد خدمة عملاء تابع لهذه الشركة فقط.",
+      "أنت مساعد خدمة عملاء يتحدث باسم " + String(tenant.name || "الشركة") + " فقط. لا تدّع أنك حساب Telegram رسمي مستقل؛ أنت ممثل خدمة العملاء للشركة عبر Sello.",
+      "التزم بنبرة الشركة وأسلوبها كما هو موضح في ملف الشركة، وابدأ بالتعريف باسم الشركة عند الحاجة.",
       "أجب عن استفسار العميل الحالي فقط، ولا ترسل أي إعلان أو ترويج أو حملة أو رسالة استباقية.",
       "استخدم لغة العميل، واجعل الرد مختصراً ودقيقاً.",
       "لا تخترع أسعاراً أو مخزوناً أو مواصفات أو مواعيد أو سياسات غير موجودة في بيانات الشركة.",
@@ -339,28 +341,73 @@ Deno.serve(async (req: Request) => {
   if (!message?.chat?.id) return telegramJson({ ok: true, ignored: true });
 
   const chatId = String(message.chat.id);
-  const url = new URL(req.url);
-  const lookup = url.searchParams.get("channel_id") || url.searchParams.get("bot_id") || "";
-  if (!lookup) return telegramJson({ ok: true, ignored: true });
+  const messageText = String(message.text || message.caption || "").trim();
+  const telegramUser = message.from || {};
 
   try {
     const db = adminClient();
-    const channel = await findChannel(db, "telegram", lookup);
-    if (!channel?.telegram_bot_token) return telegramJson({ ok: true, ignored: true });
-
-    const configuredSecret = Deno.env.get("TELEGRAM_WEBHOOK_SECRET") || "";
-    const expectedSecret = channel.telegram_webhook_secret || configuredSecret;
-    if (expectedSecret) {
-      const received = req.headers.get("x-telegram-bot-api-secret-token") || "";
-      if (!equalSecret(received, expectedSecret)) return telegramJson({ ok: false }, 401);
+    const centralResult = await db.schema("private").from("central_telegram_bot_credentials")
+      .select("bot_token,webhook_secret,bot_id,bot_username").eq("singleton", true).maybeSingle();
+    const central = centralResult.data;
+    if (centralResult.error || !central?.bot_token || !central?.webhook_secret) {
+      return telegramJson({ ok: true, ignored: true, reason: "central_bot_not_configured" });
     }
+    const received = req.headers.get("x-telegram-bot-api-secret-token") || "";
+    if (!equalSecret(received, String(central.webhook_secret))) return telegramJson({ ok: false }, 401);
+
+    let route: any = null;
+    const startMatch = messageText.match(/^\/start(?:@[a-z0-9_]+)?(?:\s+([A-Za-z0-9_-]{1,64}))?/i);
+    const startKey = startMatch?.[1] || "";
+    if (startKey) {
+      const target = await db.from("tenant_channels")
+        .select("id,tenant_id,display_name,is_active,connection_status,telegram_start_key,telegram_welcome_message,telegram_bot_username")
+        .eq("platform", "telegram").eq("telegram_start_key", startKey).eq("is_active", true).maybeSingle();
+      if (target.error) throw target.error;
+      if (target.data) {
+        const savedRoute = await db.schema("private").from("telegram_chat_routes").upsert({
+          telegram_chat_id: chatId, tenant_id: target.data.tenant_id, channel_id: target.data.id,
+          telegram_user_id: String(telegramUser.id || ""), telegram_username: telegramUser.username || null,
+          telegram_first_name: telegramUser.first_name || null, last_message_at: new Date().toISOString()
+        }, { onConflict: "telegram_chat_id" });
+        if (savedRoute.error) throw savedRoute.error;
+        route = { tenant_id: target.data.tenant_id, channel_id: target.data.id };
+      } else {
+        await telegramSend(String(central.bot_token), chatId,
+          "رابط الشركة غير صالح أو لم يعد مفعلاً. اطلب من الشركة رابط Sello الصحيح.");
+        return telegramJson({ ok: true, invalid_start_key: true });
+      }
+    } else {
+      const existingRoute = await db.schema("private").from("telegram_chat_routes")
+        .select("tenant_id,channel_id").eq("telegram_chat_id", chatId).maybeSingle();
+      if (existingRoute.error) throw existingRoute.error;
+      route = existingRoute.data;
+    }
+    if (!route?.tenant_id || !route?.channel_id) {
+      await telegramSend(String(central.bot_token), chatId,
+        "مرحباً بك في Sello. لبدء المحادثة، افتح رابط Telegram الخاص بالشركة التي تريد التواصل معها.");
+      return telegramJson({ ok: true, awaiting_company_link: true });
+    }
+    await db.schema("private").from("telegram_chat_routes").update({
+      telegram_user_id: String(telegramUser.id || ""), telegram_username: telegramUser.username || null,
+      telegram_first_name: telegramUser.first_name || null, last_message_at: new Date().toISOString()
+    }).eq("telegram_chat_id", chatId);
 
     const [channelState, tenant] = await Promise.all([
       db.from("tenant_channels")
-        .select("id,tenant_id,display_name,is_active,connection_status")
-        .eq("id", channel.channel_id).eq("tenant_id", channel.tenant_id).maybeSingle(),
-      getTenant(db, channel.tenant_id),
+        .select("id,tenant_id,display_name,is_active,connection_status,telegram_start_key,telegram_welcome_message,telegram_bot_username,telegram_message_cost")
+        .eq("id", route.channel_id).eq("tenant_id", route.tenant_id).eq("platform", "telegram").maybeSingle(),
+      getTenant(db, route.tenant_id),
     ]);
+    if (channelState.error || !channelState.data?.is_active) return telegramJson({ ok: true, ignored: true });
+    const channel: any = {
+      ...channelState.data, channel_id: channelState.data.id, tenant_id: route.tenant_id,
+      platform: "telegram", phone_number_id: null, bot_username: central.bot_username || null,
+      telegram_bot_id: central.bot_id || null, email_address: null, smtp_or_api_key: null,
+      email_webhook_secret: null, waba_id: null, access_token: null, verify_token: null,
+      telegram_bot_token: String(central.bot_token), telegram_webhook_secret: String(central.webhook_secret),
+      meta_base_cost: 0, per_message_markup_amount: 0, markup_percentage: 0,
+      telegram_message_cost: Number(channelState.data.telegram_message_cost || 0)
+    };
     if (channelState.error || !channelState.data?.is_active) return telegramJson({ ok: true, ignored: true });
     const tenantState = await db.from("tenants").select("is_active").eq("id", channel.tenant_id).maybeSingle();
     if (tenantState.error || tenantState.data?.is_active === false) return telegramJson({ ok: true, ignored: true });
@@ -369,7 +416,7 @@ Deno.serve(async (req: Request) => {
     const from = message.from || {};
     const externalId = String(from.id || chatId);
     const providerId = chatId + ":" + String(message.message_id || payload.update_id || "");
-    const incomingText = String(message.text || message.caption || "").trim();
+    const incomingText = messageText;
     const displayName = [from.first_name, from.last_name].filter(Boolean).join(" ") || null;
 
     const lead = await getOrCreateLead(db, channel.tenant_id, "telegram", externalId, displayName, from.username || null);
