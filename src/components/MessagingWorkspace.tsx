@@ -1,4 +1,5 @@
 import React,{useCallback,useEffect,useState} from "react";
+import {getFunctionErrorMessage} from "../lib/functionError";
 import {MessageCircle,Send,RefreshCw,Bot,UserRound,Clock3,AlertCircle,CheckCircle2} from "lucide-react";
 type Props={supabase:any;tenantId:string;platform:"whatsapp"|"telegram"};
 export function MessagingWorkspace({supabase,tenantId,platform}:Props){
@@ -22,7 +23,8 @@ export function MessagingWorkspace({supabase,tenantId,platform}:Props){
  };
  const send=async(e:React.FormEvent)=>{e.preventDefault();if(!active||!draft.trim())return;setBusy(true);setError("");
   const {data,error}=await supabase.functions.invoke("send-manual-reply",{body:{tenant_id:tenantId,conversation_id:active.id,message:draft.trim()}});
-  if(error||data?.error)setError(data?.error||error.message);else{setDraft("");await loadMessages(active.id);}
+  if(error)setError(await getFunctionErrorMessage(error,"تعذر إرسال الرسالة."));
+  else if(data?.error)setError(data.error);else{setDraft("");await loadMessages(active.id);}
   setBusy(false);
  };
  const person=(c:any)=>c.leads?.full_name||(platform==="telegram"&&c.leads?.username?"@"+c.leads.username:c.leads?.phone_e164)||c.customer_external_id||"عميل";
