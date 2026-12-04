@@ -35,3 +35,9 @@ verify_jwt = true
 
 [functions.register-telegram-webhook]
 verify_jwt = true
+
+[functions.email-webhook]
+verify_jwt = false
+
+[functions.admin-meta-otp]
+verify_jwt = true
