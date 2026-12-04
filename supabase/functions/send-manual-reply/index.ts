@@ -27,9 +27,9 @@ Deno.serve(async(req)=>{
   if(data?.phone_number_id)resolved=await findChannel(db,"whatsapp",data.phone_number_id);
  }
  if(!resolved)return json({error:"Channel credentials unavailable"},404);
- const lead=await db.from("leads").select("id").eq("id",conv.data.lead_id).eq("tenant_id",tenantId).single();
+ const lead=await db.from("leads").select("id,phone_e164,external_customer_id").eq("id",conv.data.lead_id).eq("tenant_id",tenantId).single();
  if(lead.error)return json({error:"Lead not found"},404);
- const recipient=conv.data.channel_type==="telegram"?String(conv.data.customer_external_id||""):String(body.recipient||"");
+ const recipient=conv.data.channel_type==="telegram"?String(conv.data.customer_external_id||lead.data.external_customer_id||""):String(lead.data.phone_e164||body.recipient||"");
  if(!recipient)return json({error:"Customer destination is missing"},409);
  if(conv.data.channel_type==="whatsapp"){
   const last=conv.data.last_inbound_at?new Date(conv.data.last_inbound_at).getTime():0;
