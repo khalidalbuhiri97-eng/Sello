@@ -1,7 +1,9 @@
+import { jsonResponse as json } from "./http.ts";
+export { json };
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 const API = "https://generativelanguage.googleapis.com/v1beta/models";
 export type Channel = {
- channel_id:string; tenant_id:string; platform:string; phone_number_id:string|null; bot_username:string|null; telegram_bot_id?:string|null; email_address?:string|null; smtp_or_api_key?:string|null; email_webhook_secret?:string|null; waba_id?:string|null; email_message_cost?:number;
+ channel_id:string; tenant_id:string; platform:string; phone_number_id:string|null; bot_username:string|null; display_name?:string|null; onboarding_status?:string; is_active?:boolean; telegram_bot_id?:string|null; email_address?:string|null; smtp_or_api_key?:string|null; email_webhook_secret?:string|null; waba_id?:string|null; email_message_cost?:number;
  access_token:string|null; verify_token:string|null; telegram_bot_token:string|null; telegram_webhook_secret:string|null;
  meta_base_cost:number; per_message_markup_amount:number; markup_percentage:number; telegram_message_cost:number;
 };
