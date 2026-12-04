@@ -65,7 +65,7 @@ Deno.serve(async (req: Request) => {
   if (caller.error) return jsonResponse({ error: caller.error }, caller.error.includes("not configured") ? 503 : 401);
   const actorId = caller.actorId;
 
-  const body = await req.jsonResponse().catch(() => null);
+  const body = await req.json().catch(() => null);
   const tenantId = String(body?.tenant_id || "");
   if (!tenantId) return jsonResponse({ error: "tenant_id is required." }, 400);
   const { data: tenant } = await admin.from("tenants").select("id,is_active").eq("id", tenantId).maybeSingle();
