@@ -1,7 +1,7 @@
 @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap');
 @import "tailwindcss";
 @theme { --font-sans: "IBM Plex Sans Arabic", ui-sans-serif, system-ui, sans-serif; }
-@layer base { html { font-family:var(--font-sans); -webkit-tap-highlight-color:transparent; } body { margin:0; } button { cursor:pointer; } }
+@layer base { html { font-family:var(--font-sans); -webkit-tap-highlight-color:transparent; } body { margin:0; min-height:100dvh; overflow-x:hidden; } button { cursor:pointer; } }
 .field { width:100%; min-height:44px; border:1px solid #e2e8f0; border-radius:12px; padding:10px 13px; background:#fff; color:#0f172a; outline:none; font-size:14px; }
 .field:focus { border-color:#059669; box-shadow:0 0 0 3px rgb(5 150 105 / .10); }
 .btn-primary { display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:44px; padding:10px 17px; border-radius:12px; background:#047857; color:#fff; font-weight:700; font-size:14px; transition:.15s; }
