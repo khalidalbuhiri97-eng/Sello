@@ -1,5 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-import { adminClient,findChannel,getOrCreateLead,getConversation,saveInbound,answerCustomer,json } from "../_shared/sallou-core.ts";
+import { adminClient,findChannel,getOrCreateLead,getConversation,saveInbound,answerCustomer,sendOutbound,json } from "../_shared/sallou-core.ts";
 Deno.serve(async(req)=>{
  if(req.method==="OPTIONS")return new Response("ok");
  if(req.method!=="POST")return json({error:"Method not allowed"},405);
@@ -38,7 +38,11 @@ Deno.serve(async(req)=>{
        const endpoint=Deno.env.get("SUPABASE_URL")+"/functions/v1/extract-invoice";
        const key=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
        const extraction=await fetch(endpoint,{method:"POST",headers:{Authorization:"Bearer "+key,apikey:key,"Content-Type":"application/json"},body:JSON.stringify({tenant_id:channel.tenant_id,storage_path:path,source:"api",file_name:meta.result.file_path,mime_type:mime,idempotency_key:"telegram-invoice:"+chatId+":"+providerId})});
-       console.log("Telegram invoice extraction",extraction.status);
+       const result=await extraction.json().catch(()=>({}));
+       const reply=extraction.ok&&result.invoice
+        ? (result.invoice.needs_human_review?"وصلت الفاتورة، وهناك حقول أو فروقات تحتاج مراجعة بشرية.":"تم استخراج الفاتورة وفحص حساباتها.")+"\nرقم الفاتورة: "+(result.invoice.invoice_number||"غير واضح")+"\nالإجمالي: "+result.invoice.total+" "+result.invoice.currency_code+"\nالثقة: "+Math.round(Number(result.invoice.overall_confidence||result.invoice.confidence||0)*100)+"%"
+        : "استلمت الملف، لكن تعذر استخراج الفاتورة الآن. يمكنك إعادة المحاولة أو مراجعتها يدوياً.";
+       await sendOutbound(db,channel,"telegram",chatId,reply,{...conversation,last_inbound_at:new Date().toISOString()},lead,"automatic","service","telegram-invoice-reply:"+providerId);
       }
      }
     }
