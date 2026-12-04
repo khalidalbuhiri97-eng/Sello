@@ -13,6 +13,7 @@ Deno.serve(async(req)=>{
  if(!lookup)return json({error:"Missing channel lookup key"},401);
  let channel:any;try{channel=await findChannel(db,"telegram",lookup);}catch(e){console.error(e);return json({error:"Channel lookup failed"},500);}
  if(!channel?.telegram_bot_token)return json({error:"Unknown Telegram channel"},404);
+ await db.from("tenant_channels").update({connection_status:"connected"}).eq("id",channel.channel_id).eq("tenant_id",channel.tenant_id);
  const secret=channel.telegram_webhook_secret||"";
  if(secret&&req.headers.get("x-telegram-bot-api-secret-token")!==secret)return json({error:"Invalid webhook secret"},401);
  const from=message.from||{},external=String(from.id||chatId),providerId=String(message.message_id||"");
@@ -36,7 +37,7 @@ Deno.serve(async(req)=>{
       if(!upload.error){
        const endpoint=Deno.env.get("SUPABASE_URL")+"/functions/v1/extract-invoice";
        const key=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-       const extraction=await fetch(endpoint,{method:"POST",headers:{Authorization:"Bearer "+key,apikey:key,"Content-Type":"application/json"},body:JSON.stringify({tenant_id:channel.tenant_id,storage_path:path,source:"whatsapp",file_name:meta.result.file_path,mime_type:mime,idempotency_key:"telegram-invoice:"+chatId+":"+providerId})});
+       const extraction=await fetch(endpoint,{method:"POST",headers:{Authorization:"Bearer "+key,apikey:key,"Content-Type":"application/json"},body:JSON.stringify({tenant_id:channel.tenant_id,storage_path:path,source:"api",file_name:meta.result.file_path,mime_type:mime,idempotency_key:"telegram-invoice:"+chatId+":"+providerId})});
        console.log("Telegram invoice extraction",extraction.status);
       }
      }
