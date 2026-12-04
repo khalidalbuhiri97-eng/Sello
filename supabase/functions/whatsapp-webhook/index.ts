@@ -54,7 +54,7 @@ Deno.serve(async(req)=>{
   const value=change.value||{},phoneId=String(value.metadata?.phone_number_id||"");
   if(!phoneId){ignored++;continue;}
   let channel:any;try{channel=await findChannel(db,"whatsapp",phoneId);}catch(e){console.error(e);ignored++;continue;}
-  if(!channel?.access_token){ignored++;continue;}
+  if(!channel?.access_token){ignored++;continue;}\n  const channelState=await db.from("tenant_channels").select("is_active,onboarding_status").eq("id",channel.channel_id).eq("tenant_id",channel.tenant_id).maybeSingle();\n  if(!channelState.data?.is_active||!["active","draft"].includes(channelState.data.onboarding_status||"")){ignored++;continue;}
   await db.from("tenant_channels").update({connection_status:"connected"}).eq("id",channel.channel_id).eq("tenant_id",channel.tenant_id);
   for(const status of value.statuses||[]){
    const mapped=["sent","delivered","read","failed"].includes(status.status)?status.status:"sent";
