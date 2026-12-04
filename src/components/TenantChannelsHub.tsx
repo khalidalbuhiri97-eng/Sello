@@ -13,6 +13,7 @@ export function TenantChannelsHub({supabase,tenantId}:{supabase:any;tenantId:str
  const [platform,setPlatform]=useState<Platform>("telegram");
  const [displayName,setDisplayName]=useState("");
  const [welcome,setWelcome]=useState("");
+ const [avatarUrl,setAvatarUrl]=useState("");
  const [busy,setBusy]=useState(false);
  const [loading,setLoading]=useState(true);
  const [notice,setNotice]=useState("");
@@ -21,7 +22,7 @@ export function TenantChannelsHub({supabase,tenantId}:{supabase:any;tenantId:str
  const load=async()=>{
   setLoading(true);
   const {data,error}=await supabase.from("tenant_channels")
-   .select("id,tenant_id,platform,display_name,telegram_start_key,telegram_deep_link,telegram_bot_username,telegram_welcome_message,connection_status,is_active,email_address,display_phone,created_at")
+   .select("id,tenant_id,platform,display_name,avatar_url,telegram_start_key,telegram_deep_link,telegram_bot_username,telegram_welcome_message,connection_status,is_active,email_address,display_phone,created_at")
    .eq("tenant_id",tenantId).order("created_at",{ascending:true});
   if(error)setError(error.message);else setChannels(data||[]);
   setLoading(false);
@@ -31,6 +32,7 @@ export function TenantChannelsHub({supabase,tenantId}:{supabase:any;tenantId:str
  useEffect(()=>{
   setDisplayName(current?.display_name||"");
   setWelcome(current?.telegram_welcome_message||"");
+  setAvatarUrl(current?.avatar_url||"");
  },[current?.id,current?.display_name,current?.telegram_welcome_message,platform]);
  const telegramUrl=String(current?.telegram_deep_link||
   (current?.telegram_bot_username&&current?.telegram_start_key
@@ -40,7 +42,7 @@ export function TenantChannelsHub({supabase,tenantId}:{supabase:any;tenantId:str
   try{
    const {error}=await supabase.rpc("upsert_tenant_telegram_channel",{
     p_tenant_id:tenantId,p_display_name:displayName.trim()||"Telegram",
-    p_welcome_message:welcome.trim()||null,p_avatar_url:null
+    p_welcome_message:welcome.trim()||null,p_avatar_url:avatarUrl.trim()||null
    });
    if(error)throw error;
    await load();
@@ -77,6 +79,7 @@ export function TenantChannelsHub({supabase,tenantId}:{supabase:any;tenantId:str
    <div className="border-b border-slate-100 p-5"><div className="flex items-center gap-3"><span className="grid h-9 w-9 place-items-center rounded-xl bg-sky-50 text-sky-700"><Send size={17}/></span><div><h3 className="font-black">Telegram عبر بوت Sello</h3><p className="mt-1 text-xs text-slate-500">{channelMeta.telegram.description}</p></div></div></div>
    <form onSubmit={saveTelegram} className="space-y-4 p-5">
     <div><label className="mb-1.5 block text-sm font-semibold text-slate-700">الاسم الذي يظهر في رسالة الترحيب</label><input className="field" maxLength={100} value={displayName} onChange={e=>setDisplayName(e.target.value)} placeholder="مثال: خدمة عملاء شركة النور"/><p className="mt-1 text-xs text-slate-400">لا يغير اسم حساب البوت في Telegram؛ هوية البوت المركزية تبقى Sello.</p></div>
+    <div><label className="mb-1.5 block text-sm font-semibold text-slate-700">رابط أيقونة الشركة أو شعارها</label><input className="field" type="url" dir="ltr" value={avatarUrl} onChange={e=>setAvatarUrl(e.target.value)} placeholder="https://example.com/logo.png"/><p className="mt-1 text-xs text-slate-400">تظهر الأيقونة عند بدء المحادثة مع العميل عبر البوت المركزي.</p>{avatarUrl.trim()&&<div className="mt-3 flex items-center gap-3 rounded-xl border border-slate-100 bg-slate-50 p-3"><img src={avatarUrl} alt="معاينة شعار الشركة" className="h-12 w-12 rounded-xl border border-slate-200 bg-white object-contain" /><span className="text-xs text-slate-500">معاينة أيقونة الشركة</span></div>}</div>
     <div><label className="mb-1.5 block text-sm font-semibold text-slate-700">رسالة الترحيب</label><textarea className="field min-h-28" maxLength={1200} value={welcome} onChange={e=>setWelcome(e.target.value)} placeholder="مرحباً بك، يسعدنا خدمتك. كيف يمكننا مساعدتك؟"/></div>
     <button disabled={busy} className="btn-primary w-full sm:w-auto">{busy?"جارٍ الحفظ…":"حفظ إعدادات Telegram"}</button>
    </form>
