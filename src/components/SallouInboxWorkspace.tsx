@@ -1,6 +1,6 @@
 import React,{useCallback,useEffect,useMemo,useState} from "react";
 import {getFunctionErrorMessage} from "../lib/functionError";
-import {Mail,MessageCircle,Send,Settings,ArrowLeft,CheckCircle2,Clock3,ShieldCheck,Paperclip,RefreshCw,UserRound,Bot,Hand,Power,Save,AlertCircle,ExternalLink} from "lucide-react";
+import {Mail,MessageCircle,Send,Settings,ArrowLeft,CheckCircle2,Clock3,ShieldCheck,Paperclip,RefreshCw,UserRound,Bot,Hand,Power,Save,AlertCircle,ExternalLink,UserPlus,X} from "lucide-react";
 
 type Platform="whatsapp"|"telegram"|"email";
 type Channel=any;
@@ -27,6 +27,8 @@ export function SallouInboxWorkspace({supabase,tenantId,tenantName}:{supabase:an
  const [registrationPin,setRegistrationPin]=useState("");
  const [form,setForm]=useState({pending_phone:"",display_name:"",avatar_url:"",channel_bio:"",email_address:"",phone_number_id:"",waba_id:"",telegram_welcome_message:""});
  const [search,setSearch]=useState("");
+ const [addLeadOpen,setAddLeadOpen]=useState(false);
+ const [newLead,setNewLead]=useState({full_name:"",phone_e164:"",email:""});
  const channel=channels.find(c=>c.platform===platform)||null;
  const telegramUsername=String(channel?.telegram_bot_username||channel?.bot_username||"").replace(/^@/,"");
  const telegramUrl=String(channel?.telegram_deep_link||(telegramUsername&&channel?.telegram_start_key?"https://t.me/"+telegramUsername+"?start="+channel.telegram_start_key:""));
@@ -109,6 +111,15 @@ export function SallouInboxWorkspace({supabase,tenantId,tenantName}:{supabase:an
   }catch(e){setError(e instanceof Error?e.message:"تعذر إرسال الرد.");}
   finally{setBusy(false);}
  };
+ const createLead=async(e:React.FormEvent)=>{
+  e.preventDefault();setBusy(true);setError("");setNotice("");
+  try{
+   const {error}=await supabase.from("leads").insert({tenant_id:tenantId,full_name:newLead.full_name.trim()||null,phone_e164:newLead.phone_e164.trim(),email:newLead.email.trim()||null,source:"manual"});
+   if(error)throw error;
+   setNewLead({full_name:"",phone_e164:"",email:""});setAddLeadOpen(false);setNotice("تمت إضافة العميل إلى سجل الشركة. يمكنه بدء محادثة Telegram من رابط البوت الخاص بالشركة.");
+  }catch(e){setError(e instanceof Error?e.message:"تعذرت إضافة العميل.");}
+  finally{setBusy(false);}
+ };
  const toggleAuto=async()=>{
   if(!selected)return;setBusy(true);setError("");
   const next=selected.auto_reply_enabled===false||selected.is_human_takeover;
@@ -123,9 +134,7 @@ export function SallouInboxWorkspace({supabase,tenantId,tenantName}:{supabase:an
     <div><div className="text-xs text-slate-400">صندوق الوارد الموحد</div><h2 className="font-black text-lg">{tenantName}</h2></div>
     <button className="btn-secondary" onClick={()=>{void reloadChannels();void reloadConversations();}} title="تحديث"><RefreshCw size={16}/></button>
    </div>
-   <div className="grid grid-cols-3 gap-2">
-    {(["whatsapp","telegram","email"] as Platform[]).map(p=>{const m=channelMeta[p],Icon=m.icon,c=channels.find(x=>x.platform===p);return <button key={p} onClick={()=>choosePlatform(p)} className={"rounded-xl border p-3 flex flex-col sm:flex-row items-center justify-center gap-2 transition "+(platform===p?"border-emerald-500 bg-emerald-50 ring-1 ring-emerald-200":"border-slate-200 hover:bg-slate-50")}><Icon size={21} className={m.color}/><span className="font-bold text-xs sm:text-sm">{m.label}</span><span className={"w-2 h-2 rounded-full "+(c?.is_active?"bg-emerald-500":"bg-amber-400")}/></button>;})}
-   </div>
+   <div className="grid grid-cols-3 gap-2">{(["whatsapp","telegram","email"] as Platform[]).map(p=>{const m=channelMeta[p],Icon=m.icon,c=channels.find(x=>x.platform===p);return <button key={p} onClick={()=>choosePlatform(p)} className={"flex min-w-0 items-center justify-center gap-2 rounded-xl border px-2 py-3 transition "+(platform===p?"border-emerald-500 bg-emerald-50 text-emerald-800 shadow-sm":"border-slate-200 bg-white text-slate-600 hover:bg-slate-50")}><Icon size={18} strokeWidth={2.1} className={m.color}/><span className="truncate text-xs sm:text-sm font-bold">{m.label}</span><span className={"h-2 w-2 shrink-0 rounded-full "+(c?.is_active?"bg-emerald-500":"bg-slate-300")}/></button>;})}</div>
    <div className="mt-3 flex gap-2">
     <button onClick={()=>setMode("chat")} className={"btn-secondary flex-1 "+(mode==="chat"?"ring-2 ring-emerald-600":"")}><MessageCircle size={15}/>المحادثات</button>
     <button onClick={()=>setMode("setup")} className={"btn-secondary flex-1 "+(mode==="setup"?"ring-2 ring-emerald-600":"")}><Settings size={15}/>إعداد القناة والاعتماد</button>
@@ -169,4 +178,6 @@ export function SallouInboxWorkspace({supabase,tenantId,tenantName}:{supabase:an
    </section>
   </div>}
  </div>;
+  <button type="button" onClick={()=>setAddLeadOpen(true)} className="fixed bottom-[calc(6rem+env(safe-area-inset-bottom))] right-5 z-30 grid h-14 w-14 place-items-center rounded-full bg-emerald-700 text-white shadow-xl shadow-emerald-900/20 transition hover:scale-105 hover:bg-emerald-800" title="إضافة عميل" aria-label="إضافة عميل"><UserPlus size={22}/></button>
+  {addLeadOpen&&<div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/45 p-4"><form onSubmit={createLead} className="w-full max-w-md space-y-4 rounded-3xl bg-white p-5 shadow-2xl"><div className="flex items-center justify-between"><div><p className="text-xs font-bold text-emerald-700">جهات الاتصال</p><h3 className="mt-1 text-lg font-black">إضافة عميل جديد</h3></div><button type="button" onClick={()=>setAddLeadOpen(false)} className="grid h-9 w-9 place-items-center rounded-xl bg-slate-100 text-slate-600" aria-label="إغلاق"><X size={17}/></button></div><div><label className="label">اسم العميل</label><input className="field mt-1" value={newLead.full_name} onChange={e=>setNewLead({...newLead,full_name:e.target.value})} placeholder="الاسم الكامل"/></div><div><label className="label">رقم الهاتف بصيغة دولية</label><input required className="field mt-1" dir="ltr" value={newLead.phone_e164} onChange={e=>setNewLead({...newLead,phone_e164:e.target.value})} placeholder="+967..."/></div><div><label className="label">البريد الإلكتروني (اختياري)</label><input type="email" className="field mt-1" dir="ltr" value={newLead.email} onChange={e=>setNewLead({...newLead,email:e.target.value})} placeholder="customer@example.com"/></div><p className="text-xs leading-5 text-slate-500">تُضاف بيانات العميل إلى سجل الشركة. لا يبدأ البوت محادثة Telegram تلقائياً مع عميل لم يضغط Start.</p><div className="flex gap-2"><button type="button" onClick={()=>setAddLeadOpen(false)} className="btn-secondary flex-1">إلغاء</button><button disabled={busy||!newLead.phone_e164.trim()} className="btn-primary flex-1"><UserPlus size={16}/>{busy?"جارٍ الحفظ...":"إضافة العميل"}</button></div></form></div>
 }
