@@ -1,73 +1,28 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
 const supabaseUrl = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim() ?? '';
-const supabaseAnonKey = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined)?.trim() ?? '';
-
-const isPlaceholderUrl =
-  !supabaseUrl ||
-  supabaseUrl.includes('your-project-id') ||
-  supabaseUrl.includes('MY_') ||
-  !supabaseUrl.startsWith('http');
-
-const isPlaceholderKey =
-  !supabaseAnonKey ||
-  supabaseAnonKey.includes('your-supabase-anon-key') ||
-  supabaseAnonKey.includes('MY_');
+const publishableKey = (
+  (import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined) ??
+  (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined) ??
+  ''
+).trim();
 
 export const supabaseEnvStatus = {
-  hasUrl: !isPlaceholderUrl,
-  hasAnonKey: !isPlaceholderKey,
-  isConfigured: !isPlaceholderUrl && !isPlaceholderKey,
-  urlPreview: supabaseUrl ? `${supabaseUrl.slice(0, 28)}...` : '',
+  hasUrl: Boolean(supabaseUrl && supabaseUrl.startsWith('https://')),
+  hasPublishableKey: Boolean(publishableKey),
+  isConfigured: Boolean(supabaseUrl && supabaseUrl.startsWith('https://') && publishableKey),
 };
 
-let clientInstance: SupabaseClient | null = null;
+let client: SupabaseClient | null = null;
 
 export function getSupabaseClient(): SupabaseClient {
   if (!supabaseEnvStatus.isConfigured) {
-    throw new Error('لم يتم ضبط متغيرات البيئة VITE_SUPABASE_URL و VITE_SUPABASE_ANON_KEY.');
+    throw new Error('Missing VITE_SUPABASE_URL or VITE_SUPABASE_PUBLISHABLE_KEY.');
   }
-  if (!clientInstance) {
-    clientInstance = createClient(supabaseUrl, supabaseAnonKey, {
-      auth: {
-        persistSession: true,
-        autoRefreshToken: true,
-      },
+  if (!client) {
+    client = createClient(supabaseUrl, publishableKey, {
+      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
     });
   }
-  return clientInstance;
-}
-
-export interface ServiceErrorInfo {
-  message: string;
-  isMissingTable: boolean;
-  isRlsOrAuth: boolean;
-}
-
-export function classifySupabaseError(err: unknown): ServiceErrorInfo {
-  const raw =
-    err && typeof err === 'object'
-      ? (err as { code?: string; message?: string; details?: string })
-      : { message: String(err) };
-
-  const code = raw.code ?? '';
-  const msg = raw.message ?? 'حدث خطأ غير متوقع أثناء الاتصال بقاعدة البيانات';
-
-  const isMissingTable =
-    code === '42P01' ||
-    code === 'PGRST205' ||
-    msg.includes('does not exist') ||
-    msg.includes('Could not find the table');
-
-  const isRlsOrAuth =
-    code === '42501' ||
-    msg.toLowerCase().includes('row-level security') ||
-    msg.toLowerCase().includes('jwt') ||
-    msg.toLowerCase().includes('apikey');
-
-  return {
-    message: msg,
-    isMissingTable,
-    isRlsOrAuth,
-  };
+  return client;
 }
