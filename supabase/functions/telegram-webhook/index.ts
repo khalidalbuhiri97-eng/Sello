@@ -380,11 +380,14 @@ Deno.serve(async (req: Request) => {
         .eq("platform", "telegram").eq("telegram_start_key", startKey).eq("is_active", true).maybeSingle();
       if (target.error) throw target.error;
       if (target.data) {
-        const savedRoute = await db.schema("private").from("telegram_chat_routes").upsert({
-          telegram_chat_id: chatId, tenant_id: target.data.tenant_id, channel_id: target.data.id,
-          telegram_user_id: String(telegramUser.id || ""), telegram_username: telegramUser.username || null,
-          telegram_first_name: telegramUser.first_name || null, last_message_at: new Date().toISOString()
-        }, { onConflict: "telegram_chat_id" });
+        const savedRoute = await db.rpc("telegram_upsert_chat_route", {
+          p_telegram_chat_id: chatId,
+          p_tenant_id: target.data.tenant_id,
+          p_channel_id: target.data.id,
+          p_telegram_user_id: String(telegramUser.id || ""),
+          p_telegram_username: telegramUser.username || null,
+          p_telegram_first_name: telegramUser.first_name || null,
+        });
         if (savedRoute.error) throw savedRoute.error;
         route = { tenant_id: target.data.tenant_id, channel_id: target.data.id };
       } else {
@@ -393,20 +396,24 @@ Deno.serve(async (req: Request) => {
         return telegramJson({ ok: true, invalid_start_key: true });
       }
     } else {
-      const existingRoute = await db.schema("private").from("telegram_chat_routes")
-        .select("tenant_id,channel_id").eq("telegram_chat_id", chatId).maybeSingle();
+      const existingRoute = await db.rpc("telegram_get_chat_route", {
+        p_telegram_chat_id: chatId,
+      });
       if (existingRoute.error) throw existingRoute.error;
-      route = existingRoute.data;
+      route = Array.isArray(existingRoute.data) ? existingRoute.data[0] || null : existingRoute.data;
     }
     if (!route?.tenant_id || !route?.channel_id) {
       await telegramSend(String(central.bot_token), chatId,
         "مرحباً بك في Sello. لبدء المحادثة، افتح رابط Telegram الخاص بالشركة التي تريد التواصل معها.");
       return telegramJson({ ok: true, awaiting_company_link: true });
     }
-    await db.schema("private").from("telegram_chat_routes").update({
-      telegram_user_id: String(telegramUser.id || ""), telegram_username: telegramUser.username || null,
-      telegram_first_name: telegramUser.first_name || null, last_message_at: new Date().toISOString()
-    }).eq("telegram_chat_id", chatId);
+    const touchedRoute = await db.rpc("telegram_touch_chat_route", {
+      p_telegram_chat_id: chatId,
+      p_telegram_user_id: String(telegramUser.id || ""),
+      p_telegram_username: telegramUser.username || null,
+      p_telegram_first_name: telegramUser.first_name || null,
+    });
+    if (touchedRoute.error) throw touchedRoute.error;
 
     const [channelState, tenant] = await Promise.all([
       db.from("tenant_channels")
