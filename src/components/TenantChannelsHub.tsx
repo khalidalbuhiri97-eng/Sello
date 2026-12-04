@@ -21,7 +21,7 @@ export function TenantChannelsHub({supabase,tenantId}:{supabase:any;tenantId:str
  const load=async()=>{
   setLoading(true);
   const {data,error}=await supabase.from("tenant_channels")
-   .select("id,tenant_id,platform,display_name,telegram_start_key,telegram_deep_link,telegram_bot_username,telegram_welcome_message,connection_status,is_active,email_address,display_phone,created_at")
+   .select("id,tenant_id,platform,display_name,avatar_url,telegram_start_key,telegram_deep_link,telegram_bot_username,telegram_welcome_message,connection_status,is_active,email_address,display_phone,created_at")
    .eq("tenant_id",tenantId).order("created_at",{ascending:true});
   if(error)setError(error.message);else setChannels(data||[]);
   setLoading(false);
@@ -40,7 +40,7 @@ export function TenantChannelsHub({supabase,tenantId}:{supabase:any;tenantId:str
   try{
    const {error}=await supabase.rpc("upsert_tenant_telegram_channel",{
     p_tenant_id:tenantId,p_display_name:displayName.trim()||"Telegram",
-    p_welcome_message:welcome.trim()||null,p_avatar_url:null
+    p_welcome_message:welcome.trim()||null,p_avatar_url:avatarUrl.trim()||null
    });
    if(error)throw error;
    await load();
@@ -74,17 +74,21 @@ export function TenantChannelsHub({supabase,tenantId}:{supabase:any;tenantId:str
   </header>
 
   {platform==="telegram"&&<section className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
-   <div className="border-b border-slate-100 p-5"><div className="flex items-center gap-3"><span className="grid h-10 w-10 place-items-center rounded-xl bg-sky-50 text-sky-700"><Send size={20}/></span><div><h3 className="font-black">Telegram عبر بوت Sello</h3><p className="mt-1 text-xs text-slate-500">{channelMeta.telegram.description}</p></div></div></div>
-   <form onSubmit={saveTelegram} className="space-y-4 p-5">
-    <div><label className="mb-1.5 block text-sm font-semibold text-slate-700">الاسم الذي يظهر في رسالة الترحيب</label><input className="field" maxLength={100} value={displayName} onChange={e=>setDisplayName(e.target.value)} placeholder="مثال: خدمة عملاء شركة النور"/><p className="mt-1 text-xs text-slate-400">لا يغير اسم حساب البوت في Telegram؛ هوية البوت المركزية تبقى Sello.</p></div>
-    <div><label className="mb-1.5 block text-sm font-semibold text-slate-700">رسالة الترحيب</label><textarea className="field min-h-28" maxLength={1200} value={welcome} onChange={e=>setWelcome(e.target.value)} placeholder="مرحباً بك، يسعدنا خدمتك. كيف يمكننا مساعدتك؟"/></div>
-    <button disabled={busy} className="btn-primary w-full sm:w-auto">{busy?"جارٍ الحفظ…":"حفظ إعدادات Telegram"}</button>
-   </form>
-   {telegramUrl&&<div className="border-t border-slate-100 bg-slate-50/70 p-5">
-    <div className="flex flex-wrap items-center justify-between gap-2"><div><h4 className="font-bold text-slate-800">رابط شركتك</h4><p className="mt-1 text-xs text-slate-500">هذا الرابط مخصص لشركتك؛ احتفظ به واستخدمه في موقعك وموادك التسويقية.</p></div><span className={"rounded-full px-3 py-1 text-xs font-bold "+status(current).className}>{status(current).label}</span></div>
-    <div className="mt-3 flex flex-col gap-2 sm:flex-row"><code dir="ltr" className="min-w-0 flex-1 break-all rounded-xl border border-slate-200 bg-white p-3 text-xs text-slate-700">{telegramUrl}</code><button type="button" onClick={()=>void copyLink()} className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-700"><Copy size={15}/>نسخ الرابط</button></div>
-   </div>}
-   {!telegramUrl&&<div className="border-t border-slate-100 p-5 text-sm text-amber-700">سيظهر رابط شركتك هنا بعد حفظ الإعدادات وربط البوت المركزي من مدير المنصة.</div>}
+   <div className="grid gap-5 p-4 sm:p-6 lg:grid-cols-[minmax(0,1fr)_330px]">
+    <form onSubmit={saveTelegram} className="space-y-4">
+     <div className="flex items-center gap-3 border-b border-slate-100 pb-4"><span className="grid h-9 w-9 place-items-center rounded-xl bg-sky-50 text-sky-700"><Send size={18}/></span><div><h3 className="font-black">هوية قناة Telegram</h3><p className="mt-1 text-xs text-slate-500">خصص الاسم والشعار ورسالة الترحيب التي تمثل شركتك داخل المحادثة</p></div></div>
+     <div><label className="mb-1.5 block text-sm font-semibold text-slate-700">اسم الشركة الظاهر للعميل</label><input className="field" maxLength={100} value={displayName} onChange={e=>setDisplayName(e.target.value)} placeholder="مثال: خدمة عملاء شركة النور"/></div>
+     <div><label className="mb-1.5 block text-sm font-semibold text-slate-700">رابط شعار أو أيقونة الشركة</label><input className="field" dir="ltr" type="url" value={avatarUrl} onChange={e=>setAvatarUrl(e.target.value)} placeholder="https://example.com/logo.png"/><p className="mt-1 text-xs text-slate-400">رابط صورة مباشر بصيغة PNG أو JPG أو WebP</p></div>
+     <div><label className="mb-1.5 block text-sm font-semibold text-slate-700">رسالة الترحيب</label><textarea className="field min-h-28" maxLength={1200} value={welcome} onChange={e=>setWelcome(e.target.value)} placeholder="مرحباً بك، يسعدنا خدمتك. كيف يمكننا مساعدتك؟"/></div>
+     <button disabled={busy} className="btn-primary w-full sm:w-auto">{busy?"جارٍ الحفظ…":"حفظ هوية القناة"}</button>
+    </form>
+    <aside className="space-y-4 rounded-2xl bg-slate-50 p-4">
+     <div className="flex items-center justify-between gap-3"><h4 className="font-bold text-slate-800">حالة الاتصال</h4><span className={"rounded-full px-3 py-1 text-xs font-bold "+status(current).className}>{status(current).label}</span></div>
+     <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-3"><div className="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-xl bg-sky-50 text-sky-700">{avatarUrl?<img src={avatarUrl} alt="شعار الشركة" className="h-full w-full object-cover"/>:<Send size={19}/>}</div><div className="min-w-0"><div className="truncate text-sm font-bold">{displayName||"اسم شركتك"}</div><div className="mt-1 text-xs text-slate-400">@{String(current?.telegram_bot_username||"Sello bot").replace(/^@/,"")}</div></div></div>
+     <div className="rounded-xl border border-slate-200 bg-white p-3"><div className="text-sm font-bold">رابط الشركة</div>{telegramUrl?<><p className="mt-1 text-xs leading-5 text-slate-500">شارك الرابط مع العملاء لفتح البوت وتوجيه المحادثة إلى صندوق شركتك</p><code dir="ltr" className="mt-3 block break-all rounded-lg bg-slate-50 p-3 text-[11px] text-slate-700">{telegramUrl}</code><button type="button" onClick={()=>void copyLink()} className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-semibold text-slate-700"><Copy size={15}/>نسخ رابط الشركة</button></>:<p className="mt-2 text-xs leading-5 text-amber-700">سيظهر الرابط بعد تفعيل البوت المركزي وربط القناة من مدير المنصة</p>}</div>
+     <p className="text-xs leading-5 text-slate-500">ملاحظة: اسم وشعار ورسالة شركتك تظهر في محتوى المحادثة، بينما تبقى هوية مرسل Telegram هي البوت المركزي Sello.</p>
+    </aside>
+   </div>
   </section>}
 
   {platform!=="telegram"&&<section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
