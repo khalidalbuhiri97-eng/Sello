@@ -233,15 +233,16 @@ async function answerTelegramCustomer(
     p_idempotency_key: quotaKey,
     p_units: 1,
   });
-  if (reservation.error) throw reservation.error;
+  const fallback = "وصل استفسارك إلى فريق الشركة. نعتذر عن تأخر الرد الآلي، وسيقوم الفريق بمتابعته معك قريباً.";
+  if (reservation.error) {
+    console.error("Telegram AI quota reservation failed", reservation.error.message);
+    await telegramSend(String(channel.telegram_bot_token), chatId, fallback);
+    return;
+  }
   const quota = reservation.data || {};
   if (!quota.allowed) {
     if (quota.duplicate) return;
-    const fallback = "شكراً لتواصلك. وصل استفسارك، وسيقوم أحد أعضاء الفريق بمتابعته معك.";
-    if (quota.reason === "quota_exceeded") {
-      await sendOutbound(db, channel, "telegram", chatId, fallback, conversation, lead,
-        "automatic", "service", "telegram-quota-reply:" + providerId);
-    }
+    await telegramSend(String(channel.telegram_bot_token), chatId, fallback);
     return;
   }
 
@@ -323,15 +324,17 @@ async function answerTelegramCustomer(
     });
     if (finalized.error) console.error("AI quota finalize failed", finalized.error.message);
   } catch (error) {
+    const reason = error instanceof Error ? error.message : "Telegram AI reply failed";
     const finalized = await db.rpc("finalize_quota_usage", {
       p_tenant_id: channel.tenant_id,
       p_event_type: "ai_message",
       p_idempotency_key: quotaKey,
       p_success: false,
-      p_result: { error: error instanceof Error ? error.message : "Telegram AI reply failed" },
+      p_result: { error: reason },
     });
     if (finalized.error) console.error("AI quota release failed", finalized.error.message);
-    throw error;
+    console.error("Telegram AI reply failed; attempting customer fallback", reason);
+    await telegramSend(String(channel.telegram_bot_token), chatId, fallback);
   }
 }
 
