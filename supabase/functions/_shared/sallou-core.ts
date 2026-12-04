@@ -66,12 +66,11 @@ export async function sendOutbound(db:any,channel:Channel,platform:string,recipi
   const response=await fetch("https://graph.facebook.com/"+version+"/"+channel.phone_number_id+"/messages",{method:"POST",headers:{Authorization:"Bearer "+channel.access_token,"Content-Type":"application/json"},body:JSON.stringify({messaging_product:"whatsapp",to:(recipient.startsWith("+")?recipient.slice(1):recipient),type:"text",text:{body}})});
   provider=await response.json().catch(()=>({}));ok=response.ok;
  }else if(platform==="telegram"){
-  let botToken=channel.telegram_bot_token||"";
-  if(!botToken){
-   const central=await db.rpc("admin_get_central_telegram_credentials");
-   if(central.error)throw central.error;
-   botToken=String(central.data?.bot_token||"");
-  }
+  // All tenant channels must use the single platform-owned Telegram bot.
+  // Never fall back to legacy per-tenant bot credentials.
+  const central=await db.rpc("admin_get_central_telegram_credentials");
+  if(central.error)throw central.error;
+  const botToken=String(central.data?.bot_token||"");
   if(!botToken)throw new Error("Central Sello Telegram bot is not configured");
   const response=await fetch("https://api.telegram.org/bot"+botToken+"/sendMessage",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({chat_id:recipient,text:body,disable_web_page_preview:true})});
   provider=await response.json().catch(()=>({}));ok=response.ok&&provider.ok===true;
