@@ -1,22 +1,37 @@
 import React,{useCallback,useEffect,useState} from "react";
-import {ShieldCheck,RefreshCw,Send,Mail,CheckCircle2,AlertCircle,Clock3,Building2} from "lucide-react";
-export function PlatformAdminPanel({supabase}:{supabase:any}){
+import {ShieldCheck,RefreshCw,Send,Mail,CheckCircle2,AlertCircle,Clock3,Building2,UserPlus,Trash2,LockKeyhole} from "lucide-react";
+export function PlatformAdminPanel({supabase,permissions=[],isSuperAdmin=false}:{supabase:any;permissions?:string[];isSuperAdmin?:boolean}){
  const [channels,setChannels]=useState<any[]>([]),[companies,setCompanies]=useState<any[]>([]),[busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
  const [ids,setIds]=useState<Record<string,{phone_number_id:string;waba_id:string;access_token:string;verify_token:string}>>({});
  const [email,setEmail]=useState<Record<string,{email_address:string;api_key:string;webhook_secret:string}>>({});
  const [centralTelegram,setCentralTelegram]=useState({bot_token:"",webhook_secret:""});
  const [centralStatus,setCentralStatus]=useState<any>(null);
+ const [delegates,setDelegates]=useState<any[]>([]);
+ const [delegateEmail,setDelegateEmail]=useState("");
+ const [delegatePermissions,setDelegatePermissions]=useState<string[]>(["view_companies"]);
+ const canChannels=isSuperAdmin||permissions.includes("manage_channels");
+ const canCompanies=isSuperAdmin||permissions.includes("view_companies");
+ const canIntegrations=isSuperAdmin||permissions.includes("manage_integrations");
+ const permissionOptions=[{id:"view_companies",label:"عرض الشركات ومؤشرات المنصة"},{id:"manage_channels",label:"إدارة قنوات WhatsApp والبريد وTelegram"},{id:"manage_integrations",label:"إدارة تكاملات المنصة والبوت المركزي"},{id:"manage_billing",label:"إدارة الاشتراكات والفوترة"}];
  const load=useCallback(async()=>{
   setBusy(true);setError("");
-  const [channelResult,companyResult]=await Promise.all([supabase.functions.invoke("admin-meta-otp",{body:{action:"list_channels"}}),supabase.rpc("admin_list_tenants")]);
-  const {data,error}=channelResult;
-  if(!companyResult.error)setCompanies(companyResult.data||[]);
-  if(error||data?.error)setError(data?.error||error?.message||"غير مصرح بالدخول إلى لوحة الإدارة.");
-  else setChannels(data.channels||[]);
-  const central=await supabase.functions.invoke("admin-meta-otp",{body:{action:"central_telegram_status"}});
-  if(!central.error&&!central.data?.error)setCentralStatus(central.data);
-  setBusy(false);
- },[supabase]);
+  try{
+   const [channelResult,companyResult,central,delegateResult]=await Promise.all([
+    canChannels?supabase.functions.invoke("admin-meta-otp",{body:{action:"list_channels"}}):Promise.resolve({data:{channels:[]},error:null}),
+    canCompanies?supabase.rpc("admin_list_tenants"):Promise.resolve({data:[],error:null}),
+    canIntegrations?supabase.functions.invoke("admin-meta-otp",{body:{action:"central_telegram_status"}}):Promise.resolve({data:null,error:null}),
+    isSuperAdmin?supabase.rpc("admin_list_platform_delegates"):Promise.resolve({data:[],error:null})
+   ]);
+   if(companyResult.error)throw companyResult.error;
+   setCompanies(companyResult.data||[]);
+   if(channelResult.error||channelResult.data?.error)throw new Error(channelResult.data?.error||channelResult.error?.message||"تعذر تحميل القنوات.");
+   setChannels(channelResult.data?.channels||[]);
+   if(central.data&&!central.error&&!central.data.error)setCentralStatus(central.data);
+   if(delegateResult.error)throw delegateResult.error;
+   setDelegates(delegateResult.data||[]);
+  }catch(e){setError(e instanceof Error?e.message:"تعذر تحميل بيانات لوحة التحكم.");}
+  finally{setBusy(false);}
+ },[supabase,canChannels,canCompanies,canIntegrations,isSuperAdmin]);
  useEffect(()=>{void load();},[load]);
  const requestOtp=async(channel:any)=>{
   setBusy(true);setError("");setNotice("");
@@ -46,6 +61,23 @@ export function PlatformAdminPanel({supabase}:{supabase:any}){
   else setNotice("تم حفظ وربط البوت المركزي @"+registered.data.bot_username+" لجميع الشركات.");
   await load();setBusy(false);
  };
+ const saveDelegate=async()=>{
+  setBusy(true);setError("");setNotice("");
+  try{
+   const {error}=await supabase.rpc("admin_upsert_platform_delegate",{p_email:delegateEmail.trim(),p_permissions:delegatePermissions});
+   if(error)throw error;
+   setDelegateEmail("");setNotice("تم حفظ المدير المفوض وصلاحياته.");
+   await load();
+  }catch(e){setError(e instanceof Error?e.message:"تعذر حفظ المدير المفوض.");}
+  finally{setBusy(false);}
+ };
+ const removeDelegate=async(userId:string)=>{
+  if(!window.confirm("هل تريد إلغاء صلاحيات هذا المدير؟"))return;
+  setBusy(true);setError("");setNotice("");
+  try{const {error}=await supabase.rpc("admin_remove_platform_delegate",{p_user_id:userId});if(error)throw error;setNotice("تم إلغاء صلاحيات المدير.");await load();}
+  catch(e){setError(e instanceof Error?e.message:"تعذر إلغاء الصلاحيات.");}
+  finally{setBusy(false);}
+ };
  const grouped=channels.filter(c=>c.platform==="whatsapp"||c.platform==="email");
  const telegramChannels=channels.filter(c=>c.platform==="telegram");
  return <div className="space-y-4" dir="rtl">
@@ -72,7 +104,7 @@ export function PlatformAdminPanel({supabase}:{supabase:any}){
 
   {error&&<div className="rounded-xl bg-red-50 text-red-700 p-3 text-sm flex gap-2"><AlertCircle size={16}/>{error}</div>}
   {!error&&!channels.length&&!busy&&<div className="panel p-8 text-center text-slate-500">لا توجد قنوات مسجلة بعد.</div>}
-  {grouped.map(c=><section key={c.id} className="panel p-4 sm:p-5 space-y-3">
+  {canChannels&&grouped.map(c=><section key={c.id} className="panel p-4 sm:p-5 space-y-3">
    <div className="flex items-start justify-between gap-3"><div className="flex items-center gap-3"><div className="w-10 h-10 rounded-xl bg-slate-100 grid place-items-center">{c.platform==="whatsapp"?<Building2/>:<Mail/>}</div><div><b>{c.tenants?.name||"شركة" } · {c.platform==="whatsapp"?"واتساب":"البريد الإلكتروني"}</b><div className="text-xs text-slate-500 mt-1">{c.display_name||"بدون اسم"} · {c.onboarding_status}</div></div></div><span className={c.is_active?"pill-green":"pill"}>{c.connection_status}</span></div>
    {c.platform==="whatsapp"?<><div className="grid sm:grid-cols-2 gap-3"><div><label className="label">Phone Number ID من Meta</label><input className="field mt-1" dir="ltr" value={(ids[c.id]?.phone_number_id??c.phone_number_id) || ""} onChange={e=>setIds(v=>({...v,[c.id]:{phone_number_id:e.target.value,waba_id:v[c.id]?.waba_id??c.waba_id??"",access_token:v[c.id]?.access_token||"",verify_token:v[c.id]?.verify_token||""}}))}/></div><div><label className="label">WhatsApp Business Account ID</label><input className="field mt-1" dir="ltr" value={(ids[c.id]?.waba_id??c.waba_id)||""} onChange={e=>setIds(v=>({...v,[c.id]:{phone_number_id:v[c.id]?.phone_number_id??c.phone_number_id??"",waba_id:e.target.value,access_token:v[c.id]?.access_token||"",verify_token:v[c.id]?.verify_token||""}}))}/></div></div><div className="grid sm:grid-cols-2 gap-3"><div><label className="label">Meta Permanent Access Token</label><input type="password" className="field mt-1" dir="ltr" value={ids[c.id]?.access_token||""} onChange={e=>setIds(v=>({...v,[c.id]:{phone_number_id:v[c.id]?.phone_number_id??c.phone_number_id??"",waba_id:v[c.id]?.waba_id??c.waba_id??"",access_token:e.target.value,verify_token:v[c.id]?.verify_token||""}}))}/></div><div><label className="label">Webhook Verify Token</label><input type="password" className="field mt-1" dir="ltr" value={ids[c.id]?.verify_token||""} onChange={e=>setIds(v=>({...v,[c.id]:{phone_number_id:v[c.id]?.phone_number_id??c.phone_number_id??"",waba_id:v[c.id]?.waba_id??c.waba_id??"",access_token:v[c.id]?.access_token||"",verify_token:e.target.value}}))}/></div></div><div className="rounded-xl bg-slate-50 p-3 text-sm"><div className="flex gap-2 items-center"><Clock3 size={15}/>رقم العميل: <b dir="ltr">{c.pending_phone||"لم يحدد"}</b></div><div className="text-xs text-slate-500 mt-1">الرقم المعتمد: {c.display_phone||"بانتظار الاعتماد"} · {c.otp_sent_at?"آخر إرسال: "+new Date(c.otp_sent_at).toLocaleString():"لم يرسل رمز"}</div></div><button className="btn-primary" disabled={busy||!(ids[c.id]?.phone_number_id||c.phone_number_id)||!ids[c.id]?.access_token||!ids[c.id]?.verify_token} onClick={()=>void requestOtp(c)}><Send size={16}/>اعتماد بيانات Meta وإرسال رمز SMS</button></>:<><div><label className="label">عنوان المرسل المعتمد في Resend</label><input type="email" className="field mt-1" dir="ltr" value={(email[c.id]?.email_address??c.email_address)||""} onChange={e=>setEmail(v=>({...v,[c.id]:{email_address:e.target.value,api_key:v[c.id]?.api_key||"",webhook_secret:v[c.id]?.webhook_secret||""}}))}/></div><div><label className="label">Resend API Key</label><input type="password" className="field mt-1" dir="ltr" value={email[c.id]?.api_key||""} onChange={e=>setEmail(v=>({...v,[c.id]:{email_address:v[c.id]?.email_address??c.email_address??"",api_key:e.target.value,webhook_secret:v[c.id]?.webhook_secret||""}}))} placeholder="re_..."/></div><div><label className="label">Resend Webhook Signing Secret (whsec_...)</label><input type="password" className="field mt-1" dir="ltr" value={email[c.id]?.webhook_secret||""} onChange={e=>setEmail(v=>({...v,[c.id]:{email_address:v[c.id]?.email_address??c.email_address??"",api_key:v[c.id]?.api_key||"",webhook_secret:e.target.value}}))}/></div><button className="btn-primary" disabled={busy} onClick={()=>void saveEmail(c)}><Mail size={16}/>حفظ أسرار البريد وتفعيله</button></>}
   </section>)}
