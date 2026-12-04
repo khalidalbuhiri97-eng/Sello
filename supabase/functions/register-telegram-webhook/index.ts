@@ -18,6 +18,10 @@ Deno.serve(async(req)=>{
  if(!member.data||!["owner","admin","manager"].includes(member.data.role))return json({error:"Insufficient tenant role"},403);
  const channel=await findChannel(db,"telegram",channelId);
  if(!channel||channel.tenant_id!==tenantId||!channel.telegram_bot_token)return json({error:"Telegram channel credentials not found"},404);
+ const meResponse=await fetch("https://api.telegram.org/bot"+channel.telegram_bot_token+"/getMe");
+ const me=await meResponse.json().catch(()=>({}));
+ if(!meResponse.ok||!me.ok||!me.result?.id)return json({error:me.description||"Telegram getMe failed"},502);
+ await db.from("tenant_channels").update({telegram_bot_id:String(me.result.id),telegram_bot_username:me.result.username||channel.bot_username,connection_status:"pending"}).eq("id",channelId).eq("tenant_id",tenantId);
  const webhookUrl=url+"/functions/v1/telegram-webhook?channel_id="+encodeURIComponent(channelId);
  const result=await fetch("https://api.telegram.org/bot"+channel.telegram_bot_token+"/setWebhook",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({url:webhookUrl,secret_token:channel.telegram_webhook_secret,allowed_updates:["message","edited_message"],drop_pending_updates:false})});
  const data=await result.json().catch(()=>({}));
