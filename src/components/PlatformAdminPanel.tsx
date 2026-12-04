@@ -20,6 +20,8 @@ export function PlatformAdminPanel({supabase,permissions=[],isSuperAdmin=false}:
  const [section,setSection]=useState<Section>("overview");
  const [mobileMenuOpen,setMobileMenuOpen]=useState(false);
  const [channels,setChannels]=useState<Channel[]>([]);
+ const [analyticsData,setAnalyticsData]=useState<any>(null);
+ const [analyticsDays,setAnalyticsDays]=useState(30);
  const [companies,setCompanies]=useState<any[]>([]);
  const [delegates,setDelegates]=useState<any[]>([]);
  const [busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
@@ -49,11 +51,12 @@ export function PlatformAdminPanel({supabase,permissions=[],isSuperAdmin=false}:
  const load=useCallback(async()=>{
   setBusy(true);setError("");
   try{
-   const [channelResult,companyResult,centralResult,delegateResult]=await Promise.all([
+   const [channelResult,companyResult,centralResult,delegateResult,analyticsResult]=await Promise.all([
     canChannels?supabase.functions.invoke("admin-meta-otp",{body:{action:"list_channels"}}):Promise.resolve({data:{channels:[]},error:null}),
     canCompanies?supabase.rpc("admin_list_tenants"):Promise.resolve({data:[],error:null}),
     canIntegrations?supabase.functions.invoke("admin-meta-otp",{body:{action:"central_telegram_status"}}):Promise.resolve({data:null,error:null}),
-    isSuperAdmin?supabase.rpc("admin_list_platform_delegates"):Promise.resolve({data:[],error:null})
+    isSuperAdmin?supabase.rpc("admin_list_platform_delegates"):Promise.resolve({data:[],error:null}),
+    canCompanies?supabase.rpc("admin_platform_analytics",{p_days:analyticsDays}):Promise.resolve({data:null,error:null})
    ]);
    if(channelResult.error)throw new Error(await getFunctionErrorMessage(channelResult.error,"تعذر تحميل القنوات."));
    if(channelResult.data?.error)throw new Error(channelResult.data.error);
@@ -61,13 +64,15 @@ export function PlatformAdminPanel({supabase,permissions=[],isSuperAdmin=false}:
    if(centralResult.error)throw new Error(await getFunctionErrorMessage(centralResult.error,"تعذر قراءة حالة البوت المركزي."));
    if(centralResult.data?.error)throw new Error(centralResult.data.error);
    if(delegateResult.error)throw delegateResult.error;
+   if(analyticsResult.error)throw analyticsResult.error;
+   setAnalyticsData(analyticsResult.data||null);
    setChannels(channelResult.data?.channels||[]);
    setCompanies(companyResult.data||[]);
    setCentralStatus(centralResult.data||null);
    setDelegates(delegateResult.data||[]);
   }catch(e){setError(e instanceof Error?e.message:"تعذر تحميل بيانات لوحة الإدارة.");}
   finally{setBusy(false);}
- },[supabase,canChannels,canCompanies,canIntegrations,isSuperAdmin]);
+ },[supabase,canChannels,canCompanies,canIntegrations,isSuperAdmin,analyticsDays]);
  useEffect(()=>{void load();},[load]);
  useEffect(()=>{if(!nav.some(x=>x.id===section))setSection(nav[0]?.id||"overview");},[nav,section]);
 
@@ -135,6 +140,9 @@ export function PlatformAdminPanel({supabase,permissions=[],isSuperAdmin=false}:
  const memberTotal=companies.reduce((n,c)=>n+Number(c.member_count||0),0);
  const channelTotal=channels.length||companies.reduce((n,c)=>n+Number(c.channel_count||0),0);
  const activeChannels=channels.filter(c=>c.is_active).length;
+ const analyticsTotals=analyticsData?.totals||{};
+ const analyticsDaily=analyticsData?.daily||[];
+ const maxDailyActivity=Math.max(1,...analyticsDaily.flatMap((d:any)=>[Number(d.conversations||0),Number(d.messages||0),Number(d.ai_events||0)]));
  const filteredCompanies=companies.filter(c=>[c.name,c.slug].some(v=>String(v||"").toLowerCase().includes(companyQuery.toLowerCase())));
  const title=nav.find(n=>n.id===section)?.label||"الرئيسية";
  const copyLink=(value:string)=>{void navigator.clipboard?.writeText(value);setNotice("تم نسخ رابط الشركة.");};
@@ -196,10 +204,27 @@ export function PlatformAdminPanel({supabase,permissions=[],isSuperAdmin=false}:
     {section==="companies"&&<section className="rounded-3xl border border-slate-200 bg-white p-4 sm:p-5"><div className="mb-4 flex flex-wrap items-center justify-between gap-3"><div><h2 className="font-black">دليل الشركات</h2><p className="mt-1 text-xs text-slate-500">حالة كل مساحة عمل وعدد الأعضاء والقنوات</p></div><span className="rounded-full bg-slate-100 px-3 py-1.5 text-xs font-bold">{companies.length} شركة</span></div><div className="relative mb-4"><Search className="absolute right-3 top-3 text-slate-400" size={16}/><input value={companyQuery} onChange={e=>setCompanyQuery(e.target.value)} className="field pr-10" placeholder="ابحث باسم الشركة أو المعرّف"/></div>{filteredCompanies.length?<div className="overflow-x-auto"><table className="w-full min-w-[620px] text-right text-sm"><thead><tr className="border-b border-slate-100 text-xs text-slate-400"><th className="px-3 py-3">الشركة</th><th className="px-3 py-3">الأعضاء</th><th className="px-3 py-3">القنوات</th><th className="px-3 py-3">العملة</th><th className="px-3 py-3">تاريخ التسجيل</th><th className="px-3 py-3">الحالة</th></tr></thead><tbody>{filteredCompanies.map(c=><tr key={c.id} className="border-b border-slate-50 last:border-0"><td className="px-3 py-3"><div className="font-bold">{c.name}</div><div dir="ltr" className="text-[10px] text-slate-400">{c.slug}</div></td><td className="px-3 py-3 tabular-nums">{c.member_count||0}</td><td className="px-3 py-3 tabular-nums">{c.channel_count||0}</td><td className="px-3 py-3">{c.currency_code||"—"}</td><td className="px-3 py-3 text-xs text-slate-500">{c.created_at?new Date(c.created_at).toLocaleDateString("ar"): "—"}</td><td className="px-3 py-3"><StatusPill active={!!c.is_active} label={c.is_active?"نشطة":"موقوفة"}/></td></tr>)}</tbody></table></div>:<div className="empty">لا توجد شركات مطابقة لبحثك.</div>}</section>}
 
     {section==="analytics"&&<div className="space-y-4">
-     <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">{metric("الشركات المسجلة",companies.length,activeCompanies+" نشطة",Building2)}{metric("الأعضاء",memberTotal,"إجمالي أعضاء الشركات",Users)}{metric("القنوات المتصلة",activeChannels,"من أصل "+channelTotal+" قناة",Activity)}{metric("نسبة اتصال القنوات",channelTotal?Math.round(activeChannels/channelTotal*100)+"%":"—","حسب حالة القنوات الحالية",BarChart3)}</div>
-     <div className="grid gap-4 xl:grid-cols-2"><section className="rounded-3xl border border-slate-200 bg-white p-5"><h3 className="font-black">توزيع القنوات</h3><p className="mt-1 text-xs text-slate-500">عدد القنوات المسجلة لكل منصة</p>{[{label:"WhatsApp",n:whatsappChannels.length,color:"bg-emerald-600"},{label:"البريد الإلكتروني",n:emailChannels.length,color:"bg-violet-600"},{label:"Telegram",n:telegramChannels.length,color:"bg-sky-600"}].map(x=><div key={x.label} className="mt-5"><div className="mb-2 flex justify-between text-xs"><span className="font-semibold">{x.label}</span><span className="tabular-nums text-slate-500">{x.n}</span></div><div className="h-2.5 overflow-hidden rounded-full bg-slate-100"><div className={"h-full rounded-full "+x.color} style={{width:(channelTotal?x.n/channelTotal*100:0)+"%"}}/></div></div>)}</section>
-     <section className="rounded-3xl border border-slate-200 bg-white p-5"><h3 className="font-black">حالة التشغيل</h3><p className="mt-1 text-xs text-slate-500">مؤشرات الربط الفعلية من سجلات القنوات</p><div className="mt-5 grid grid-cols-2 gap-3"><div className="rounded-2xl bg-emerald-50 p-4"><div className="text-xs text-emerald-800">قنوات نشطة</div><div className="mt-2 text-2xl font-black text-emerald-800">{activeChannels}</div></div><div className="rounded-2xl bg-amber-50 p-4"><div className="text-xs text-amber-800">غير نشطة / معلقة</div><div className="mt-2 text-2xl font-black text-amber-800">{Math.max(0,channelTotal-activeChannels)}</div></div><div className="rounded-2xl bg-slate-50 p-4"><div className="text-xs text-slate-600">شركات نشطة</div><div className="mt-2 text-2xl font-black">{activeCompanies}</div></div><div className="rounded-2xl bg-slate-50 p-4"><div className="text-xs text-slate-600">شركات موقوفة</div><div className="mt-2 text-2xl font-black">{Math.max(0,companies.length-activeCompanies)}</div></div></div></section></div>
-     <p className="rounded-2xl border border-slate-200 bg-slate-50 p-3 text-[11px] leading-5 text-slate-500">هذه التحليلات مبنية على بيانات الشركات والقنوات المتاحة حالياً. لا تعرض إيرادات أو رسائل أو معدلات نمو زمنية لعدم وجود مصدر تحليلات موحد موصول بهذه اللوحة حتى الآن.</p>
+     <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-lg font-black">تحليلات المنصة</h2><p className="mt-1 text-xs text-slate-500">مؤشرات تشغيل حقيقية مجمعة من سجلات الشركات والقنوات والمحادثات والاستخدام.</p></div><div className="flex rounded-xl border border-slate-200 bg-white p-1">{[7,30,90].map(days=><button key={days} onClick={()=>setAnalyticsDays(days)} className={"rounded-lg px-3 py-2 text-xs font-bold transition "+(analyticsDays===days?"bg-emerald-700 text-white":"text-slate-500 hover:bg-slate-50")}>{days} يوم</button>)}</div></div>
+     <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+      {metric("الشركات النشطة",analyticsTotals.active_companies??activeCompanies,"من "+(analyticsTotals.companies??companies.length)+" شركة",Building2)}
+      {metric("المحادثات",analyticsTotals.conversations??"—",(analyticsTotals.human_takeover_conversations??0)+" محولة للموظفين",MessageCircle)}
+      {metric("الرسائل",analyticsTotals.messages??"—",(analyticsTotals.inbound_messages??0)+" واردة · "+(analyticsTotals.outbound_messages??0)+" صادرة",Mail)}
+      {metric("استخدام الذكاء الاصطناعي",analyticsTotals.ai_events??"—",(analyticsTotals.ai_units??0)+" وحدة استخدام",Activity)}
+     </div>
+     <div className="grid gap-4 xl:grid-cols-[minmax(0,1.5fr)_minmax(280px,1fr)]">
+      <section className="rounded-3xl border border-slate-200 bg-white p-4 sm:p-5"><div className="flex items-center justify-between gap-2"><div><h3 className="font-black">نشاط المنصة اليومي</h3><p className="mt-1 text-xs text-slate-500">المحادثات والرسائل وعمليات الذكاء الاصطناعي خلال {analyticsDays} يوماً</p></div><Activity className="text-emerald-700" size={19}/></div>
+       <div className="mt-5 flex h-44 items-end gap-1 overflow-x-auto border-b border-slate-100 pb-2">{analyticsDaily.map((d:any)=><div key={String(d.day)} title={String(d.day)+" · محادثات "+d.conversations+" · رسائل "+d.messages+" · AI "+d.ai_events} className="flex h-full min-w-[7px] flex-1 items-end justify-center gap-px"><span className="w-1/3 rounded-t bg-emerald-500" style={{height:Math.max(2,Number(d.conversations||0)/maxDailyActivity*100)+"%"}}/><span className="w-1/3 rounded-t bg-sky-500" style={{height:Math.max(2,Number(d.messages||0)/maxDailyActivity*100)+"%"}}/><span className="w-1/3 rounded-t bg-violet-500" style={{height:Math.max(2,Number(d.ai_events||0)/maxDailyActivity*100)+"%"}}/></div>)}</div>
+       <div className="mt-3 flex flex-wrap gap-4 text-[11px] text-slate-500"><span className="flex items-center gap-1.5"><i className="h-2 w-2 rounded-full bg-emerald-500"/>المحادثات</span><span className="flex items-center gap-1.5"><i className="h-2 w-2 rounded-full bg-sky-500"/>الرسائل</span><span className="flex items-center gap-1.5"><i className="h-2 w-2 rounded-full bg-violet-500"/>استخدام AI</span></div>
+      </section>
+      <section className="rounded-3xl border border-slate-200 bg-white p-4 sm:p-5"><h3 className="font-black">القنوات حسب المنصة</h3><p className="mt-1 text-xs text-slate-500">عدد القنوات وحالتها الفعلية</p>{(analyticsData?.channels_by_platform||[]).map((x:any)=><div key={x.platform} className="mt-4"><div className="mb-2 flex items-center justify-between text-xs"><b>{x.platform==="whatsapp"?"WhatsApp":x.platform==="email"?"البريد الإلكتروني":"Telegram"}</b><span className="text-slate-500">{x.active} متصلة من {x.total}</span></div><div className="h-2 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-emerald-600" style={{width:(x.total?x.active/x.total*100:0)+"%"}}/></div></div>)}{!(analyticsData?.channels_by_platform||[]).length&&<div className="empty">لا توجد قنوات مسجلة.</div>}</section>
+     </div>
+     <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+      {metric("الفواتير",analyticsTotals.invoices??"—",(analyticsTotals.invoices_needing_review??0)+" تحتاج مراجعة",Smartphone)}
+      {metric("عروض الأسعار",analyticsTotals.quotes??"—","إجمالي العروض المسجلة",BarChart3)}
+      {metric("الاشتراكات النشطة",analyticsTotals.active_subscriptions??"—","اشتراكات بحالة نشطة",Globe2)}
+      {metric("أعضاء الشركات",analyticsTotals.members??memberTotal,"إجمالي أعضاء مساحات العمل",Users)}
+     </div>
+     <section className="rounded-2xl border border-slate-200 bg-slate-50 p-4"><div className="text-sm font-bold text-slate-800">شفافية الأرقام</div><p className="mt-1 text-xs leading-6 text-slate-600">الأرقام تُقرأ مباشرة من قاعدة البيانات، وقد تظهر صفراً إذا لم يبدأ الاستخدام الفعلي بعد. لا نعرض إيرادات تقديرية؛ تسجيل المدفوعات وبوابة التحصيل غير موصولين بعد. إجمالي الرموز: {(analyticsTotals.ai_input_tokens??0).toLocaleString("en")} إدخال و{(analyticsTotals.ai_output_tokens??0).toLocaleString("en")} إخراج.</p></section>
     </div>}
 
     {section==="channels"&&<section className="space-y-4">
