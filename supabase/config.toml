@@ -1,0 +1,28 @@
+project_id = "gwqlloozuibjlzgmzabb"
+
+[api]
+enabled = true
+schemas = ["public", "graphql_public"]
+extra_search_path = ["public", "extensions"]
+max_rows = 1000
+
+[functions.whatsapp-webhook]
+verify_jwt = false
+
+[functions.ai-sales-agent]
+verify_jwt = true
+
+[functions.extract-invoice]
+verify_jwt = true
+
+[functions.export-excel-template]
+verify_jwt = true
+
+[functions.tenant-whatsapp-config]
+verify_jwt = true
+
+[functions.sello-send-whatsapp]
+verify_jwt = true
+
+[functions.sello-ai-reply]
+verify_jwt = true
