@@ -339,6 +339,7 @@ Deno.serve(async (req: Request) => {
 
   const message: TelegramMessage | undefined = payload?.message || payload?.edited_message;
   if (!message?.chat?.id) return telegramJson({ ok: true, ignored: true });
+  if (message.chat.type && message.chat.type !== "private") return telegramJson({ ok: true, ignored: true, reason: "private_chat_only" });
 
   const chatId = String(message.chat.id);
   const messageText = String(message.text || message.caption || "").trim();
@@ -408,7 +409,6 @@ Deno.serve(async (req: Request) => {
       meta_base_cost: 0, per_message_markup_amount: 0, markup_percentage: 0,
       telegram_message_cost: Number(channelState.data.telegram_message_cost || 0)
     };
-    if (channelState.error || !channelState.data?.is_active) return telegramJson({ ok: true, ignored: true });
     const tenantState = await db.from("tenants").select("is_active").eq("id", channel.tenant_id).maybeSingle();
     if (tenantState.error || tenantState.data?.is_active === false) return telegramJson({ ok: true, ignored: true });
 
