@@ -332,3 +332,6 @@ using (private.has_tenant_role(tenant_id,array['owner','admin','accountant']::te
 
 -- Credential writes now go through the authenticated tenant-whatsapp-config Edge Function.
 revoke execute on function public.set_whatsapp_credentials(uuid,uuid,text) from authenticated;
+
+-- Edge Functions use the private credential and idempotency tables through the service role only.
+grant usage on schema private to service_role;
