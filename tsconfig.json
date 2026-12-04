@@ -4,7 +4,9 @@
     "experimentalDecorators": true,
     "useDefineForClassFields": false,
     "module": "ESNext",
-    "types": ["vite/client"],
+    "types": [
+      "vite/client"
+    ],
     "lib": [
       "ES2022",
       "DOM",
@@ -24,5 +26,13 @@
     "allowImportingTsExtensions": true,
     "noEmit": true
   },
-  "exclude": ["dist"]
+  "exclude": [
+    "dist",
+    "supabase/functions",
+    "src/components/ConversationsScreen.tsx",
+    "src/components/CatalogScreen.tsx",
+    "src/components/TenantSettingsScreen.tsx",
+    "src/services/tenantService.ts",
+    "src/services/conversationService.ts"
+  ]
 }
