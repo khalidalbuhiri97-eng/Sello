@@ -103,7 +103,7 @@ Deno.serve(async (req: Request) => {
   }
 
   if (action === "list_channels") {
-   const { data, error } = await db.from("tenant_channels").select("id,tenant_id,platform,display_name,pending_phone,display_phone,phone_number_id,waba_id,avatar_url,channel_bio,email_address,telegram_bot_id,telegram_bot_username,onboarding_status,connection_status,is_active,otp_sent_at,verified_at,admin_notes,created_at,tenants(name,slug)").order("created_at", { ascending: false }).limit(500);
+   const { data, error } = await db.from("tenant_channels").select("id,tenant_id,platform,display_name,pending_phone,display_phone,phone_number_id,waba_id,avatar_url,channel_bio,email_address,telegram_bot_id,telegram_bot_username,telegram_start_key,telegram_welcome_message,onboarding_status,connection_status,is_active,otp_sent_at,verified_at,admin_notes,created_at,tenants(name,slug)").order("created_at", { ascending: false }).limit(500);
    if (error) throw error;
    return response({ ok: true, channels: data || [] });
   }
