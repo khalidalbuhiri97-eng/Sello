@@ -21,6 +21,13 @@ async function isPlatformAdmin(db: any, userId: string) {
  if (error) throw error;
  return !!data;
 }
+async function hasPlatformPermission(db: any, userId: string, permission: string) {
+ if (await isPlatformAdmin(db, userId)) return true;
+ const { data, error } = await db.schema("private").from("platform_admin_delegates")
+  .select("permissions").eq("user_id", userId).eq("is_active", true).maybeSingle();
+ if (error) throw error;
+ return Array.isArray(data?.permissions) && data.permissions.includes(permission);
+}
 Deno.serve(async (req: Request) => {
  if (req.method === "OPTIONS") return response({ ok: true });
  if (req.method !== "POST") return response({ error: "Method not allowed" }, 405);
@@ -54,7 +61,12 @@ Deno.serve(async (req: Request) => {
    return response({ ok: true, message: "تم اعتماد رقم واتساب وتفعيل القناة بنجاح." });
   }
 
-  if (!(await isPlatformAdmin(db, user.id))) return response({ error: "Platform administrator access required." }, 403);
+  const requiredPermission =
+   action === "list_channels" ? "manage_channels" :
+   action === "central_telegram_status" || action === "configure_central_telegram" || action === "register_central_telegram_webhook" ? "manage_integrations" :
+   action === "configure_whatsapp_credentials" || action === "request_otp" || action === "configure_email" ? "manage_channels" : "";
+  if (!requiredPermission || !(await hasPlatformPermission(db, user.id, requiredPermission)))
+   return response({ error: "صلاحيات المدير المفوض لا تسمح بتنفيذ هذا الإجراء." }, 403);
 
   if (action === "central_telegram_status") {
    const { data, error } = await db.schema("private").from("central_telegram_bot_credentials")
