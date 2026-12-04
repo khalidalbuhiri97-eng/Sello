@@ -26,3 +26,9 @@ verify_jwt = true
 
 [functions.sello-ai-reply]
 verify_jwt = true
+
+[functions.telegram-webhook]
+verify_jwt = false
+
+[functions.send-manual-reply]
+verify_jwt = true
