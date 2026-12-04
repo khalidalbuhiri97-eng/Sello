@@ -30,9 +30,7 @@ alter table public.tenant_channels add column if not exists email_message_cost n
 create unique index if not exists tenant_channels_phone_number_id_uidx on public.tenant_channels(phone_number_id) where phone_number_id is not null and btrim(phone_number_id)<>'';
 create unique index if not exists tenant_channels_telegram_bot_id_uidx on public.tenant_channels(telegram_bot_id) where telegram_bot_id is not null and btrim(telegram_bot_id)<>'';
 create unique index if not exists tenant_channels_email_address_uidx on public.tenant_channels(lower(email_address)) where email_address is not null and btrim(email_address)<>'';
-create unique index if not exists tenant_channels_tenant_platform_uidx on public.tenant_channels(tenant_id,platform);
 create index if not exists tenant_channels_onboarding_status_idx on public.tenant_channels(onboarding_status,created_at desc);
-create index if not exists conversations_tenant_channel_type_idx on public.conversations(tenant_id,channel_type,last_message_at desc);
 create index if not exists messages_tenant_conversation_created_idx on public.messages(tenant_id,conversation_id,created_at);
 
 -- Defense in depth; existing RLS policies are preserved.
