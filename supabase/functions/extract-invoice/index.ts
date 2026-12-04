@@ -3,8 +3,8 @@ import { createAdminClient, validateCaller } from "../_shared/auth.ts";
 import { jsonResponse, optionsResponse } from "../_shared/http.ts";
 import { geminiGenerateContent } from "../_shared/gemini.ts";
 import { bytesToBase64, sha256Hex } from "../_shared/encoding.ts";
+import { auditInvoiceMath, roundMoney } from "../_shared/invoice-math.ts";
 
-function round2(value: number): number { return Math.round((value + Number.EPSILON) * 100) / 100; }
 const invoiceSchema = {
   type: "OBJECT",
   properties: {
@@ -47,32 +47,6 @@ async function extractWithGemini(apiKey: string, model: string, bytes: Uint8Arra
   if (!text) throw new Error("Gemini returned no invoice data.");
   return JSON.parse(text);
 }
-function auditMath(doc: any) {
-  const items = Array.isArray(doc.items) ? doc.items : [];
-  const itemAudits = items.map((item: any, index: number) => {
-    const quantity = Number(item.quantity);
-    const unitPrice = Number(item.unit_price);
-    const stated = Number(item.line_total);
-    const expected = round2(quantity * unitPrice);
-    const difference = round2(stated - expected);
-    return { index, description: String(item.description || ""), expected_line_total: expected, stated_line_total: stated, difference, passed: Number.isFinite(expected) && Math.abs(difference) <= 0.02 };
-  });
-  const calculatedSubtotal = round2(itemAudits.reduce((sum: number, item: any) => sum + item.expected_line_total, 0));
-  const statedSubtotal = round2(Number(doc.subtotal || 0));
-  const calculatedTotal = round2(statedSubtotal + Number(doc.tax_amount || 0) - Number(doc.discount_amount || 0));
-  const statedTotal = round2(Number(doc.total || 0));
-  const subtotalDifference = round2(statedSubtotal - calculatedSubtotal);
-  const totalDifference = round2(statedTotal - calculatedTotal);
-  const passed = itemAudits.every((x: any) => x.passed) &&
-    Math.abs(subtotalDifference) <= 0.02 && Math.abs(totalDifference) <= 0.02;
-  return {
-    passed, currency_rounding_tolerance: 0.02, calculated_subtotal: calculatedSubtotal,
-    stated_subtotal: statedSubtotal, subtotal_difference: subtotalDifference,
-    calculated_total: calculatedTotal, stated_total: statedTotal, total_difference: totalDifference,
-    item_audits: itemAudits,
-  };
-}
-
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return optionsResponse();
   if (req.method !== "POST") return jsonResponse({ error: "Method not allowed" }, 405);
@@ -163,14 +137,14 @@ Deno.serve(async (req: Request) => {
       "احرص على quantity وunit_price وline_total لكل بند.",
     ].join("\\n");
     let extracted = await extractWithGemini(geminiKey, flashModel, bytes, mimeType, prompt);
-    let mathAudit = auditMath(extracted);
+    let mathAudit = auditInvoiceMath(extracted);
     const confidence = Number(extracted.overall_confidence ?? extracted.confidence ?? 0);
     let escalated = false;
     if (!mathAudit.passed || confidence < 0.82 || (extracted.unclear_fields || []).length > 0) {
       escalated = true;
       const reviewPrompt = prompt + "\\n\\nهذه محاولة تدقيق ثانية. راجع كل الأرقام والبنود ومجموع الأصناف والضريبة والخصم والإجمالي. أصلح فقط ما تؤيده الصورة. أعد JSON كاملاً.";
       extracted = await extractWithGemini(geminiKey, proModel, bytes, mimeType, reviewPrompt);
-      mathAudit = auditMath(extracted);
+      mathAudit = auditInvoiceMath(extracted);
     }
 
     const finalConfidence = Number(extracted.overall_confidence ?? extracted.confidence ?? 0);
@@ -183,9 +157,9 @@ Deno.serve(async (req: Request) => {
     const invoiceInsert = await admin.from("invoices").insert({
       tenant_id: tenantId, invoice_number: invoiceNumber, supplier_name: supplierName,
       issue_date: /^\\d{4}-\\d{2}-\\d{2}$/.test(String(extracted.issue_date || "")) ? extracted.issue_date : null,
-      currency_code: currencyCode, subtotal: round2(Number(extracted.subtotal || 0)),
-      tax_amount: round2(Number(extracted.tax_amount || 0)), discount_amount: round2(Number(extracted.discount_amount || 0)),
-      total: round2(Number(extracted.total || 0)), status: invoiceStatus,
+      currency_code: currencyCode, subtotal: roundMoney(Number(extracted.subtotal || 0)),
+      tax_amount: roundMoney(Number(extracted.tax_amount || 0)), discount_amount: roundMoney(Number(extracted.discount_amount || 0)),
+      total: roundMoney(Number(extracted.total || 0)), status: invoiceStatus,
       source: ["upload", "whatsapp", "api"].includes(body?.source) ? body.source : "upload",
       fingerprint, idempotency_key: idempotencyKey, extracted_data: extracted,
       confidence: Number(extracted.confidence ?? finalConfidence), overall_confidence: finalConfidence,
@@ -218,7 +192,7 @@ Deno.serve(async (req: Request) => {
     const items = (Array.isArray(extracted.items) ? extracted.items : []).map((item: any) => ({
       tenant_id: tenantId, invoice_id: invoiceId, description: String(item.description || "بند غير معروف").slice(0, 500),
       sku: String(item.sku || "").slice(0, 100) || null, quantity: Number(item.quantity || 1),
-      unit_price: Number(item.unit_price || 0), line_total: round2(Number(item.line_total || 0)),
+      unit_price: Number(item.unit_price || 0), line_total: roundMoney(Number(item.line_total || 0)),
       confidence: Number(item.confidence ?? 0), unclear_fields: Array.isArray(item.unclear_fields) ? item.unclear_fields.map(String) : [],
     }));
     if (items.length) {
@@ -237,8 +211,8 @@ Deno.serve(async (req: Request) => {
       ok: true, duplicate: false,
       invoice: {
         id: invoiceId, invoice_number: invoiceNumber, supplier_name: supplierName, currency_code: currencyCode,
-        subtotal: round2(Number(extracted.subtotal || 0)), tax_amount: round2(Number(extracted.tax_amount || 0)),
-        discount_amount: round2(Number(extracted.discount_amount || 0)), total: round2(Number(extracted.total || 0)),
+        subtotal: roundMoney(Number(extracted.subtotal || 0)), tax_amount: roundMoney(Number(extracted.tax_amount || 0)),
+        discount_amount: roundMoney(Number(extracted.discount_amount || 0)), total: roundMoney(Number(extracted.total || 0)),
         status: invoiceStatus, confidence: finalConfidence, needs_human_review: needsHumanReview,
         unclear_fields: unclearFields, math_audit: mathAudit, escalated_to_pro: escalated,
       },
