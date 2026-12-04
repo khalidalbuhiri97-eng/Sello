@@ -16,7 +16,7 @@ Deno.serve(async(req)=>{
  await db.from("tenant_channels").update({connection_status:"connected"}).eq("id",channel.channel_id).eq("tenant_id",channel.tenant_id);
  const secret=channel.telegram_webhook_secret||"";
  if(secret&&req.headers.get("x-telegram-bot-api-secret-token")!==secret)return json({error:"Invalid webhook secret"},401);
- const from=message.from||{},external=String(from.id||chatId),providerId=String(message.message_id||"");
+ const from=message.from||{},external=String(from.id||chatId),providerId=chatId+":"+String(message.message_id||"");
  const text=String(message.text||message.caption||"");
  try{
   const lead=await getOrCreateLead(db,channel.tenant_id,"telegram",external,[from.first_name,from.last_name].filter(Boolean).join(" ")||null,from.username||null);
