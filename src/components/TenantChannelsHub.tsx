@@ -12,9 +12,8 @@ export function TenantChannelsHub({supabase,tenantId}:{supabase:any;tenantId:str
  const [channels,setChannels]=useState<any[]>([]);
  const [platform,setPlatform]=useState<Platform>("telegram");
  const [displayName,setDisplayName]=useState("");
- const [welcome,setWelcome]=useState("");
  const [avatarUrl,setAvatarUrl]=useState("");
- const [rotateBusy,setRotateBusy]=useState(false);
+ const [welcome,setWelcome]=useState("");
  const [busy,setBusy]=useState(false);
  const [loading,setLoading]=useState(true);
  const [notice,setNotice]=useState("");
@@ -32,9 +31,9 @@ export function TenantChannelsHub({supabase,tenantId}:{supabase:any;tenantId:str
  const current=useMemo(()=>channels.find(c=>c.platform===platform)||null,[channels,platform]);
  useEffect(()=>{
   setDisplayName(current?.display_name||"");
-  setWelcome(current?.telegram_welcome_message||"");
   setAvatarUrl(current?.avatar_url||"");
- },[current?.id,current?.display_name,current?.telegram_welcome_message,platform]);
+  setWelcome(current?.telegram_welcome_message||"");
+ },[current?.id,current?.display_name,current?.avatar_url,current?.telegram_welcome_message,platform]);
  const telegramUrl=String(current?.telegram_deep_link||
   (current?.telegram_bot_username&&current?.telegram_start_key
    ?"https://t.me/"+String(current.telegram_bot_username).replace(/^@/,"")+"?start="+current.telegram_start_key:""));
@@ -50,18 +49,6 @@ export function TenantChannelsHub({supabase,tenantId}:{supabase:any;tenantId:str
    setNotice("تم حفظ هوية القناة ورسالة الترحيب. أصبح رابط الشركة جاهزاً للمشاركة.");
   }catch(e){setError(e instanceof Error?e.message:"تعذر حفظ إعدادات Telegram.");}
   finally{setBusy(false);}
- };
- const rotateLink=async()=>{
-  if(!current?.id||rotateBusy)return;
-  if(!window.confirm("سيتم إنشاء رابط جديد وإيقاف قبول /start عبر الرابط القديم. المحادثات الحالية ستبقى مرتبطة بالشركة. هل تريد المتابعة؟"))return;
-  setRotateBusy(true);setError("");setNotice("");
-  try{
-   const {data,error}=await supabase.rpc("rotate_tenant_telegram_link",{p_tenant_id:tenantId});
-   if(error)throw error;
-   await load();
-   setNotice(data?.telegram_deep_link?"تم إنشاء الرابط الجديد وتحديثه في لوحة شركتك.":"تم إنشاء رابط جديد؛ أعد تحميل القناة لعرضه.");
-  }catch(e){setError(e instanceof Error?e.message:"تعذر إنشاء رابط Telegram جديد.");}
-  finally{setRotateBusy(false);}
  };
  const copyLink=async()=>{
   if(!telegramUrl)return;
@@ -100,7 +87,7 @@ export function TenantChannelsHub({supabase,tenantId}:{supabase:any;tenantId:str
     <aside className="space-y-4 rounded-2xl bg-slate-50 p-4">
      <div className="flex items-center justify-between gap-3"><h4 className="font-bold text-slate-800">حالة الاتصال</h4><span className={"rounded-full px-3 py-1 text-xs font-bold "+status(current).className}>{status(current).label}</span></div>
      <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-3"><div className="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-xl bg-sky-50 text-sky-700">{avatarUrl?<img src={avatarUrl} alt="شعار الشركة" className="h-full w-full object-cover"/>:<Send size={19}/>}</div><div className="min-w-0"><div className="truncate text-sm font-bold">{displayName||"اسم شركتك"}</div><div className="mt-1 text-xs text-slate-400">@{String(current?.telegram_bot_username||"Sello bot").replace(/^@/,"")}</div></div></div>
-     <div className="rounded-xl border border-slate-200 bg-white p-3"><div className="text-sm font-bold">رابط الشركة</div>{telegramUrl?<><p className="mt-1 text-xs leading-5 text-slate-500">شارك الرابط مع العملاء لفتح البوت وتوجيه المحادثة إلى صندوق شركتك</p><code dir="ltr" className="mt-3 block break-all rounded-lg bg-slate-50 p-3 text-[11px] text-slate-700">{telegramUrl}</code><button type="button" onClick={()=>void copyLink()} className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-semibold text-slate-700"><Copy size={15}/>نسخ الرابط</button></>:<p className="mt-2 text-xs leading-5 text-amber-700">سيظهر الرابط بعد تفعيل البوت المركزي وربط القناة من مدير المنصة</p>}<button type="button" onClick={()=>void rotateLink()} disabled={rotateBusy||!current?.id} className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-sky-200 bg-sky-50 px-3 py-2.5 text-sm font-semibold text-sky-800 disabled:opacity-50"><RefreshCw size={15} className={rotateBusy?"animate-spin":""}/>{rotateBusy?"جارٍ التحديث…":"إنشاء رابط جديد"}</button></div>
+     <div className="rounded-xl border border-slate-200 bg-white p-3"><div className="text-sm font-bold">رابط الشركة</div>{telegramUrl?<><p className="mt-1 text-xs leading-5 text-slate-500">شارك الرابط مع العملاء لفتح البوت وتوجيه المحادثة إلى صندوق شركتك</p><code dir="ltr" className="mt-3 block break-all rounded-lg bg-slate-50 p-3 text-[11px] text-slate-700">{telegramUrl}</code><button type="button" onClick={()=>void copyLink()} className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-semibold text-slate-700"><Copy size={15}/>نسخ رابط الشركة</button></>:<p className="mt-2 text-xs leading-5 text-amber-700">سيظهر الرابط بعد تفعيل البوت المركزي وربط القناة من مدير المنصة</p>}</div>
      <p className="text-xs leading-5 text-slate-500">ملاحظة: اسم وشعار ورسالة شركتك تظهر في محتوى المحادثة، بينما تبقى هوية مرسل Telegram هي البوت المركزي Sello.</p>
     </aside>
    </div>

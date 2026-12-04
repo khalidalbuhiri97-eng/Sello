@@ -178,6 +178,68 @@ export function SallouInboxWorkspace({supabase,tenantId,tenantName}:{supabase:an
    </section>
   </div>}
   <button type="button" onClick={()=>setAddLeadOpen(true)} className="fixed bottom-[calc(6rem+env(safe-area-inset-bottom))] right-5 z-30 grid h-14 w-14 place-items-center rounded-full bg-emerald-700 text-white shadow-xl shadow-emerald-900/20 transition hover:scale-105 hover:bg-emerald-800" title="إضافة عميل" aria-label="إضافة عميل"><UserPlus size={22}/></button>
-  {addLeadOpen&&<div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/45 p-4"><form onSubmit={createLead} className="w-full max-w-md space-y-4 rounded-3xl bg-white p-5 shadow-2xl"><div className="flex items-center justify-between"><div><p className="text-xs font-bold text-emerald-700">جهات الاتصال</p><h3 className="mt-1 text-lg font-black">إضافة عميل جديد</h3></div><button type="button" onClick={()=>setAddLeadOpen(false)} className="grid h-9 w-9 place-items-center rounded-xl bg-slate-100 text-slate-600" aria-label="إغلاق"><X size={17}/></button></div><div><label className="label">اسم العميل</label><input className="field mt-1" value={newLead.full_name} onChange={e=>setNewLead({...newLead,full_name:e.target.value})} placeholder="الاسم الكامل"/></div><div><label className="label">رقم الهاتف بصيغة دولية</label><input required className="field mt-1" dir="ltr" value={newLead.phone_e164} onChange={e=>setNewLead({...newLead,phone_e164:e.target.value})} placeholder="+967..."/></div><div><label className="label">البريد الإلكتروني (اختياري)</label><input type="email" className="field mt-1" dir="ltr" value={newLead.email} onChange={e=>setNewLead({...newLead,email:e.target.value})} placeholder="customer@example.com"/></div><p className="text-xs leading-5 text-slate-500">تُضاف بيانات العميل إلى سجل الشركة. لا يبدأ البوت محادثة Telegram تلقائياً مع عميل لم يضغط Start.</p><div className="flex gap-2"><button type="button" onClick={()=>setAddLeadOpen(false)} className="btn-secondary flex-1">إلغاء</button><button disabled={busy||!newLead.phone_e164.trim()} className="btn-primary flex-1"><UserPlus size={16}/>{busy?"جارٍ الحفظ...":"إضافة العميل"}</button></div></form></div>
+  {addLeadOpen && (
+    <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/45 p-4">
+      <form onSubmit={createLead} className="w-full max-w-md space-y-4 rounded-3xl bg-white p-5 shadow-2xl">
+        <div className="flex items-center justify-between">
+          <div>
+            <p className="text-xs font-bold text-emerald-700">جهات الاتصال</p>
+            <h3 className="mt-1 text-lg font-black">إضافة عميل جديد</h3>
+          </div>
+          <button
+            type="button"
+            onClick={() => setAddLeadOpen(false)}
+            className="grid h-9 w-9 place-items-center rounded-xl bg-slate-100 text-slate-600"
+            aria-label="إغلاق"
+          >
+            <X size={17} />
+          </button>
+        </div>
+        <div>
+          <label className="label">اسم العميل</label>
+          <input
+            className="field mt-1"
+            value={newLead.full_name}
+            onChange={(e) => setNewLead({ ...newLead, full_name: e.target.value })}
+            placeholder="الاسم الكامل"
+          />
+        </div>
+        <div>
+          <label className="label">رقم الهاتف بصيغة دولية</label>
+          <input
+            required
+            className="field mt-1"
+            dir="ltr"
+            value={newLead.phone_e164}
+            onChange={(e) => setNewLead({ ...newLead, phone_e164: e.target.value })}
+            placeholder="+967..."
+          />
+        </div>
+        <div>
+          <label className="label">البريد الإلكتروني (اختياري)</label>
+          <input
+            type="email"
+            className="field mt-1"
+            dir="ltr"
+            value={newLead.email}
+            onChange={(e) => setNewLead({ ...newLead, email: e.target.value })}
+            placeholder="customer@example.com"
+          />
+        </div>
+        <p className="text-xs leading-5 text-slate-500">
+          تُضاف بيانات العميل إلى سجل الشركة. لا يبدأ البوت محادثة Telegram تلقائياً مع عميل لم يضغط Start.
+        </p>
+        <div className="flex gap-2">
+          <button type="button" onClick={() => setAddLeadOpen(false)} className="btn-secondary flex-1">
+            إلغاء
+          </button>
+          <button disabled={busy || !newLead.phone_e164.trim()} className="btn-primary flex-1">
+            <UserPlus size={16} />
+            {busy ? "جارٍ الحفظ..." : "إضافة العميل"}
+          </button>
+        </div>
+      </form>
+    </div>
+  )}
  </div>;
 }
