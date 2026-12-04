@@ -19,3 +19,32 @@
 .modal-backdrop { position:fixed;inset:0;z-index:60;background:rgb(15 23 42 / .45);display:grid;place-items:center;padding:16px; }
 .modal { width:100%;max-width:480px;max-height:90vh;overflow:auto;background:white;border-radius:20px;padding:23px;display:grid;gap:16px;box-shadow:0 24px 80px rgb(15 23 42 / .2); }
 .pb-safe { padding-bottom:env(safe-area-inset-bottom,0px); }
+
+@custom-variant dark (&:where(.dark, .dark *));
+.dark body { background:#0b1220; color:#e2e8f0; }
+.dark .min-h-screen { background-color:#0b1220 !important; }
+.dark .bg-white { background-color:#111c2e !important; }
+.dark .text-slate-900 { color:#e2e8f0 !important; }
+.dark .text-slate-800 { color:#dbe5f1 !important; }
+.dark .text-slate-700 { color:#cbd5e1 !important; }
+.dark .text-slate-600 { color:#b6c4d6 !important; }
+.dark .text-slate-500 { color:#9aabc0 !important; }
+.dark .text-slate-400 { color:#8294aa !important; }
+.dark .border-slate-100, .dark .border-slate-200 { border-color:#26364d !important; }
+.dark .divide-slate-100 > :not([hidden]) ~ :not([hidden]) { border-color:#26364d !important; }
+.dark .panel, .dark .modal { background:#111c2e; border-color:#26364d; color:#e2e8f0; }
+.dark .panel-head, .dark header, .dark aside { background:#111c2e; border-color:#26364d; }
+.dark .field { background:#0b1526; border-color:#33465f; color:#e2e8f0; }
+.dark .btn-secondary, .dark .icon-btn { background:#142238; border-color:#33465f; color:#dbe5f1; }
+.dark .nav-item { color:#a9b8cb; }
+.dark .nav-item:hover { background:#1a2a40; color:#fff; }
+.dark .nav-active { background:#073d35; color:#6ee7b7; }
+.dark .bg-slate-50 { background:#17263b !important; }
+.dark .bg-emerald-50 { background:#073d35 !important; }
+.dark .text-emerald-700 { color:#6ee7b7 !important; }
+.dark .text-emerald-800 { color:#a7f3d0 !important; }
+.dark .text-emerald-900 { color:#d1fae5 !important; }
+.dark .bg-amber-50 { background:#422b12 !important; }
+.dark .border-amber-200 { border-color:#8b5e22 !important; }
+.dark .text-amber-900 { color:#fde68a !important; }
+.dark .modal-backdrop { background:rgb(2 6 23 / .72); }
