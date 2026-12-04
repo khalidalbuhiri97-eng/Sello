@@ -171,6 +171,11 @@ export async function answerCustomer(db:any,channel:Channel,platform:string,reci
   if(!decision.reply)throw new Error("Gemini returned an invalid decision");
   if(decision.handoff)await flagHumanHandoff(db,channel.tenant_id,conversation);
   const sent=await sendOutbound(db,channel,platform,recipient,decision.reply,conversation,lead,"automatic","service","auto:"+providerId);
+  if(sent.id){
+   const labeled=await db.from("messages").update({sender_type:"ai"})
+    .eq("tenant_id",channel.tenant_id).eq("provider_message_id",sent.id);
+   if(labeled.error)console.error("Could not label AI message",labeled.error.message);
+  }
   const finalized=await db.rpc("finalize_quota_usage",{p_tenant_id:channel.tenant_id,p_event_type:"ai_message",p_idempotency_key:quotaKey,p_success:true,p_result:{provider_message_id:sent.id,handoff:decision.handoff}});
   if(finalized.error)console.error("AI quota finalize failed",finalized.error.message);
   return {...sent,handoff:decision.handoff};
