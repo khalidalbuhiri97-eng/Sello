@@ -232,6 +232,7 @@ async function answerTelegramCustomer(
     console.error("Telegram Gemini reply failed; escalating to team", error instanceof Error ? error.message : error);
     const takeover = await db.from("conversations").update({
       is_human_takeover: true,
+      auto_reply_enabled: false,
       takeover_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
     }).eq("id", conversation.id).eq("tenant_id", channel.tenant_id);
