@@ -152,8 +152,26 @@ export function SallouInboxWorkspace({supabase,tenantId,tenantName}:{supabase:an
  const toggleAuto=async()=>{
   if(!selected)return;setBusy(true);setError("");
   const next=selected.auto_reply_enabled===false;
-  const {error}=await supabase.from("conversations").update({auto_reply_enabled:next,is_human_takeover:false,takeover_by:null,takeover_at:null}).eq("id",selected.id).eq("tenant_id",tenantId);
-  if(error)setError(error.message);else{setNotice(next?"تم تشغيل Gemini؛ ويمكن للموظف الرد معه في الوقت نفسه.":"تم إيقاف رد Gemini؛ ويظل بإمكان الموظف الرد يدوياً.");setSettingsOpen(false);await reloadConversations();}
+  const {error}=await supabase.from("conversations").update({auto_reply_enabled:next}).eq("id",selected.id).eq("tenant_id",tenantId);
+  if(error)setError(error.message);else{setNotice(next?"تم تشغيل الرد الذكي؛ وسيظل وضع الموظف كما هو.":"تم إيقاف الرد الذكي؛ ويمكن للموظف متابعة المحادثة.");setSettingsOpen(false);await reloadConversations();}
+  setBusy(false);
+ };
+ const toggleConversationParticipation=async()=>{
+  if(!selected)return;setBusy(true);setError("");setNotice("");
+  const entering=!selected.is_human_takeover;
+  const user=await supabase.auth.getUser();
+  if(user.error){setError(user.error.message);setBusy(false);return;}
+  const {error}=await supabase.from("conversations").update({
+   is_human_takeover:entering,
+   auto_reply_enabled:!entering,
+   takeover_by:entering?user.data.user?.id||null:null,
+   takeover_at:entering?new Date().toISOString():null
+  }).eq("id",selected.id).eq("tenant_id",tenantId);
+  if(error)setError(error.message);
+  else{
+   setNotice(entering?"أصبحت المحادثة مع الموظف الآن، وتوقف الرد الآلي حتى تغادرها.":"غادرت المحادثة؛ عاد المساعد الذكي للرد على رسائل العميل.");
+   await reloadConversations();
+  }
   setBusy(false);
  };
  const closeConversation=async()=>{
@@ -212,6 +230,10 @@ export function SallouInboxWorkspace({supabase,tenantId,tenantName}:{supabase:an
       <div className="flex shrink-0 items-center gap-2">
        <span className={"hidden sm:inline-flex text-[10px] rounded-full px-2 py-1 "+(platform!=="whatsapp"?"bg-slate-100 text-slate-600":windowOpen?"bg-emerald-50 text-emerald-700":"bg-amber-50 text-amber-700")}>{platform==="whatsapp"?(windowOpen?"نافذة 24 ساعة نشطة":"انتهت نافذة 24 ساعة"):channelMeta[platform].label}</span>
        <span className={"hidden sm:inline-flex items-center gap-1 text-[10px] rounded-full px-2 py-1 "+(realtimeStatus==="SUBSCRIBED"?"bg-emerald-50 text-emerald-700":"bg-amber-50 text-amber-700")}><span className={"h-1.5 w-1.5 rounded-full "+(realtimeStatus==="SUBSCRIBED"?"bg-emerald-500":"bg-amber-500")}/>{realtimeStatus==="SUBSCRIBED"?"مباشر":"غير متصل"}</span>
+       <button onClick={()=>void toggleConversationParticipation()} disabled={busy} className={"inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs sm:text-sm font-bold transition disabled:opacity-50 "+(selected.is_human_takeover?"bg-emerald-700 text-white hover:bg-emerald-800":"bg-slate-900 text-white hover:bg-slate-800")} aria-label={selected.is_human_takeover?"مغادرة المحادثة وإعادة تشغيل المساعد":"دخول الموظف إلى المحادثة"}>
+        {selected.is_human_takeover?<Bot size={16}/>:<Hand size={16}/>}
+        <span>{selected.is_human_takeover?"مغادرة المحادثة":"دخول للمحادثة"}</span>
+       </button>
        <button onClick={()=>setSettingsOpen(v=>!v)} className={"grid h-10 w-10 place-items-center rounded-full "+(settingsOpen?"bg-emerald-50 text-emerald-700":"hover:bg-slate-100 text-slate-600")} aria-label="إعدادات المحادثة"><Settings size={19}/></button>
       </div>
      </div>
