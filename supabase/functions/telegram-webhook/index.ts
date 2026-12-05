@@ -452,7 +452,7 @@ Deno.serve(async (req: Request) => {
         if (catalog.error) throw catalog.error;
         const showPrices = channel.telegram_bot_config?.show_prices !== false;
         reply = catalog.data?.length
-          ? "📦 أنظمة وخدمات " + tenant.name + "\n\n" + catalog.data.map((item: any, index: number) => (index + 1) + ". " + item.title + "\n" + String(item.description || "").slice(0, 250) + (showPrices && item.price != null ? "\nالسعر المسجل: " + item.price + " " + String(item.currency_code || "") : "")).join("\n\n") + "\n\nأي نظام تحب نتوسع في شرحه؟"
+          ? "📦 أنظمة وخدمات " + tenant.name + "\n\n" + catalog.data.map((item: any, index: number) => (index + 1) + ". " + item.title + "\n" + String(item.description || "").slice(0, 250) + (showPrices && item.price != null ? "\nالسعر المسجل: " + item.price + " " + String(item.currency_code || "") : "")).join("\n\n") + "\n\n" + (channel.telegram_bot_config?.demo_mode ? String(channel.telegram_bot_config?.demo_price_notice || "تنبيه: هذه أسعار تجريبية وليست أسعاراً معتمدة.") + "\n\n" : "") + "أي نظام تحب نتوسع في شرحه؟"
           : "أهلاً بك! أرسل لنا نوع نشاطك التجاري وسنساعدك في اختيار النظام المناسب.";
       } else if (action === "company_quote") {
         reply = "يسعدنا تجهيز عرض سعر مناسب لك 💚 ما نوع نشاطك التجاري، وكم عدد الفروع ونقاط البيع لديك؟";
