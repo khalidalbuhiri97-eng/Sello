@@ -131,6 +131,7 @@ Deno.serve(async (req: Request) => {
   }
   const now = new Date().toISOString();
   const { error: updateError } = await admin.from("tenant_channels").update({
+    whatsapp_provider: "meta",
     phone_number_id: phoneId, waba_id: wabaId,
     display_phone: String(phoneData.display_phone_number || ""),
     pending_phone: String(phoneData.display_phone_number || ""),
