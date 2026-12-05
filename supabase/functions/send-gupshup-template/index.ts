@@ -51,7 +51,7 @@ Deno.serve(async (req: Request) => {
   }
 
   const channel = await admin.from("tenant_channels")
-    .select("id,tenant_id,platform,whatsapp_provider,app_name,source_phone,is_active")
+    .select("id,tenant_id,platform,whatsapp_provider,app_name,source_phone,is_active,meta_base_cost,per_message_markup_amount,markup_percentage")
     .eq("id", conv.data.tenant_channel_id).eq("tenant_id", tenantId).single();
   if (channel.error || !channel.data || channel.data.platform !== "whatsapp" ||
       channel.data.whatsapp_provider !== "gupshup" || !channel.data.is_active) {
@@ -97,7 +97,11 @@ Deno.serve(async (req: Request) => {
   }
 
   const providerMessageId = String(result?.messageId || result?.id || "");
+  if (!providerMessageId) return json({ error: "Gupshup accepted the request without returning a message ID; check provider logs before retrying." }, 502);
   const category = String(template.data.category || "utility").toLowerCase();
+  const baseCost = Number(channel.data.meta_base_cost || 0);
+  const markupCost = baseCost * (Number(channel.data.markup_percentage || 0) / 100) + Number(channel.data.per_message_markup_amount || 0);
+  const billedCost = baseCost + markupCost;
   const bodyText = "[WhatsApp template: " + template.data.template_name + "]";
   const currency = await admin.from("tenants").select("currency_code").eq("id", tenantId).maybeSingle();
   const cost = await admin.rpc("record_message_cost", {
@@ -112,9 +116,9 @@ Deno.serve(async (req: Request) => {
     p_sender_mode: "manual",
     p_provider_message_id: providerMessageId || null,
     p_provider_chat_id: destination,
-    p_meta_base_cost: 0,
-    p_markup_amount: 0,
-    p_billed_cost: 0,
+    p_meta_base_cost: baseCost,
+    p_markup_amount: markupCost,
+    p_billed_cost: billedCost,
     p_currency_code: currency.data?.currency_code || "USD",
     p_payload: { provider: "gupshup", template: template.data.template_name, params, response: result },
     p_idempotency_key: "gupshup-template:" + providerMessageId
