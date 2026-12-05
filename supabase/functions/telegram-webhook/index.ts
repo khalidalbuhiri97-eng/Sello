@@ -96,7 +96,11 @@ async function handleCommand(
       { label: "📞 تواصل مع الشركة", action: "company_contact", enabled: botConfig.show_contact !== false },
     ];
     const buttons = (configuredButtons.length ? configuredButtons : fallbackButtons)
-      .filter((item: any) => item && item.enabled !== false && allowedActions.has(String(item.action)))
+      .filter((item: any) => {
+        const action = String(item?.action || "");
+        const feature = ({ company_catalog: "show_catalog", company_offers: "show_offers", company_support: "show_human_support", company_contact: "show_contact", company_about: "show_about" } as Record<string, string>)[action];
+        return item && item.enabled !== false && allowedActions.has(action) && (!feature || botConfig[feature] !== false);
+      })
       .slice(0, 8)
       .map((item: any) => ({ text: String(item.emoji || "") + (item.emoji ? " " : "") + String(item.label || "ابدأ"), callback_data: String(item.action) + ":" + String(tenant.id) }));
     const keyboard = buttons.length ? { inline_keyboard: buttons.map((button: any) => [button]) } : undefined;
@@ -421,8 +425,9 @@ Deno.serve(async (req: Request) => {
       if (action === "company_catalog") {
         const catalog = await db.from("tenant_catalog_items").select("title,description,price,currency_code").eq("tenant_id", channel.tenant_id).eq("is_active", true).order("created_at", { ascending: true }).limit(8);
         if (catalog.error) throw catalog.error;
+        const showPrices = channel.telegram_bot_config?.show_prices !== false;
         reply = catalog.data?.length
-          ? "📦 أنظمة وخدمات " + tenant.name + "\n\n" + catalog.data.map((item: any, index: number) => (index + 1) + ". " + item.title + "\n" + String(item.description || "").slice(0, 250) + (item.price != null ? "\nالسعر المسجل: " + item.price + " " + String(item.currency_code || "") : "")).join("\n\n") + "\n\nأي نظام تحب نتوسع في شرحه؟"
+          ? "📦 أنظمة وخدمات " + tenant.name + "\n\n" + catalog.data.map((item: any, index: number) => (index + 1) + ". " + item.title + "\n" + String(item.description || "").slice(0, 250) + (showPrices && item.price != null ? "\nالسعر المسجل: " + item.price + " " + String(item.currency_code || "") : "")).join("\n\n") + "\n\nأي نظام تحب نتوسع في شرحه؟"
           : "أهلاً بك! أرسل لنا نوع نشاطك التجاري وسنساعدك في اختيار النظام المناسب.";
       } else if (action === "company_quote") {
         reply = "يسعدنا تجهيز عرض سعر مناسب لك 💚 ما نوع نشاطك التجاري، وكم عدد الفروع ونقاط البيع لديك؟";
