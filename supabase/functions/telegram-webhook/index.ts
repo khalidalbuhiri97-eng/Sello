@@ -103,7 +103,13 @@ async function handleCommand(
       })
       .slice(0, 8)
       .map((item: any) => ({ text: String(item.emoji || "") + (item.emoji ? " " : "") + String(item.label || "ابدأ"), callback_data: String(item.action) + ":" + String(tenant.id) }));
-    const keyboard = buttons.length ? { inline_keyboard: buttons.map((button: any) => [button]) } : undefined;
+    const quickQuestions = Array.isArray(botConfig.quick_questions) ? botConfig.quick_questions.slice(0, 3) : [];
+    const quickQuestionButtons = quickQuestions.map((question: string, index: number) => ({
+      text: "💬 " + String(question).slice(0, 55),
+      callback_data: "company_question:" + String(tenant.id) + ":" + String(index),
+    }));
+    const keyboardRows = [...buttons.map((button: any) => [button]), ...quickQuestionButtons.map((button: any) => [button])];
+    const keyboard = keyboardRows.length ? { inline_keyboard: keyboardRows } : undefined;
     if (/^https?:\/\//i.test(photoUrl)) {
       try { await telegramSendPhoto(token, chatId, photoUrl, caption, keyboard); return; }
       catch (error) { console.error("Company Telegram welcome photo delivery failed; sending text fallback", error); }
@@ -422,7 +428,15 @@ Deno.serve(async (req: Request) => {
         return telegramJson({ ok: true, stale_callback: true });
       }
       let reply = "";
-      if (action === "company_catalog") {
+      if (action === "company_question") {
+        const questions = Array.isArray(channel.telegram_bot_config?.quick_questions) ? channel.telegram_bot_config.quick_questions : [];
+        const question = String(questions[Number(callbackParts[2])] || "").trim();
+        if (question) {
+          await answerTelegramCustomer(db, channel, chatId, question, conversation, lead, providerId + ":quick-question");
+          return telegramJson({ ok: true, callback: action });
+        }
+        reply = "اختر سؤالاً من القائمة أو اكتب استفسارك مباشرة.";
+      } else if (action === "company_catalog") {
         const catalog = await db.from("tenant_catalog_items").select("title,description,price,currency_code").eq("tenant_id", channel.tenant_id).eq("is_active", true).order("created_at", { ascending: true }).limit(8);
         if (catalog.error) throw catalog.error;
         const showPrices = channel.telegram_bot_config?.show_prices !== false;
@@ -438,10 +452,12 @@ Deno.serve(async (req: Request) => {
         reply = String(config.handoff_message || "أكيد! سأوصل محادثتك إلى أحد أعضاء فريقنا ليتابع معك مباشرة 💚");
       } else if (action === "company_about") {
         const config = channel.telegram_bot_config || {};
-        reply = "🏢 " + tenant.name + "\\n" + String(config.subtitle || "يسعدنا خدمتك والإجابة عن استفساراتك.");
+        reply = "🏢 " + tenant.name + "\\n" + String(config.subtitle || "يسعدنا خدمتك والإجابة عن استفساراتك.") + (config.working_hours ? "\\nأوقات العمل: " + config.working_hours : "") + (config.website_url ? "\\nالموقع: " + config.website_url : "");
       } else if (action === "company_contact") {
-        const digits = String(tenant.owner_phone || "").replace(/\D/g, "");
-        reply = digits.length >= 8 ? "للتواصل المباشر مع إدارة " + tenant.name + ": https://wa.me/" + digits : "أرسل لنا رقمك وملخص طلبك، وسنرتب إحالتك إلى إدارة الشركة.";
+        const config = channel.telegram_bot_config || {};
+        const digits = String(config.support_phone || tenant.owner_phone || "").replace(/\D/g, "");
+        const links = [digits.length >= 8 ? "واتساب: https://wa.me/" + digits : "", config.website_url ? "الموقع: " + config.website_url : "", config.instagram_url ? "إنستغرام: " + config.instagram_url : ""].filter(Boolean);
+        reply = links.length ? "تواصل مع " + tenant.name + ":\n" + links.join("\n") + (config.working_hours ? "\nأوقات العمل: " + config.working_hours : "") : "أرسل لنا رقمك وملخص طلبك، وسنرتب إحالتك إلى إدارة الشركة.";
       } else {
         reply = "وصل اختيارك. كيف نقدر نساعدك؟";
       }
