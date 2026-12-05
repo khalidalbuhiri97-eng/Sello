@@ -97,7 +97,7 @@ Deno.serve(async (req: Request) => {
    const webhookUrl = supabaseUrl + "/functions/v1/telegram-webhook";
    const registered = await fetch("https://api.telegram.org/bot" + credentials.bot_token + "/setWebhook", {
     method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ url: webhookUrl, secret_token: credentials.webhook_secret, allowed_updates: ["message", "edited_message"], drop_pending_updates: false })
+    body: JSON.stringify({ url: webhookUrl, secret_token: credentials.webhook_secret, allowed_updates: ["message", "edited_message", "callback_query"], drop_pending_updates: false })
    });
    const result = await registered.json().catch(() => ({}));
    if (!registered.ok || result?.ok !== true) return response({ error: result?.description || "Telegram rejected central webhook registration." }, 502);
