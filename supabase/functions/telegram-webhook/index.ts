@@ -237,7 +237,7 @@ async function answerTelegramCustomer(
       updated_at: new Date().toISOString(),
     }).eq("id", conversation.id).eq("tenant_id", channel.tenant_id);
     if (takeover.error) console.error("Could not activate Telegram human handoff", takeover.error.message);
-    const fallback = "أعتذر، واجه مساعدنا الذكي عائقاً مؤقتاً أثناء إعداد إجابة دقيقة. أوقفت الرد الآلي على هذه المحادثة وأحلتها إلى فريق الشركة لمراجعتها من لوحة المحادثات. 🌷";
+    const fallback = "أنا معك 🌷 وأبغى أساعدك بإجابة تفيدك فعلاً، لكن صار عندي عطل مؤقت وما أبغى أعطيك معلومة غير دقيقة. خليت فريق "+String(channel.display_name||"الشركة")+" يتابع معك من هنا. وبالمناسبة، إذا تحب وضّح لي أكثر الشيء الأهم بالنسبة لك في طلبك، عشان يكون الفريق فاهم احتياجك من البداية.";
     try {
       await sendOutbound(db, channel, "telegram", chatId, fallback, conversation, lead,
         "automatic", "service", "telegram-ai-fallback:" + providerId);
