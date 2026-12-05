@@ -145,17 +145,16 @@ function DashboardApp() {
   const authenticatedUserId=session?.user?.id??null;
   useEffect(()=>{
     if(!authenticatedUserId){tabRestoredForUser.current=null;setTab('overview');return;}
-    if(tabRestoredForUser.current===authenticatedUserId)return;
     const key='sello:last-tab:'+authenticatedUserId;
-    const saved=localStorage.getItem(key) as Tab|null;
-    const allowed:Tab[]=['overview','conversations','whatsapp','telegram','bot-customize','channels','catalog','leads','settings','billing','invoices','quotes','knowledge','team','platform-admin'];
-    tabRestoredForUser.current=authenticatedUserId;
-    if(saved&&allowed.includes(saved))setTab(saved);
+    if(tabRestoredForUser.current!==authenticatedUserId){
+      tabRestoredForUser.current=authenticatedUserId;
+      const saved=localStorage.getItem(key) as Tab|null;
+      const allowed:Tab[]=['overview','conversations','whatsapp','telegram','bot-customize','channels','catalog','leads','settings','billing','invoices','quotes','knowledge','team','platform-admin'];
+      if(saved&&allowed.includes(saved)&&saved!==tab){setTab(saved);return;}
+    }
+    localStorage.setItem(key,tab);
   },[authenticatedUserId,tab]);
-  useEffect(()=>{
-    if(!authenticatedUserId||tabRestoredForUser.current!==authenticatedUserId)return;
-    localStorage.setItem('sello:last-tab:'+authenticatedUserId,tab);
-  },[authenticatedUserId,tab]);
+
   useEffect(()=>{
     if(authenticatedUserId){void loadTenant();}
     else{setTenant(null);setTenantRole(null);setTenantLoading(false);}
