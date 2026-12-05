@@ -32,11 +32,11 @@ function telegramJson(body: unknown, status = 200): Response {
   });
 }
 
-async function telegramSend(token: string, chatId: string, text: string) {
+async function telegramSend(token: string, chatId: string, text: string, replyMarkup?: any) {
   const response = await fetch(`${TELEGRAM_API}/bot${token}/sendMessage`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ chat_id: chatId, text, disable_web_page_preview: true }),
+    body: JSON.stringify({ chat_id: chatId, text, disable_web_page_preview: true, ...(replyMarkup ? { reply_markup: replyMarkup } : {}) }),
   });
   const result = await response.json().catch(() => ({}));
   if (!response.ok || result.ok !== true) {
@@ -45,11 +45,11 @@ async function telegramSend(token: string, chatId: string, text: string) {
   return result;
 }
 
-async function telegramSendPhoto(token: string, chatId: string, photoUrl: string) {
+async function telegramSendPhoto(token: string, chatId: string, photoUrl: string, caption?: string, replyMarkup?: any) {
   const response = await fetch(`${TELEGRAM_API}/bot${token}/sendPhoto`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ chat_id: chatId, photo: photoUrl }),
+    body: JSON.stringify({ chat_id: chatId, photo: photoUrl, ...(caption ? { caption: caption.slice(0, 1024) } : {}), ...(replyMarkup ? { reply_markup: replyMarkup } : {}) }),
   });
   const result = await response.json().catch(() => ({}));
   if (!response.ok || result.ok !== true) throw new Error(result.description || "Telegram sendPhoto failed");
@@ -75,6 +75,7 @@ async function handleCommand(
   command: string,
   channel: any,
   tenantName: string,
+  tenant: any,
 ) {
   const appUrl = (Deno.env.get("SALLOU_APP_URL") || Deno.env.get("APP_URL") || "").trim();
   const adminUrl = (Deno.env.get("SALLOU_ADMIN_URL") || "").trim();
@@ -82,14 +83,20 @@ async function handleCommand(
   const sectionLink = (section: string) => appUrl ? dashboardUrl(appUrl, section) : "";
 
   if (command === "start") {
-    const companyGreeting = String(channel.telegram_welcome_message || "").trim();
-    const avatarUrl = String(channel.avatar_url || "").trim();
-    if (/^https?:\/\//i.test(avatarUrl)) {
-      try { await telegramSendPhoto(token, chatId, avatarUrl); }
-      catch (error) { console.error("Company Telegram logo delivery failed", error); }
+    const companyGreeting = String(tenant.welcome_message || channel.telegram_welcome_message || "").trim();
+    const botName = String(tenant.bot_display_name || tenant.bot_agent_name || tenant.assistant_name || tenantName).trim();
+    const photoUrl = String(tenant.bot_bg_url || tenant.logo_url || tenant.brand_logo_url || channel.avatar_url || "").trim();
+    const caption = "مرحباً بك في " + tenantName + " 🌿\n" + botName + "\n\n" + (companyGreeting || "يسعدنا استقبال استفسارك. أخبرنا كيف يمكننا مساعدتك اليوم؟");
+    const keyboard = { inline_keyboard: [
+      [{ text: "📦 استعراض الأنظمة والمنتجات", callback_data: "company_catalog:" + String(tenant.id) }],
+      [{ text: "💰 طلب عرض سعر", callback_data: "company_quote:" + String(tenant.id) }],
+      [{ text: "📞 تواصل مباشر مع الإدارة", callback_data: "company_contact:" + String(tenant.id) }],
+    ] };
+    if (/^https?:\/\//i.test(photoUrl)) {
+      try { await telegramSendPhoto(token, chatId, photoUrl, caption, keyboard); return; }
+      catch (error) { console.error("Company Telegram welcome photo delivery failed; sending text fallback", error); }
     }
-    await telegramSend(token, chatId,
-      companyGreeting || `مرحباً بك في ${tenantName}.\nيسعدنا استقبال استفساراتك حول المنتجات والخدمات.\nأرسل سؤالك هنا أو استخدم /help لمعرفة طريقة الاستخدام.`);
+    await telegramSend(token, chatId, caption, keyboard);
     return;
   }
   if (command === "help") {
@@ -231,13 +238,9 @@ async function answerTelegramCustomer(
   } catch (error) {
     // A provider/model error must never disable automatic replies or silently take over the conversation.
     console.error("Telegram AI reply failed; automatic replies remain enabled", error instanceof Error ? error.message : error);
-    const fallback = "خلّيني أكون واضح معك 🌷 واجهتني مشكلة تقنية بسيطة وأنا أجهّز لك الإجابة، وما أبغى أعطيك معلومة غير دقيقة. جرّب ترسل لي سؤالك مرة ثانية بعد لحظة، وفريق الشركة يقدر يتابع معك من لوحة المحادثات بالتوازي.";
-    try {
-      await sendOutbound(db, channel, "telegram", chatId, fallback, conversation, lead,
-        "automatic", "service", "telegram-ai-fallback:" + providerId);
-    } catch (sendError) {
-      console.error("Could not send or record Telegram AI fallback", sendError instanceof Error ? sendError.message : sendError);
-    }
+    // Keep the inbound message and full context for the next AI attempt or employee follow-up.
+    // Do not send a technical apology as a substitute for an AI answer.
+    console.error("Telegram AI reply deferred; automation remains enabled for the next customer message", error instanceof Error ? error.message : error);
   }
 }
 
@@ -259,13 +262,14 @@ Deno.serve(async (req: Request) => {
     return telegramJson({ ok: true, ignored: true });
   }
 
-  const message: TelegramMessage | undefined = payload?.message || payload?.edited_message;
+  const callbackQuery: any = payload?.callback_query;
+  const message: TelegramMessage | undefined = payload?.message || payload?.edited_message || callbackQuery?.message;
   if (!message?.chat?.id) return telegramJson({ ok: true, ignored: true });
   if (message.chat.type && message.chat.type !== "private") return telegramJson({ ok: true, ignored: true, reason: "private_chat_only" });
 
   const chatId = String(message.chat.id);
-  const messageText = String(message.text || message.caption || "").trim();
-  const telegramUser = message.from || {};
+  const messageText = String(callbackQuery?.data || message.text || message.caption || "").trim();
+  const telegramUser = callbackQuery?.from || message.from || {};
 
   try {
     const db = adminClient();
@@ -276,15 +280,42 @@ Deno.serve(async (req: Request) => {
     }
     const received = req.headers.get("x-telegram-bot-api-secret-token") || "";
     if (!equalSecret(received, String(central.webhook_secret))) return telegramJson({ ok: false }, 401);
+    // Keep callback_query enabled for the welcome-card buttons without dropping queued updates.
+    if (messageText.toLowerCase().startsWith("/start")) {
+      const rawSupabaseUrl = String(Deno.env.get("SUPABASE_URL") || "");
+      const supabaseUrl = rawSupabaseUrl.endsWith("/") ? rawSupabaseUrl.slice(0, -1) : rawSupabaseUrl;
+      if (supabaseUrl) {
+        const registration = await fetch(TELEGRAM_API + "/bot" + central.bot_token + "/setWebhook", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            url: supabaseUrl + "/functions/v1/telegram-webhook",
+            secret_token: central.webhook_secret,
+            allowed_updates: ["message", "edited_message", "callback_query"],
+            drop_pending_updates: false,
+          }),
+        });
+        if (!registration.ok) console.warn("Telegram callback update registration failed", registration.status);
+      }
+    }
 
     let route: any = null;
     const startMatch = messageText.match(/^\/start(?:@[a-z0-9_]+)?(?:\s+([A-Za-z0-9_-]{1,64}))?/i);
     const startKey = startMatch?.[1] || "";
     if (startKey) {
-      const target = await db.from("tenant_channels")
+      let target = await db.from("tenant_channels")
         .select("id,tenant_id,display_name,avatar_url,is_active,connection_status,telegram_start_key,telegram_welcome_message,telegram_bot_username")
         .eq("platform", "telegram").eq("telegram_start_key", startKey).eq("is_active", true).maybeSingle();
       if (target.error) throw target.error;
+      if (!target.data) {
+        const alias = startKey.replace(/^workspace-/i, "");
+        const aliasTenant = await db.from("tenants").select("id").eq("telegram_store_code", alias).maybeSingle();
+        if (aliasTenant.error) throw aliasTenant.error;
+        if (aliasTenant.data?.id) {
+          const aliasChannel = await db.from("tenant_channels").select("id,tenant_id,display_name,avatar_url,is_active,connection_status,telegram_start_key,telegram_welcome_message,telegram_bot_username").eq("tenant_id", aliasTenant.data.id).eq("platform", "telegram").eq("is_active", true).maybeSingle();
+          if (aliasChannel.error) throw aliasChannel.error;
+          target = { ...target, data: aliasChannel.data };
+        }
+      }
       if (target.data) {
         const savedRoute = await db.rpc("telegram_upsert_chat_route", {
           p_telegram_chat_id: chatId,
@@ -341,9 +372,9 @@ Deno.serve(async (req: Request) => {
     if (tenantState.error || tenantState.data?.is_active === false) return telegramJson({ ok: true, ignored: true });
 
     const command = commandOf(message);
-    const from = message.from || {};
+    const from = callbackQuery?.from || message.from || {};
     const externalId = String(from.id || chatId);
-    const providerId = chatId + ":" + String(message.message_id || payload.update_id || "");
+    const providerId = callbackQuery ? "callback:" + String(callbackQuery.id || payload.update_id || "") : chatId + ":" + String(message.message_id || payload.update_id || "");
     const incomingText = messageText;
     const displayName = [from.first_name, from.last_name].filter(Boolean).join(" ") || null;
 
@@ -358,21 +389,51 @@ Deno.serve(async (req: Request) => {
 
     await saveInbound(
       db, channel, "telegram", conversation, lead, chatId,
-      incomingText || (message.photo || message.document ? "وصل مرفق عبر تيليجرام" : "رسالة تيليجرام"),
+      incomingText || (message.photo || message.document ? "وصل مرفق عبر تيليجرام" : callbackQuery ? "تفاعل مع زر البوت" : "رسالة تيليجرام"),
       providerId, { message, update_id: payload.update_id },
     );
 
+    if (callbackQuery) {
+      await fetch(TELEGRAM_API + "/bot" + channel.telegram_bot_token + "/answerCallbackQuery", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ callback_query_id: callbackQuery.id }),
+      }).catch((error) => console.error("Telegram callback acknowledgement failed", error));
+      const callbackParts = String(callbackQuery.data || "").split(":");
+      const action = callbackParts[0] || "";
+      const callbackTenantId = callbackParts[1] || "";
+      if (callbackTenantId && callbackTenantId !== channel.tenant_id) {
+        await telegramSend(channel.telegram_bot_token, chatId, "هذا الزر مرتبط بشركة أخرى. افتح رابط الشركة الصحيح لبدء محادثتها.");
+        return telegramJson({ ok: true, stale_callback: true });
+      }
+      let reply = "";
+      if (action === "company_catalog") {
+        const catalog = await db.from("tenant_catalog_items").select("title,description,price,currency_code").eq("tenant_id", channel.tenant_id).eq("is_active", true).order("created_at", { ascending: true }).limit(8);
+        if (catalog.error) throw catalog.error;
+        reply = catalog.data?.length
+          ? "📦 أنظمة وخدمات " + tenant.name + "\n\n" + catalog.data.map((item: any, index: number) => (index + 1) + ". " + item.title + "\n" + String(item.description || "").slice(0, 250) + (item.price != null ? "\nالسعر المسجل: " + item.price + " " + String(item.currency_code || "") : "")).join("\n\n") + "\n\nأي نظام تحب نتوسع في شرحه؟"
+          : "أهلاً بك! أرسل لنا نوع نشاطك التجاري وسنساعدك في اختيار النظام المناسب.";
+      } else if (action === "company_quote") {
+        reply = "يسعدنا تجهيز عرض سعر مناسب لك 💚 ما نوع نشاطك التجاري، وكم عدد الفروع ونقاط البيع لديك؟";
+      } else if (action === "company_contact") {
+        const digits = String(tenant.owner_phone || "").replace(/\D/g, "");
+        reply = digits.length >= 8 ? "للتواصل المباشر مع إدارة " + tenant.name + ": https://wa.me/" + digits : "أرسل لنا رقمك وملخص طلبك، وسنرتب إحالتك إلى إدارة الشركة.";
+      } else {
+        reply = "وصل اختيارك. كيف نقدر نساعدك؟";
+      }
+      await sendOutbound(db, channel, "telegram", chatId, reply, conversation, lead, "automatic", "service", "telegram-button:" + providerId);
+      return telegramJson({ ok: true, callback: action });
+    }
     if (command) {
-      await handleCommand(db, channel.telegram_bot_token, chatId, command, channelState.data, tenant.name || "الشركة");
+      await handleCommand(db, channel.telegram_bot_token, chatId, command, channelState.data, tenant.name || "الشركة", tenant);
       return telegramJson({ ok: true, command });
     }
 
-    if ((message.photo?.length || message.document) && !conversation.is_human_takeover && conversation.auto_reply_enabled !== false) {
+    if ((message.photo?.length || message.document) && conversation.auto_reply_enabled !== false) {
       await processInvoice(db, channel, channel.telegram_bot_token, chatId, message, conversation, lead, providerId);
       return telegramJson({ ok: true, invoice_received: true });
     }
 
-    if (incomingText && !conversation.is_human_takeover && conversation.auto_reply_enabled !== false) {
+    if (incomingText && conversation.auto_reply_enabled !== false) {
       await answerTelegramCustomer(db, channel, chatId, incomingText, conversation, lead, providerId);
     }
     return telegramJson({ ok: true });
