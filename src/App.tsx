@@ -15,7 +15,6 @@ import { TenantChannelsHub } from './components/TenantChannelsHub';
 import { CatalogAndDynamicFieldsManager } from './components/CatalogAndDynamicFieldsManager';
 import { TeamMembersPanel } from './components/TeamMembersPanel';
 import { CompanyIdentityPanel } from './components/CompanyIdentityPanel';
-import { TelegramPersonaPanel } from './components/TelegramPersonaPanel';
 import { TelegramBotStudio } from './components/TelegramBotStudio';
 
 type Tenant = { id:string; name:string; slug:string; currency_code:string; max_discount_percent:number; reply_style:string; custom_reply_instructions:string|null; is_active:boolean; industry?:string; tone?:string; payment_terms?:string; delivery_terms?:string; default_tax_percent?:number };
