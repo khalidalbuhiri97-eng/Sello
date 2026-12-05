@@ -62,8 +62,14 @@ export function CompanyIdentityPanel({ supabase, tenantId, tenantName, tenantRol
       if (loadError) setError(loadError.message);
       else setProfile({
         ...DEFAULTS,
-        ...(data || {}),
         assistant_name: data?.assistant_name || tenantName,
+        welcome_message: data?.welcome_message || "",
+        brand_primary_color: data?.brand_primary_color || DEFAULTS.brand_primary_color,
+        brand_background_color: data?.brand_background_color || DEFAULTS.brand_background_color,
+        brand_logo_url: data?.brand_logo_url || null,
+        assistant_avatar_url: data?.assistant_avatar_url || null,
+        brand_voice_instructions: data?.brand_voice_instructions || "",
+        brand_icon: data?.brand_icon || DEFAULTS.brand_icon,
       });
       setLoading(false);
     })();
