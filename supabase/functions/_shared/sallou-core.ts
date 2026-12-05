@@ -6,37 +6,12 @@ export type Channel = {
  channel_id:string; tenant_id:string; platform:string; phone_number_id:string|null; bot_username:string|null; display_name?:string|null; onboarding_status?:string; is_active?:boolean; telegram_bot_id?:string|null; email_address?:string|null; smtp_or_api_key?:string|null; email_webhook_secret?:string|null; waba_id?:string|null; email_message_cost?:number;
  access_token:string|null; verify_token:string|null; telegram_bot_token:string|null; telegram_webhook_secret:string|null;
  meta_base_cost:number; per_message_markup_amount:number; markup_percentage:number; telegram_message_cost:number;
- whatsapp_provider?:string|null; app_name?:string|null; source_phone?:string|null; gupshup_app_id?:string|null;
- gupshup_api_key?:string|null; gupshup_cat_token?:string|null; gupshup_webhook_secret?:string|null;
 };
 export const adminClient = () => createClient(Deno.env.get("SUPABASE_URL")!,Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,{auth:{persistSession:false,autoRefreshToken:false}});
 export async function findChannel(db:any,platform:string,lookup:string):Promise<Channel|null>{
  const {data,error}=await db.rpc("lookup_channel_for_webhook",{p_platform:platform,p_lookup:lookup});
  if(error) throw new Error("Channel lookup failed: "+error.message);
  return (data?.[0]||null) as Channel|null;
-}
-
-export async function findGupshupChannel(db:any,appName:string,sourcePhone?:string|null):Promise<Channel|null>{
- const {data,error}=await db.rpc("lookup_gupshup_channel_for_webhook",{
-  p_app_name:appName,
-  p_source_phone:sourcePhone||null
- });
- if(error)throw new Error("Gupshup channel lookup failed: "+error.message);
- const row=data?.[0];
- if(!row)return null;
- return {
-  ...row,
-  whatsapp_provider:"gupshup",
-  access_token:null,
-  verify_token:null,
-  telegram_bot_token:null,
-  telegram_webhook_secret:null,
-  bot_username:row.bot_username||null,
-  meta_base_cost:Number(row.meta_base_cost||0),
-  per_message_markup_amount:Number(row.per_message_markup_amount||0),
-  markup_percentage:Number(row.markup_percentage||0),
-  telegram_message_cost:Number(row.telegram_message_cost||0)
- } as Channel;
 }
 export async function getTenant(db:any,tenantId:string){
  const {data,error}=await db.from("tenants").select("id,name,currency_code,reply_style,tone,industry,sales_persona,custom_reply_instructions,payment_terms,delivery_terms,assistant_name,welcome_message,brand_primary_color,brand_background_color,brand_logo_url,assistant_avatar_url,brand_voice_instructions,brand_icon").eq("id",tenantId).single();
@@ -84,34 +59,12 @@ export function messageCost(channel:Channel,platform:string,category:string){
  return {base,markup,total:base+markup};
 }
 export async function sendOutbound(db:any,channel:Channel,platform:string,recipient:string,body:string,conversation:any,lead:any,mode:"automatic"|"manual",category="service",idempotencyKey?:string){
- let provider:any,ok=false,providerName:string|null=null;
+ let provider:any,ok=false;
  if(platform==="whatsapp"){
   if(category!=="service")throw new Error("Messages outside the 24-hour customer service window require an approved WhatsApp template.");
-  providerName=channel.whatsapp_provider||"meta";
-  if(providerName==="gupshup"){
-   const apiKey=String(channel.gupshup_api_key||"");
-   const source=String(channel.source_phone||"").replace(/[^0-9]/g,"");
-   const appName=String(channel.app_name||"");
-   if(!apiKey||!source||!appName)throw new Error("Gupshup credentials, source phone and app name must be configured.");
-   const form=new URLSearchParams();
-   form.set("channel","whatsapp");
-   form.set("source",source);
-   form.set("destination",recipient.replace(/[^0-9]/g,""));
-   form.set("src.name",appName);
-   form.set("message",JSON.stringify({type:"text",text:body}));
-   const response=await fetch("https://api.gupshup.io/wa/api/v1/msg",{
-    method:"POST",
-    headers:{"apikey":apiKey,"Content-Type":"application/x-www-form-urlencoded"},
-    body:form.toString()
-   });
-   const rawResponse=await response.text();
-   try{provider=JSON.parse(rawResponse);}catch{provider={raw:rawResponse};}
-   ok=response.ok&&(!provider?.status||["submitted","success"].includes(String(provider.status).toLowerCase()));
-  }else{
-   const version=Deno.env.get("WHATSAPP_GRAPH_API_VERSION")||"v22.0";
-   const response=await fetch("https://graph.facebook.com/"+version+"/"+channel.phone_number_id+"/messages",{method:"POST",headers:{Authorization:"Bearer "+channel.access_token,"Content-Type":"application/json"},body:JSON.stringify({messaging_product:"whatsapp",to:(recipient.startsWith("+")?recipient.slice(1):recipient),type:"text",text:{body}})});
-   provider=await response.json().catch(()=>({}));ok=response.ok;
-  }
+  const version=Deno.env.get("WHATSAPP_GRAPH_API_VERSION")||"v22.0";
+  const response=await fetch("https://graph.facebook.com/"+version+"/"+channel.phone_number_id+"/messages",{method:"POST",headers:{Authorization:"Bearer "+channel.access_token,"Content-Type":"application/json"},body:JSON.stringify({messaging_product:"whatsapp",to:(recipient.startsWith("+")?recipient.slice(1):recipient),type:"text",text:{body}})});
+  provider=await response.json().catch(()=>({}));ok=response.ok;
  }else if(platform==="telegram"){
   // All tenant channels must use the single platform-owned Telegram bot.
   // Never fall back to legacy per-tenant bot credentials.
@@ -127,17 +80,11 @@ export async function sendOutbound(db:any,channel:Channel,platform:string,recipi
   provider=await response.json().catch(()=>({}));ok=response.ok;
  }else throw new Error("Unsupported messaging channel");
  if(!ok)throw new Error(provider?.error?.message||provider?.message||provider?.description||"Provider rejected outbound message");
- const id=platform==="whatsapp"?(providerName==="gupshup"?String(provider?.messageId||provider?.id||""):provider?.messages?.[0]?.id):platform==="telegram"?String(provider?.result?.message_id||""):String(provider?.id||"");
+ const id=platform==="whatsapp"?provider?.messages?.[0]?.id:platform==="telegram"?String(provider?.result?.message_id||""):String(provider?.id||"");
  const cost=messageCost(channel,platform,category);
  const tenantCurrency=await db.from("tenants").select("currency_code").eq("id",channel.tenant_id).maybeSingle();
  const {error}=await db.rpc("record_message_cost",{p_tenant_id:channel.tenant_id,p_conversation_id:conversation.id,p_lead_id:lead.id,p_direction:"outbound",p_sender_type:mode==="manual"?"human":"agent",p_body:body,p_platform:platform,p_category:category,p_sender_mode:mode,p_provider_message_id:id||null,p_provider_chat_id:recipient,p_meta_base_cost:cost.base,p_markup_amount:cost.markup,p_billed_cost:cost.total,p_currency_code:tenantCurrency.data?.currency_code||"USD",p_payload:provider,p_idempotency_key:idempotencyKey||null});
  if(error)console.error("Message cost ledger write failed",error.message);
- if(platform==="whatsapp"&&id){
-  const extra:any={provider:providerName,provider_status:String(provider?.status||"submitted")};
-  if(providerName==="gupshup"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id))extra.gupshup_message_uuid=id;
-  const updated=await db.from("messages").update(extra).eq("tenant_id",channel.tenant_id).eq("provider_message_id",id);
-  if(updated.error)console.error("Could not store WhatsApp provider metadata",updated.error.message);
- }
  return {provider,id,cost};
 }
 function extractKnowledgeTerms(input:string):string[]{
