@@ -22,11 +22,22 @@ Deno.serve(async(req:Request)=>{
  if(!member.data||!["owner","admin","manager","sales","agent"].includes(member.data.role))return json({error:"No permission for this tenant"},403);
  const conv=await db.from("conversations").select("id,tenant_id,lead_id,channel_type,tenant_channel_id,customer_external_id,last_inbound_at").eq("id",conversationId).eq("tenant_id",tenantId).single();
  if(conv.error)return json({error:"Conversation not found"},404);
- if(!conv.data.tenant_channel_id)return json({error:"Conversation is not linked to a configured channel"},409);
- const channelRow=await db.from("tenant_channels").select("id,platform,phone_number_id,email_address,is_active,onboarding_status").eq("id",conv.data.tenant_channel_id).eq("tenant_id",tenantId).single();
- if(channelRow.error||!channelRow.data.is_active)return json({error:"Channel is not active"},409);
+ 
  let channel:any;
- if(conv.data.channel_type==="telegram"){
+ if(!conv.data.tenant_channel_id){
+  if(conv.data.channel_type!=="whatsapp")return json({error:"Conversation is not linked to a configured channel"},409);
+  const phoneId=Deno.env.get("WHATSAPP_HUB_PHONE_NUMBER_ID")||"";
+  const accessToken=Deno.env.get("WHATSAPP_HUB_ACCESS_TOKEN")||"";
+  if(!phoneId||!accessToken)return json({error:"Unified WhatsApp Hub is not configured"},409);
+  channel={channel_id:null,tenant_id:tenantId,platform:"whatsapp",phone_number_id:phoneId,bot_username:null,
+   display_name:"Sello Hub",onboarding_status:"active",is_active:true,telegram_bot_id:null,email_address:null,
+   smtp_or_api_key:null,email_webhook_secret:null,waba_id:null,access_token:accessToken,verify_token:null,
+   telegram_bot_token:null,telegram_webhook_secret:null,meta_base_cost:0,per_message_markup_amount:0,
+   markup_percentage:0,telegram_message_cost:0};
+ }else{
+  const channelRow=await db.from("tenant_channels").select("id,platform,phone_number_id,email_address,is_active,onboarding_status,telegram_message_cost").eq("id",conv.data.tenant_channel_id).eq("tenant_id",tenantId).single();
+  if(channelRow.error||!channelRow.data.is_active)return json({error:"Channel is not active"},409);
+  if(conv.data.channel_type==="telegram"){
   channel={
    channel_id:channelRow.data.id,tenant_id:tenantId,platform:"telegram",
    phone_number_id:null,bot_username:null,display_name:null,onboarding_status:"active",is_active:true,
@@ -35,14 +46,15 @@ Deno.serve(async(req:Request)=>{
    meta_base_cost:0,per_message_markup_amount:0,markup_percentage:0,
    telegram_message_cost:Number((await db.from("tenant_channels").select("telegram_message_cost").eq("id",channelRow.data.id).single()).data?.telegram_message_cost||0)
   };
- }else{
-  const lookup=conv.data.channel_type==="whatsapp"?String(channelRow.data.phone_number_id||""):String(channelRow.data.email_address||"");
-  channel=await findChannel(db,conv.data.channel_type,lookup);
-  if(!channel)return json({error:"Channel credentials unavailable"},404);
+  }else{
+   const lookup=conv.data.channel_type==="whatsapp"?String(channelRow.data.phone_number_id||""):String(channelRow.data.email_address||"");
+   channel=await findChannel(db,conv.data.channel_type,lookup);
+   if(!channel)return json({error:"Channel credentials unavailable"},404);
+  }
  }
  const lead=await db.from("leads").select("id,phone_e164,external_customer_id,email").eq("id",conv.data.lead_id).eq("tenant_id",tenantId).single();
  if(lead.error)return json({error:"Lead not found"},404);
- const recipient=conv.data.channel_type==="telegram"?String(conv.data.customer_external_id||lead.data.external_customer_id||""):conv.data.channel_type==="email"?String(lead.data.email||""):String(lead.data.phone_e164||"");
+ const recipient=conv.data.channel_type==="telegram"?String(conv.data.customer_external_id||lead.data.external_customer_id||""):conv.data.channel_type==="email"?String(lead.data.email||""):String(conv.data.customer_external_id||lead.data.phone_e164||"");
  if(!recipient)return json({error:"Customer destination is missing"},409);
  if(conv.data.channel_type==="whatsapp"){
   const last=conv.data.last_inbound_at?new Date(conv.data.last_inbound_at).getTime():0;
