@@ -87,7 +87,7 @@ async function handleCommand(
     const botName = String(tenant.bot_display_name || tenant.bot_agent_name || tenant.assistant_name || tenantName).trim();
     const botConfig = channel.telegram_bot_config && typeof channel.telegram_bot_config === "object" ? channel.telegram_bot_config : {};
     const photoUrl = String(botConfig.welcome_image_url || tenant.bot_bg_url || tenant.logo_url || tenant.brand_logo_url || channel.avatar_url || "").trim();
-    const caption = "مرحباً بك في " + tenantName + " 🌿\n" + botName + "\n\n" + (companyGreeting || "يسعدنا استقبال استفسارك. أخبرنا كيف يمكننا مساعدتك اليوم؟");
+    const caption = String(botConfig.welcome_title || ("مرحباً بك في " + tenantName + " 🌿")) + "\n" + botName + "\n\n" + (companyGreeting || botConfig.welcome_text || "يسعدنا استقبال استفسارك. أخبرنا كيف يمكننا مساعدتك اليوم؟");
     const configuredButtons = Array.isArray(botConfig.welcome_buttons) ? botConfig.welcome_buttons : [];
     const allowedActions = new Set(["company_catalog","company_offers","company_quote","company_support","company_contact","company_about"]);
     const fallbackButtons = [
