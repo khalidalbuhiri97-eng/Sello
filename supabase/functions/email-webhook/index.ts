@@ -36,9 +36,8 @@ async function processBrevoItem(db:any,item:any,event:any,req:Request){
  const headerSecret=req.headers.get("x-sello-email-secret")||"";
  const authPassword=basicPassword(req);
  const globalSecret=Deno.env.get("BREVO_INBOUND_WEBHOOK_SECRET")||"";
- const authenticated=[channel.email_webhook_secret,globalSecret].filter(Boolean)
-  .some((secret:string)=>equal(urlSecret,secret)||equal(headerSecret,secret)||equal(authPassword,secret));
- if(!authenticated.length||!authenticated.some((secret:string)=>equal(urlSecret,secret)||equal(headerSecret,secret)||equal(authPassword,secret)))return {error:"Invalid Brevo inbound webhook authentication",status:401};
+ const acceptedSecrets=[channel.email_webhook_secret,globalSecret].filter(Boolean);
+ if(!acceptedSecrets.length||!acceptedSecrets.some((secret:string)=>equal(urlSecret,secret)||equal(headerSecret,secret)||equal(authPassword,secret)))return {error:"Invalid Brevo inbound webhook authentication",status:401};
  const lead=await getOrCreateLead(db,channel.tenant_id,"email",sender,String(item.From?.Name||item.from_name||sender),null);
  const conversation=await getConversation(db,channel,"email",lead,sender);
  const prior=await db.from("messages").select("id").eq("tenant_id",channel.tenant_id)
