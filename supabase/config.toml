@@ -41,3 +41,6 @@ verify_jwt = false
 
 [functions.admin-meta-otp]
 verify_jwt = true
+
+[functions.tenant-whatsapp-hub]
+verify_jwt = true
