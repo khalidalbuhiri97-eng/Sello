@@ -20,11 +20,17 @@ export function TenantChannelsHub({supabase,tenantId}:{supabase:any;tenantId:str
  const [loading,setLoading]=useState(true);
  const [notice,setNotice]=useState("");
  const [error,setError]=useState("");
+ const [whatsappProvider,setWhatsappProvider]=useState<"meta"|"gupshup">("gupshup");
+ const [gupshupAppName,setGupshupAppName]=useState("");
+ const [sourcePhone,setSourcePhone]=useState("");
+ const [gupshupApiKey,setGupshupApiKey]=useState("");
+ const [webhookSecret,setWebhookSecret]=useState("");
+ const [webhookUrl,setWebhookUrl]=useState("");
 
  const load=async()=>{
   setLoading(true);
   const {data,error}=await supabase.from("tenant_channels")
-   .select("id,tenant_id,platform,display_name,avatar_url,telegram_start_key,telegram_deep_link,telegram_bot_username,telegram_welcome_message,connection_status,is_active,email_address,display_phone,created_at")
+   .select("id,tenant_id,platform,display_name,avatar_url,telegram_start_key,telegram_deep_link,telegram_bot_username,telegram_welcome_message,connection_status,is_active,email_address,display_phone,whatsapp_provider,app_name,source_phone,gupshup_app_id,created_at")
    .eq("tenant_id",tenantId).order("created_at",{ascending:true});
   if(error)setError(error.message);else setChannels(data||[]);
   setLoading(false);
@@ -35,7 +41,12 @@ export function TenantChannelsHub({supabase,tenantId}:{supabase:any;tenantId:str
   setDisplayName(current?.display_name||"");
   setAvatarUrl(current?.avatar_url||"");
   setWelcome(current?.telegram_welcome_message||"");
- },[current?.id,current?.display_name,current?.avatar_url,current?.telegram_welcome_message,platform]);
+  if(platform==="whatsapp"){
+   setWhatsappProvider(current?.whatsapp_provider|| (current?.display_phone?"meta":"gupshup"));
+   setGupshupAppName(current?.app_name||"");
+   setSourcePhone(current?.source_phone||"");
+  }
+ },[current?.id,current?.display_name,current?.avatar_url,current?.telegram_welcome_message,current?.whatsapp_provider,current?.app_name,current?.source_phone,platform]);
  const telegramUrl=String(current?.telegram_deep_link||
   (current?.telegram_bot_username&&current?.telegram_start_key
    ?"https://t.me/"+String(current.telegram_bot_username).replace(/^@/,"")+"?start="+current.telegram_start_key:""));
@@ -62,6 +73,31 @@ export function TenantChannelsHub({supabase,tenantId}:{supabase:any;tenantId:str
   }catch(e){setError(e instanceof Error?e.message:"تعذر حفظ إعدادات Telegram.");}
   finally{setBusy(false);}
  };
+ const saveGupshup=async(e:React.FormEvent)=>{
+  e.preventDefault();setBusy(true);setError("");setNotice("");setWebhookUrl("");
+  try{
+   const {data,error}=await supabase.functions.invoke("tenant-gupshup-config",{body:{
+    tenant_id:tenantId,app_name:gupshupAppName.trim(),source_phone:sourcePhone.trim(),
+    api_key:gupshupApiKey.trim(),webhook_secret:webhookSecret.trim()
+   }});
+   if(error)throw error;
+   if(data?.error)throw new Error(data.error);
+   setGupshupApiKey("");
+   setWebhookUrl(String(data?.webhook_url||""));
+   await load();
+   setNotice("تم حفظ بيانات Gupshup في الخادم. أضف رابط Webhook إلى إعدادات تطبيقك في Gupshup.");
+  }catch(e){setError(e instanceof Error?e.message:"تعذر حفظ إعدادات Gupshup.");}
+  finally{setBusy(false);}
+ };
+ const generateWebhookSecret=()=>{
+  const bytes=crypto.getRandomValues(new Uint8Array(24));
+  setWebhookSecret(Array.from(bytes,b=>b.toString(16).padStart(2,"0")).join(""));
+ };
+ const copyWebhookUrl=async()=>{
+  if(!webhookUrl)return;
+  try{await navigator.clipboard.writeText(webhookUrl);setNotice("تم نسخ رابط Webhook.");}
+  catch{setError("تعذر النسخ. انسخ الرابط يدوياً.");}
+ };
  const copyLink=async()=>{
   if(!telegramUrl)return;
   try{await navigator.clipboard.writeText(telegramUrl);setNotice("تم نسخ رابط الشركة.");}
@@ -79,7 +115,7 @@ export function TenantChannelsHub({supabase,tenantId}:{supabase:any;tenantId:str
  return <div className="space-y-5" dir="rtl">
   <header className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
    <div className="flex flex-wrap items-start justify-between gap-3">
-    <div><p className="text-xs font-bold text-emerald-700">إعدادات التواصل</p><h2 className="mt-1 text-xl font-black text-slate-900">قنوات شركتك</h2><p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500">خصص طريقة استقبال العملاء. لا تحتاج إلى إدخال كلمات مرور أو رموز سرية هنا؛ يتولى مدير المنصة إعداد مفاتيح الربط وحمايتها.</p></div>
+    <div><p className="text-xs font-bold text-emerald-700">إعدادات التواصل</p><h2 className="mt-1 text-xl font-black text-slate-900">قنوات شركتك</h2><p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500">خصص طريقة استقبال العملاء. مفاتيح Gupshup تُرسل إلى خادم Sello عبر اتصال آمن وتُحفظ في قاعدة بيانات خاصة.</p></div>
     <button type="button" onClick={()=>void load()} disabled={loading} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-600"><RefreshCw size={15} className={loading?"animate-spin":""}/>تحديث</button>
    </div>
    <div className="mt-5 grid grid-cols-3 gap-2">
@@ -108,7 +144,24 @@ export function TenantChannelsHub({supabase,tenantId}:{supabase:any;tenantId:str
   {platform!=="telegram"&&<section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
    <div className="flex items-center gap-3"><span className={"grid h-10 w-10 place-items-center rounded-xl "+(platform==="whatsapp"?"bg-emerald-50 text-emerald-700":"bg-violet-50 text-violet-700")}>{platform==="whatsapp"?<MessageCircle size={20}/>:<Mail size={20}/>}</span><div><h3 className="font-black">{channelMeta[platform].label}</h3><p className="mt-1 text-xs text-slate-500">{channelMeta[platform].description}</p></div></div>
    <div className="mt-5 rounded-xl border border-slate-100 bg-slate-50 p-4"><div className="flex items-center justify-between gap-3"><span className="text-sm font-semibold text-slate-700">حالة القناة</span><span className={"rounded-full px-3 py-1 text-xs font-bold "+status(current).className}>{status(current).label}</span></div><p className="mt-3 text-sm leading-6 text-slate-500">{current?(platform==="whatsapp"?(current.display_phone||"تم إنشاء سجل القناة. يحتاج إعداد اتصال Meta واعتماده من مدير المنصة."):(current.email_address||"تم إنشاء سجل البريد. يحتاج اعتماد عنوان المرسل وإعداد مزود البريد من مدير المنصة.")):"لم يتم إنشاء قناة لهذه الشركة بعد. يتولى مدير المنصة إعداد بيانات الربط والتحقق من المزود."}</p></div>
-   {platform==="whatsapp"?<><WhatsAppEmbeddedSignup supabase={supabase} tenantId={tenantId} onConnected={()=>{void load();setNotice("تم ربط حساب WhatsApp Business والتحقق من الرقم عبر Meta.");}}/><div className="mt-4 flex items-start gap-3 rounded-xl border border-sky-100 bg-sky-50 p-4 text-sm leading-6 text-sky-900"><ShieldCheck size={18} className="mt-0.5 shrink-0"/><p>سيطلب Meta منك تسجيل الدخول والموافقة على مشاركة حساب WhatsApp Business مع Sello. لن نطلب منك مشاركة كلمة مرور Meta أو Access Token. إذا تعذر Embedded Signup، يمكن لمدير المنصة إكمال التحقق البديل عبر SMS أو مكالمة.</p></div></>:<div className="mt-4 flex items-start gap-3 rounded-xl border border-sky-100 bg-sky-50 p-4 text-sm leading-6 text-sky-900"><ShieldCheck size={18} className="mt-0.5 shrink-0"/><p>لحماية حساب شركتك، لا نطلب منك إدخال مفاتيح API أو بيانات سرية في إعدادات مساحة العمل. تتم إدارة بيانات الربط السرية من خادم Sello.</p></div>}
+   {platform==="whatsapp"?<>
+    <div className="mt-5 grid grid-cols-2 gap-2">
+     <button type="button" onClick={()=>setWhatsappProvider("gupshup")} className={"rounded-xl border p-3 text-sm font-bold "+(whatsappProvider==="gupshup"?"border-emerald-300 bg-emerald-50 text-emerald-800":"border-slate-200 text-slate-600")}>Gupshup API</button>
+     <button type="button" onClick={()=>setWhatsappProvider("meta")} className={"rounded-xl border p-3 text-sm font-bold "+(whatsappProvider==="meta"?"border-emerald-300 bg-emerald-50 text-emerald-800":"border-slate-200 text-slate-600")}>Meta Cloud API</button>
+    </div>
+    {whatsappProvider==="gupshup"?<form onSubmit={saveGupshup} className="mt-4 space-y-4">
+     <div className="rounded-xl border border-emerald-100 bg-emerald-50 p-3 text-sm leading-6 text-emerald-900">أدخل بيانات تطبيق Gupshup الخاص بالشركة. تحفظ المفاتيح في الخادم فقط ولا تُعاد إلى المتصفح بعد الحفظ.</div>
+     <div><label className="mb-1.5 block text-sm font-semibold text-slate-700">اسم التطبيق في Gupshup</label><input required maxLength={128} className="field" value={gupshupAppName} onChange={e=>setGupshupAppName(e.target.value)} placeholder="MyBusinessApp"/></div>
+     <div><label className="mb-1.5 block text-sm font-semibold text-slate-700">رقم واتساب المرسل بصيغة دولية</label><input required dir="ltr" className="field" value={sourcePhone} onChange={e=>setSourcePhone(e.target.value)} placeholder="+9677XXXXXXXX"/></div>
+     <div><label className="mb-1.5 block text-sm font-semibold text-slate-700">Gupshup API Key</label><input required type="password" autoComplete="new-password" className="field" value={gupshupApiKey} onChange={e=>setGupshupApiKey(e.target.value)} placeholder="أدخل مفتاح API"/></div>
+     <div><div className="mb-1.5 flex items-center justify-between gap-2"><label className="text-sm font-semibold text-slate-700">Webhook Secret</label><button type="button" onClick={generateWebhookSecret} className="text-xs font-bold text-emerald-700">إنشاء رمز آمن</button></div><input required minLength={24} maxLength={256} dir="ltr" className="field" value={webhookSecret} onChange={e=>setWebhookSecret(e.target.value)} placeholder="رمز عشوائي لا يقل عن 24 حرفاً"/></div>
+     <button disabled={busy} className="btn-primary w-full">{busy?"جارٍ حفظ بيانات Gupshup…":"حفظ وربط Gupshup"}</button>
+     {webhookUrl&&<div className="rounded-xl border border-slate-200 bg-slate-50 p-3"><div className="text-sm font-bold">رابط استقبال Webhook</div><code dir="ltr" className="mt-2 block break-all rounded-lg bg-white p-3 text-xs">{webhookUrl}</code><button type="button" onClick={()=>void copyWebhookUrl()} className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold"><Copy size={15}/>نسخ الرابط</button><p className="mt-2 text-xs leading-5 text-slate-500">أضف هذا الرابط في إعدادات Webhook لتطبيق Gupshup. يجب أن يحتوي الرابط على secret الذي أدخلته.</p></div>}
+    </form>:<>
+     <WhatsAppEmbeddedSignup supabase={supabase} tenantId={tenantId} onConnected={()=>{void load();setNotice("تم ربط حساب WhatsApp Business والتحقق من الرقم عبر Meta.");}}/>
+     <div className="mt-4 flex items-start gap-3 rounded-xl border border-sky-100 bg-sky-50 p-4 text-sm leading-6 text-sky-900"><ShieldCheck size={18} className="mt-0.5 shrink-0"/><p>سيطلب Meta منك تسجيل الدخول والموافقة على مشاركة حساب WhatsApp Business مع Sello. لن نطلب منك مشاركة كلمة مرور Meta أو Access Token.</p></div>
+    </>}
+   </>:<div className="mt-4 flex items-start gap-3 rounded-xl border border-sky-100 bg-sky-50 p-4 text-sm leading-6 text-sky-900"><ShieldCheck size={18} className="mt-0.5 shrink-0"/><p>يتم إعداد مزود البريد من خادم Sello مع حماية بيانات الاعتماد.</p></div>}
   </section>}
 
   {notice&&<div className="flex items-center gap-2 rounded-xl border border-emerald-100 bg-emerald-50 p-3 text-sm text-emerald-800"><CheckCircle2 size={17}/>{notice}</div>}
