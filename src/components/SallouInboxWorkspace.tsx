@@ -47,7 +47,7 @@ export function SallouInboxWorkspace({supabase,tenantId,tenantName}:{supabase:an
   if(result.error)throw result.error;
   const rows=result.data||[];
   setConversations(rows);
-  setSelected(current=>current?(rows.find((x:any)=>x.id===current.id)||null):null);
+  setSelected((current:Conversation|null)=>current?(rows.find((x:any)=>x.id===current.id)||null):null);
  },[supabase,tenantId,platform]);
  const reloadMessages=useCallback(async(id:string)=>{
   const result=await supabase.from("messages").select("id,body,direction,sender_type,sender_mode,created_at,status,message_category,billed_cost,currency_code,media_url").eq("tenant_id",tenantId).eq("conversation_id",id).order("created_at",{ascending:true}).limit(250);
