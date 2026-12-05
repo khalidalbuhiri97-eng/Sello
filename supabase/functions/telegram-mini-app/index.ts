@@ -128,7 +128,9 @@ Deno.serve(async (req: Request) => {
     if (channelError) throw channelError;
     if (!channel) return json({ error: "رابط الشركة غير نشط أو لم يعد صالحاً." }, 404);
     const tenant = await getTenant(db, channel.tenant_id);
-    if (!tenant?.is_active) return json({ error: "هذه الشركة غير متاحة حالياً." }, 404);
+    const { data: tenantState, error: tenantStateError } = await db.from("tenants").select("is_active").eq("id", channel.tenant_id).maybeSingle();
+    if (tenantStateError) throw tenantStateError;
+    if (!tenantState?.is_active) return json({ error: "هذه الشركة غير متاحة حالياً." }, 404);
 
     const userId = String(user.id);
     if (action === "send") {
