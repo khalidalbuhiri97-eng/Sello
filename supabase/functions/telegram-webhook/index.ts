@@ -32,11 +32,11 @@ function telegramJson(body: unknown, status = 200): Response {
   });
 }
 
-async function telegramSend(token: string, chatId: string, text: string) {
+async function telegramSend(token: string, chatId: string, text: string, replyMarkup?: any) {
   const response = await fetch(`${TELEGRAM_API}/bot${token}/sendMessage`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ chat_id: chatId, text, disable_web_page_preview: true }),
+    body: JSON.stringify({ chat_id: chatId, text, disable_web_page_preview: true, ...(replyMarkup ? { reply_markup: replyMarkup } : {}) }),
   });
   const result = await response.json().catch(() => ({}));
   if (!response.ok || result.ok !== true) {
@@ -45,11 +45,11 @@ async function telegramSend(token: string, chatId: string, text: string) {
   return result;
 }
 
-async function telegramSendPhoto(token: string, chatId: string, photoUrl: string) {
+async function telegramSendPhoto(token: string, chatId: string, photoUrl: string, caption?: string, replyMarkup?: any) {
   const response = await fetch(`${TELEGRAM_API}/bot${token}/sendPhoto`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ chat_id: chatId, photo: photoUrl }),
+    body: JSON.stringify({ chat_id: chatId, photo: photoUrl, ...(caption ? { caption: caption.slice(0, 1024) } : {}), ...(replyMarkup ? { reply_markup: replyMarkup } : {}) }),
   });
   const result = await response.json().catch(() => ({}));
   if (!response.ok || result.ok !== true) throw new Error(result.description || "Telegram sendPhoto failed");
@@ -82,14 +82,20 @@ async function handleCommand(
   const sectionLink = (section: string) => appUrl ? dashboardUrl(appUrl, section) : "";
 
   if (command === "start") {
-    const companyGreeting = String(channel.telegram_welcome_message || "").trim();
-    const avatarUrl = String(channel.avatar_url || "").trim();
-    if (/^https?:\/\//i.test(avatarUrl)) {
-      try { await telegramSendPhoto(token, chatId, avatarUrl); }
-      catch (error) { console.error("Company Telegram logo delivery failed", error); }
+    const companyGreeting = String(tenant.welcome_message || channel.telegram_welcome_message || "").trim();
+    const botName = String(tenant.bot_display_name || tenant.bot_agent_name || tenant.assistant_name || tenantName).trim();
+    const photoUrl = String(tenant.bot_bg_url || tenant.logo_url || tenant.brand_logo_url || channel.avatar_url || "").trim();
+    const caption = "مرحباً بك في " + tenantName + " 🌿\n" + botName + "\n\n" + (companyGreeting || "يسعدنا استقبال استفسارك. أخبرنا كيف يمكننا مساعدتك اليوم؟");
+    const keyboard = { inline_keyboard: [
+      [{ text: "📦 استعراض الأنظمة والمنتجات", callback_data: "company_catalog" }],
+      [{ text: "💰 طلب عرض سعر", callback_data: "company_quote" }],
+      [{ text: "📞 تواصل مباشر مع الإدارة", callback_data: "company_contact" }],
+    ] };
+    if (/^https?:\/\//i.test(photoUrl)) {
+      try { await telegramSendPhoto(token, chatId, photoUrl, caption, keyboard); return; }
+      catch (error) { console.error("Company Telegram welcome photo delivery failed; sending text fallback", error); }
     }
-    await telegramSend(token, chatId,
-      companyGreeting || `مرحباً بك في ${tenantName}.\nيسعدنا استقبال استفساراتك حول المنتجات والخدمات.\nأرسل سؤالك هنا أو استخدم /help لمعرفة طريقة الاستخدام.`);
+    await telegramSend(token, chatId, caption, keyboard);
     return;
   }
   if (command === "help") {
@@ -281,10 +287,20 @@ Deno.serve(async (req: Request) => {
     const startMatch = messageText.match(/^\/start(?:@[a-z0-9_]+)?(?:\s+([A-Za-z0-9_-]{1,64}))?/i);
     const startKey = startMatch?.[1] || "";
     if (startKey) {
-      const target = await db.from("tenant_channels")
+      let target = await db.from("tenant_channels")
         .select("id,tenant_id,display_name,avatar_url,is_active,connection_status,telegram_start_key,telegram_welcome_message,telegram_bot_username")
         .eq("platform", "telegram").eq("telegram_start_key", startKey).eq("is_active", true).maybeSingle();
       if (target.error) throw target.error;
+      if (!target.data) {
+        const alias = startKey.replace(/^workspace-/i, "");
+        const aliasTenant = await db.from("tenants").select("id").eq("telegram_store_code", alias).maybeSingle();
+        if (aliasTenant.error) throw aliasTenant.error;
+        if (aliasTenant.data?.id) {
+          const aliasChannel = await db.from("tenant_channels").select("id,tenant_id,display_name,avatar_url,is_active,connection_status,telegram_start_key,telegram_welcome_message,telegram_bot_username").eq("tenant_id", aliasTenant.data.id).eq("platform", "telegram").eq("is_active", true).maybeSingle();
+          if (aliasChannel.error) throw aliasChannel.error;
+          target = { ...target, data: aliasChannel.data };
+        }
+      }
       if (target.data) {
         const savedRoute = await db.rpc("telegram_upsert_chat_route", {
           p_telegram_chat_id: chatId,
@@ -363,7 +379,7 @@ Deno.serve(async (req: Request) => {
     );
 
     if (command) {
-      await handleCommand(db, channel.telegram_bot_token, chatId, command, channelState.data, tenant.name || "الشركة");
+      await handleCommand(db, channel.telegram_bot_token, chatId, command, channelState.data, tenant.name || "الشركة", tenant);
       return telegramJson({ ok: true, command });
     }
 
