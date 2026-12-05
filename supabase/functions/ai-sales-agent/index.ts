@@ -158,7 +158,7 @@ Deno.serve(async (req: Request) => {
     ].join("\n\n");
 
     const contents: any[] = [{ role: "user", parts: [{ text: prompt }] }];
-    const model = Deno.env.get("GEMINI_SALES_MODEL") || "gemini-2.5-flash";
+    const model = Deno.env.get("GEMINI_SALES_MODEL") || Deno.env.get("GEMINI_MODEL") || "gemini-2.5-flash";
     let reply = "";
     let quote: any = null;
     let escalationRequired = false;
