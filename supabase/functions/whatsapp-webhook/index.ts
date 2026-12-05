@@ -14,7 +14,7 @@ function normalizeHubPhone(value:string){
  return digits?("+"+digits):"";
 }
 function extractStoreCode(text:string):string|null{
- const match=text.trim().match(/(?:^|\\s)(?:start_)?(store_[a-z0-9]{6,20}|متجر[_-]?[a-z0-9]{6,20})(?:$|\\s)/i);
+ const match=text.trim().match(/^(?:start_)?(store_[a-z0-9]{6,20}|متجر[_-]?[a-z0-9]{6,20})$/i);
  if(!match)return null;
  const raw=String(match[1]||"").toLowerCase();
  if(raw.startsWith("store_"))return raw;
@@ -37,7 +37,7 @@ async function sendUnroutedHubMessage(phone:string,text:string){
  const version=Deno.env.get("WHATSAPP_GRAPH_API_VERSION")||"v26.0";
  const response=await fetch("https://graph.facebook.com/"+version+"/"+phoneId+"/messages",{
   method:"POST",headers:{Authorization:"Bearer "+accessToken,"Content-Type":"application/json"},
-  body:JSON.stringify({messaging_product:"whatsapp",to:phone.replace(/^\\+/,""),type:"text",text:{body}})
+  body:JSON.stringify({messaging_product:"whatsapp",to:(phone.startsWith("+")?phone.slice(1):phone),type:"text",text:{body}})
  });
  const result=await response.json().catch(()=>({}));
  if(!response.ok)throw new Error(result?.error?.message||"Meta Hub send failed");
@@ -85,7 +85,7 @@ async function processHubInbound(db:any,external:string,providerId:string,m:any,
   const greeting=String(tenant.welcome_message||"").trim()||
    ("يا هلا بك في "+String(tenant.name||"متجرنا")+" 🌷 يسعدنا وجودك معنا. كيف نقدر نساعدك اليوم؟");
   const logo=String(tenant.logo_url||tenant.brand_logo_url||"").trim();
-  if(/^https:\\/\\//i.test(logo)){
+  if(logo.toLowerCase().startsWith("https://")){
    try{await sendOutboundImage(db,channel,external,logo,greeting,{...conversation,last_inbound_at:new Date().toISOString()},lead,"automatic","hub-welcome:"+providerId);}
    catch(error){console.error("Hub logo welcome failed; sending text",error);await sendOutbound(db,channel,"whatsapp",external,greeting,conversation,lead,"automatic","service","hub-welcome-text:"+providerId);}
   }else{
