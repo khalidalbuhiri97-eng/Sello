@@ -39,9 +39,8 @@ function AuthScreen() {
         const {data,error}=await supabase.auth.signUp({email,password,options:{data:{full_name:name}}});
         if(error)throw error;
         setNotice(data.session?'تم إنشاء الحساب.':'تم إنشاء الحساب. تحقق من بريدك الإلكتروني لتأكيده ثم سجّل الدخول.');
-        if(data.session) location.reload();
       } else if(mode==='signin'){
-        const {error}=await supabase.auth.signInWithPassword({email,password}); if(error)throw error; location.reload();
+        const {error}=await supabase.auth.signInWithPassword({email,password}); if(error)throw error;
       } else {
         const {error}=await supabase.auth.resetPasswordForEmail(email,{redirectTo:location.origin}); if(error)throw error;
         setNotice('أرسلنا رابط استعادة كلمة المرور إلى بريدك إذا كان الحساب موجوداً.');
@@ -95,9 +94,23 @@ function App() {
   const [theme,setTheme]=useState<'light'|'dark'>(()=>localStorage.getItem('sello-theme')==='dark'?'dark':'light');
   useEffect(()=>{document.documentElement.classList.toggle('dark',theme==='dark');localStorage.setItem('sello-theme',theme);},[theme]);
 
-  useEffect(()=>{if(!supabase){setAuthLoading(false);return;}let mounted=true;
-    supabase.auth.getSession().then(({data})=>{if(mounted){setSession(data.session);setAuthLoading(false);}});
-    const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,s)=>{setSession(s);setAuthLoading(false);});
+  useEffect(()=>{if(!supabase){setAuthLoading(false);return;}let mounted=true;let authEventReceived=false;
+    const {data:{subscription}}=supabase.auth.onAuthStateChange((event,nextSession)=>{
+      authEventReceived=true;
+      // Token refresh is handled internally by Supabase. It must not restart
+      // workspace bootstrap or replace the authenticated application tree.
+      if(event==='TOKEN_REFRESHED')return;
+      setSession(nextSession);
+      setAuthLoading(false);
+    });
+    supabase.auth.getSession().then(({data,error})=>{
+      if(!mounted||authEventReceived)return;
+      setSession(data.session);
+      setAuthLoading(false);
+      if(error)setNotice('تعذر استعادة جلسة الدخول. حاول تحديث الصفحة مرة واحدة.');
+    }).catch(()=>{
+      if(mounted&&!authEventReceived){setSession(null);setAuthLoading(false);}
+    });
     return()=>{mounted=false;subscription.unsubscribe();};
   },[]);
 
@@ -127,14 +140,11 @@ function App() {
     }catch(e){setNotice(e instanceof Error?e.message:'تعذر تحميل مساحة العمل.');setTenant(null);}
     finally{setTenantLoading(false);}
   },[session?.user?.id]);
-  useEffect(()=>{if(session)loadTenant();else{setTenant(null);setTenantLoading(false);}},[session,loadTenant]);
-  useEffect(()=>{let alive=true;if(!session||!supabase){setIsPlatformAdmin(false);setIsSuperAdmin(false);setPlatformPermissions([]);return;}
-    Promise.all([supabase.rpc('current_user_is_platform_admin'),supabase.rpc('current_user_is_platform_delegate'),supabase.rpc('current_user_platform_permissions')]).then(([root,delegate,permissions]:any[])=>{
-      if(!alive)return;const isRoot=!root.error&&root.data===true;const isDelegate=!delegate.error&&delegate.data===true;
-      setIsSuperAdmin(isRoot);setIsPlatformAdmin(isRoot||isDelegate);setPlatformPermissions(!permissions.error&&Array.isArray(permissions.data)?permissions.data:[]);
-    });
-    return()=>{alive=false;};
-  },[session?.user?.id]);
+  const authenticatedUserId=session?.user?.id??null;
+  useEffect(()=>{
+    if(authenticatedUserId){void loadTenant();}
+    else{setTenant(null);setTenantRole(null);setTenantLoading(false);}
+  },[authenticatedUserId,loadTenant]);
 
   const refresh=useCallback(async()=>{
     if(!supabase||!tenant)return;setLoading(true);
