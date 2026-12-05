@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity, ArrowDownLeft, ArrowUpRight, Bot, Boxes, Building2, Check,
   ChevronDown, CircleDollarSign, CreditCard, FileSpreadsheet, FileText, BookOpen, Globe2, LayoutDashboard,
@@ -81,7 +81,7 @@ function Onboarding({onCreated}:{onCreated:()=>void}) {
 function DashboardApp() {
   const [session,setSession]=useState<any>(null);const [authLoading,setAuthLoading]=useState(true);
   const [tenant,setTenant]=useState<Tenant|null>(null);const [tenantRole,setTenantRole]=useState<string|null>(null);const [tenantLoading,setTenantLoading]=useState(true);
-  const [tab,setTab]=useState<Tab>('overview');const [mobileMoreOpen,setMobileMoreOpen]=useState(false);const [isPlatformAdmin,setIsPlatformAdmin]=useState(false);const [isSuperAdmin,setIsSuperAdmin]=useState(false);const [platformPermissions,setPlatformPermissions]=useState<string[]>([]);const [language,setLanguage]=useState<'ar'|'en'>('ar');
+  const [tab,setTab]=useState<Tab>('overview');const tabRestoredForUser=useRef<string|null>(null);const [mobileMoreOpen,setMobileMoreOpen]=useState(false);const [isPlatformAdmin,setIsPlatformAdmin]=useState(false);const [isSuperAdmin,setIsSuperAdmin]=useState(false);const [platformPermissions,setPlatformPermissions]=useState<string[]>([]);const [language,setLanguage]=useState<'ar'|'en'>('ar');
   const [products,setProducts]=useState<Product[]>([]);const [leads,setLeads]=useState<Lead[]>([]);const [conversations,setConversations]=useState<Conversation[]>([]);
   const [plans,setPlans]=useState<Plan[]>([]);const [subscription,setSubscription]=useState<any>(null);
   const [messages,setMessages]=useState<Message[]>([]);const [activeLead,setActiveLead]=useState<Lead|null>(null);
@@ -98,9 +98,9 @@ function DashboardApp() {
 
   useEffect(()=>{if(!supabase){setAuthLoading(false);return;}let mounted=true;let authEventReceived=false;
     const {data:{subscription}}=supabase.auth.onAuthStateChange((event,nextSession)=>{
-      // Token refresh is handled internally by Supabase. It must not restart
-      // workspace bootstrap or replace the authenticated application tree.
-      if(event==='TOKEN_REFRESHED')return;
+      // Keep the in-memory session aligned with Supabase after refresh.
+      // Workspace bootstrap is keyed by user id, so token rotation does not
+      // remount the dashboard or reset the active workspace tab.
       authEventReceived=true;
       setSession(nextSession);
       setAuthLoading(false);
@@ -143,6 +143,19 @@ function DashboardApp() {
     finally{setTenantLoading(false);}
   },[session?.user?.id]);
   const authenticatedUserId=session?.user?.id??null;
+  useEffect(()=>{
+    if(!authenticatedUserId){tabRestoredForUser.current=null;setTab('overview');return;}
+    if(tabRestoredForUser.current===authenticatedUserId)return;
+    const key='sello:last-tab:'+authenticatedUserId;
+    const saved=localStorage.getItem(key) as Tab|null;
+    const allowed:Tab[]=['overview','conversations','whatsapp','telegram','bot-customize','channels','catalog','leads','settings','billing','invoices','quotes','knowledge','team','platform-admin'];
+    tabRestoredForUser.current=authenticatedUserId;
+    if(saved&&allowed.includes(saved))setTab(saved);
+  },[authenticatedUserId,tab]);
+  useEffect(()=>{
+    if(!authenticatedUserId||tabRestoredForUser.current!==authenticatedUserId)return;
+    localStorage.setItem('sello:last-tab:'+authenticatedUserId,tab);
+  },[authenticatedUserId,tab]);
   useEffect(()=>{
     if(authenticatedUserId){void loadTenant();}
     else{setTenant(null);setTenantRole(null);setTenantLoading(false);}
