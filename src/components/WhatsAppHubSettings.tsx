@@ -3,7 +3,7 @@ import {AlertCircle,CheckCircle2,Copy,Loader2,Printer,RefreshCw,Upload,Image as 
 
 type Profile={name:string;store_code:string;owner_phone:string;logo_url:string;welcome_message:string};
 type Quota={monthly_quota:number;used_count:number;reset_at:string|null};
-export function WhatsAppHubSettings({supabase,tenantId}:{supabase:any;tenantId:string}){
+export function WhatsAppHubSettings({supabase,tenantId,onConfiguredChange}:{supabase:any;tenantId:string;onConfiguredChange?:(configured:boolean)=>void}){
  const [profile,setProfile]=useState<Profile>({name:"",store_code:"",owner_phone:"",logo_url:"",welcome_message:""});
  const [hubNumber,setHubNumber]=useState("");
  const [configured,setConfigured]=useState(false);
@@ -23,10 +23,11 @@ export function WhatsAppHubSettings({supabase,tenantId}:{supabase:any;tenantId:s
    setProfile({name:t.name||"",store_code:t.store_code||"",owner_phone:t.owner_phone||"",logo_url:t.logo_url||t.brand_logo_url||"",welcome_message:t.welcome_message||""});
    setHubNumber(String(data?.hub?.display_number||""));
    setConfigured(data?.hub?.configured===true);
+   onConfiguredChange?.(data?.hub?.configured===true);
    setQuota({monthly_quota:Number(data?.quota?.monthly_quota||0),used_count:Number(data?.quota?.used_count||0),reset_at:data?.quota?.reset_at||null});
   }catch(e){setError(e instanceof Error?e.message:"تعذر تحميل إعدادات بوابة واتساب.");}
   finally{setLoading(false);}
- },[supabase,tenantId]);
+ },[supabase,tenantId,onConfiguredChange]);
  useEffect(()=>{void load();},[load]);
  const digits=useMemo(()=>hubNumber.replace(/\D/g,""),[hubNumber]);
  const waLink=useMemo(()=>configured&&digits&&profile.store_code?"https://wa.me/"+digits+"?text="+encodeURIComponent("start_"+profile.store_code):"",[configured,digits,profile.store_code]);
