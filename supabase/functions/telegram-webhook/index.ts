@@ -265,13 +265,14 @@ Deno.serve(async (req: Request) => {
     return telegramJson({ ok: true, ignored: true });
   }
 
-  const message: TelegramMessage | undefined = payload?.message || payload?.edited_message;
+  const callbackQuery: any = payload?.callback_query;
+  const message: TelegramMessage | undefined = payload?.message || payload?.edited_message || callbackQuery?.message;
   if (!message?.chat?.id) return telegramJson({ ok: true, ignored: true });
   if (message.chat.type && message.chat.type !== "private") return telegramJson({ ok: true, ignored: true, reason: "private_chat_only" });
 
   const chatId = String(message.chat.id);
-  const messageText = String(message.text || message.caption || "").trim();
-  const telegramUser = message.from || {};
+  const messageText = String(callbackQuery?.data || message.text || message.caption || "").trim();
+  const telegramUser = callbackQuery?.from || message.from || {};
 
   try {
     const db = adminClient();
@@ -359,7 +360,7 @@ Deno.serve(async (req: Request) => {
     const command = commandOf(message);
     const from = message.from || {};
     const externalId = String(from.id || chatId);
-    const providerId = chatId + ":" + String(message.message_id || payload.update_id || "");
+    const providerId = callbackQuery ? "callback:" + String(callbackQuery.id || payload.update_id || "") : chatId + ":" + String(message.message_id || payload.update_id || "");
     const incomingText = messageText;
     const displayName = [from.first_name, from.last_name].filter(Boolean).join(" ") || null;
 
@@ -374,10 +375,34 @@ Deno.serve(async (req: Request) => {
 
     await saveInbound(
       db, channel, "telegram", conversation, lead, chatId,
-      incomingText || (message.photo || message.document ? "وصل مرفق عبر تيليجرام" : "رسالة تيليجرام"),
+      incomingText || (message.photo || message.document ? "وصل مرفق عبر تيليجرام" : callbackQuery ? "تفاعل مع زر البوت" : "رسالة تيليجرام"),
       providerId, { message, update_id: payload.update_id },
     );
 
+    if (callbackQuery) {
+      await fetch(TELEGRAM_API + "/bot" + channel.telegram_bot_token + "/answerCallbackQuery", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ callback_query_id: callbackQuery.id }),
+      }).catch((error) => console.error("Telegram callback acknowledgement failed", error));
+      const action = String(callbackQuery.data || "");
+      let reply = "";
+      if (action === "company_catalog") {
+        const catalog = await db.from("tenant_catalog_items").select("title,description,price,currency_code").eq("tenant_id", channel.tenant_id).eq("is_active", true).order("created_at", { ascending: true }).limit(10);
+        if (catalog.error) throw catalog.error;
+        reply = catalog.data?.length
+          ? "📦 أنظمة وخدمات " + tenant.name + "\n\n" + catalog.data.map((item: any, index: number) => (index + 1) + ". " + item.title + "\n" + String(item.description || "").slice(0, 350) + (item.price != null ? "\nالسعر المسجل: " + item.price + " " + String(item.currency_code || "") : "")).join("\n\n") + "\n\nأي نظام تحب نتوسع في شرحه؟"
+          : "أهلاً بك! أرسل لنا نوع نشاطك التجاري وسنساعدك في اختيار النظام المناسب.";
+      } else if (action === "company_quote") {
+        reply = "يسعدنا تجهيز عرض سعر مناسب لك 💚 ما نوع نشاطك التجاري، وكم عدد الفروع ونقاط البيع لديك؟";
+      } else if (action === "company_contact") {
+        const digits = String(tenant.owner_phone || "").replace(/\D/g, "");
+        reply = digits.length >= 8 ? "للتواصل المباشر مع إدارة " + tenant.name + ": https://wa.me/" + digits : "أرسل لنا رقمك وملخص طلبك، وسنرتب إحالتك إلى إدارة الشركة.";
+      } else {
+        reply = "وصل اختيارك. كيف نقدر نساعدك؟";
+      }
+      await sendOutbound(db, channel, "telegram", chatId, reply, conversation, lead, "automatic", "service", "telegram-button:" + providerId);
+      return telegramJson({ ok: true, callback: action });
+    }
     if (command) {
       await handleCommand(db, channel.telegram_bot_token, chatId, command, channelState.data, tenant.name || "الشركة", tenant);
       return telegramJson({ ok: true, command });
