@@ -284,8 +284,8 @@ Deno.serve(async (req: Request) => {
     const received = req.headers.get("x-telegram-bot-api-secret-token") || "";
     if (!equalSecret(received, String(central.webhook_secret))) return telegramJson({ ok: false }, 401);
     // Keep callback_query enabled for the welcome-card buttons without dropping queued updates.
-    if (/^\\/start(?:@|\\s|$)/i.test(messageText)) {
-      const supabaseUrl = String(Deno.env.get("SUPABASE_URL") || "").replace(/\\/$/, "");
+    if (messageText.toLowerCase().startsWith("/start")) {
+      const rawSupabaseUrl = String(Deno.env.get("SUPABASE_URL") || "");\n      const supabaseUrl = rawSupabaseUrl.endsWith("/") ? rawSupabaseUrl.slice(0, -1) : rawSupabaseUrl;
       if (supabaseUrl) {
         const registration = await fetch(TELEGRAM_API + "/bot" + central.bot_token + "/setWebhook", {
           method: "POST", headers: { "Content-Type": "application/json" },
