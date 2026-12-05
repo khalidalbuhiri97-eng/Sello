@@ -62,9 +62,8 @@ Deno.serve(async (req: Request) => {
 
   const inboundMessage = String(body?.message || messages?.find((m: any) => m.direction === "inbound")?.body || "").trim();
   if (!inboundMessage) return jsonResponse({ error: "No customer message was supplied or found." }, 400);
-  if (conversation?.is_human_takeover && !body?.force_ai) {
-    return jsonResponse({ ok: true, human_takeover: true, reply: null, message: "This conversation is assigned to a human." });
-  }
+  // Employee participation is collaborative, not an AI pause. Only auto_reply_enabled
+  // is the explicit automation switch; staff messages remain part of conversation history.
 
   const idempotencyKey = String(body?.idempotency_key || ("manual:" + crypto.randomUUID()));
   const reservation = await admin.rpc("check_and_consume_quota", {
