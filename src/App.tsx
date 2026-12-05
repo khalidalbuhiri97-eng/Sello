@@ -16,6 +16,7 @@ import { CatalogAndDynamicFieldsManager } from './components/CatalogAndDynamicFi
 import { TeamMembersPanel } from './components/TeamMembersPanel';
 import { CompanyIdentityPanel } from './components/CompanyIdentityPanel';
 import { TelegramBotStudio } from './components/TelegramBotStudio';
+import { TelegramMiniApp } from './components/TelegramMiniApp';
 
 type Tenant = { id:string; name:string; slug:string; currency_code:string; max_discount_percent:number; reply_style:string; custom_reply_instructions:string|null; is_active:boolean; industry?:string; tone?:string; payment_terms?:string; delivery_terms?:string; default_tax_percent?:number };
 type Product = { id:string; tenant_id:string; name:string; sku:string|null; description:string|null; item_type:string; unit:string; unit_price:number; currency_code:string; is_available:boolean };
@@ -77,7 +78,7 @@ function Onboarding({onCreated}:{onCreated:()=>void}) {
   return <div className="min-h-screen bg-[#f6f8f7] flex items-center justify-center p-4" dir="rtl"><div className="w-full max-w-xl bg-white rounded-3xl border border-slate-200 p-8 shadow-sm"><div className="w-14 h-14 rounded-2xl bg-emerald-50 text-emerald-700 grid place-items-center mb-5"><Building2/></div><h1 className="text-2xl font-black">أنشئ مساحة عملك الأولى</h1><p className="text-slate-500 mt-2">سننشئ شركتك ونربط حسابك بها كمالك. يمكنك إضافة أعضاء الفريق لاحقاً.</p><form onSubmit={create} className="mt-7 space-y-4"><div><label className="text-sm font-semibold">اسم الشركة أو المتجر</label><input required minLength={2} maxLength={160} value={name} onChange={e=>setName(e.target.value)} className="field mt-1" placeholder="مثال: متجر النخبة"/></div><div><label className="text-sm font-semibold">العملة الأساسية</label><select value={currency} onChange={e=>setCurrency(e.target.value)} className="field mt-1"><option value="USD">USD — دولار أمريكي</option><option value="SAR">SAR — ريال سعودي</option><option value="YER">YER — ريال يمني</option><option value="AED">AED — درهم إماراتي</option><option value="EGP">EGP — جنيه مصري</option><option value="EUR">EUR — يورو</option></select></div>{error&&<p className="text-sm text-red-600">{error}</p>}<button disabled={busy} className="btn-primary w-full">{busy?<Loader2 className="animate-spin"/>:<Plus size={18}/>}إنشاء مساحة العمل</button></form></div></div>;
 }
 
-function App() {
+function DashboardApp() {
   const [session,setSession]=useState<any>(null);const [authLoading,setAuthLoading]=useState(true);
   const [tenant,setTenant]=useState<Tenant|null>(null);const [tenantRole,setTenantRole]=useState<string|null>(null);const [tenantLoading,setTenantLoading]=useState(true);
   const [tab,setTab]=useState<Tab>('overview');const [mobileMoreOpen,setMobileMoreOpen]=useState(false);const [isPlatformAdmin,setIsPlatformAdmin]=useState(false);const [isSuperAdmin,setIsSuperAdmin]=useState(false);const [platformPermissions,setPlatformPermissions]=useState<string[]>([]);const [language,setLanguage]=useState<'ar'|'en'>('ar');
@@ -310,4 +311,9 @@ function App() {
     {leadOpen&&<div className="modal-backdrop"><form onSubmit={createLead} className="modal"><div className="flex justify-between items-center"><h3 className="font-bold text-lg">إضافة عميل محتمل</h3><button type="button" onClick={()=>setLeadOpen(false)}><X/></button></div><div><label className="label">اسم العميل</label><input className="field mt-1" value={leadForm.full_name} onChange={e=>setLeadForm({...leadForm,full_name:e.target.value})}/></div><div><label className="label">رقم الهاتف بصيغة دولية</label><input required className="field mt-1" dir="ltr" placeholder="+967..." value={leadForm.phone_e164} onChange={e=>setLeadForm({...leadForm,phone_e164:e.target.value})}/></div><div><label className="label">البريد (اختياري)</label><input type="email" className="field mt-1" value={leadForm.email} onChange={e=>setLeadForm({...leadForm,email:e.target.value})}/></div><button className="btn-primary w-full">حفظ العميل</button></form></div>}
   </div>;
 }
+function App() {
+  if (window.location.pathname.replace(/\\/+$/, '') === '/telegram-mini') return <TelegramMiniApp />;
+  return <DashboardApp />;
+}
+
 export default App;
