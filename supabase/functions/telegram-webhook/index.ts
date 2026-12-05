@@ -283,6 +283,22 @@ Deno.serve(async (req: Request) => {
     }
     const received = req.headers.get("x-telegram-bot-api-secret-token") || "";
     if (!equalSecret(received, String(central.webhook_secret))) return telegramJson({ ok: false }, 401);
+    // Keep callback_query enabled for the welcome-card buttons without dropping queued updates.
+    if (/^\\/start(?:@|\\s|$)/i.test(messageText)) {
+      const supabaseUrl = String(Deno.env.get("SUPABASE_URL") || "").replace(/\\/$/, "");
+      if (supabaseUrl) {
+        const registration = await fetch(TELEGRAM_API + "/bot" + central.bot_token + "/setWebhook", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            url: supabaseUrl + "/functions/v1/telegram-webhook",
+            secret_token: central.webhook_secret,
+            allowed_updates: ["message", "edited_message", "callback_query"],
+            drop_pending_updates: false,
+          }),
+        });
+        if (!registration.ok) console.warn("Telegram callback update registration failed", registration.status);
+      }
+    }
 
     let route: any = null;
     const startMatch = messageText.match(/^\/start(?:@[a-z0-9_]+)?(?:\s+([A-Za-z0-9_-]{1,64}))?/i);
