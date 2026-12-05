@@ -163,7 +163,7 @@ export function SallouInboxWorkspace({supabase,tenantId,tenantName}:{supabase:an
   setBusy(false);
  };
  const windowOpen=selected?.last_inbound_at?Date.now()-new Date(selected.last_inbound_at).getTime()<24*60*60*1000:false;
- return <div className={selected?"fixed inset-0 z-50 flex h-[100dvh] w-full flex-col overflow-hidden bg-white":"space-y-4"} dir="rtl">
+ return <div className={selected?"fixed inset-0 z-50 flex h-[100dvh] w-full flex-col overflow-hidden bg-white pt-[env(safe-area-inset-top)]":"space-y-4"} dir="rtl">
   {!selected&&<div className="rounded-2xl border border-slate-200 bg-white p-3 sm:p-4 shadow-sm">
    <div className="flex items-center justify-between gap-3 mb-3">
     <div><div className="text-xs text-slate-400">صندوق الوارد الموحد</div><h2 className="font-black text-lg">{tenantName}</h2></div>
@@ -211,6 +211,7 @@ export function SallouInboxWorkspace({supabase,tenantId,tenantName}:{supabase:an
       </div>
       <div className="flex shrink-0 items-center gap-2">
        <span className={"hidden sm:inline-flex text-[10px] rounded-full px-2 py-1 "+(platform!=="whatsapp"?"bg-slate-100 text-slate-600":windowOpen?"bg-emerald-50 text-emerald-700":"bg-amber-50 text-amber-700")}>{platform==="whatsapp"?(windowOpen?"نافذة 24 ساعة نشطة":"انتهت نافذة 24 ساعة"):channelMeta[platform].label}</span>
+       <span className={"hidden sm:inline-flex items-center gap-1 text-[10px] rounded-full px-2 py-1 "+(realtimeStatus==="SUBSCRIBED"?"bg-emerald-50 text-emerald-700":"bg-amber-50 text-amber-700")}><span className={"h-1.5 w-1.5 rounded-full "+(realtimeStatus==="SUBSCRIBED"?"bg-emerald-500":"bg-amber-500")}/>{realtimeStatus==="SUBSCRIBED"?"مباشر":"غير متصل"}</span>
        <button onClick={()=>setSettingsOpen(v=>!v)} className={"grid h-10 w-10 place-items-center rounded-full "+(settingsOpen?"bg-emerald-50 text-emerald-700":"hover:bg-slate-100 text-slate-600")} aria-label="إعدادات المحادثة"><Settings size={19}/></button>
       </div>
      </div>
@@ -230,7 +231,7 @@ export function SallouInboxWorkspace({supabase,tenantId,tenantName}:{supabase:an
     </>}
    </section>
   </div>}
-  <button type="button" onClick={()=>setAddLeadOpen(true)} className="fixed bottom-[calc(6rem+env(safe-area-inset-bottom))] right-5 z-30 grid h-14 w-14 place-items-center rounded-full bg-emerald-700 text-white shadow-xl shadow-emerald-900/20 transition hover:scale-105 hover:bg-emerald-800" title="إضافة عميل" aria-label="إضافة عميل"><UserPlus size={22}/></button>
+  {!selected&&<button type="button" onClick={()=>setAddLeadOpen(true)} className="fixed bottom-[calc(6rem+env(safe-area-inset-bottom))] right-5 z-30 grid h-14 w-14 place-items-center rounded-full bg-emerald-700 text-white shadow-xl shadow-emerald-900/20 transition hover:scale-105 hover:bg-emerald-800" title="إضافة عميل" aria-label="إضافة عميل"><UserPlus size={22}/></button>}
   {addLeadOpen && (
     <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/45 p-4">
       <form onSubmit={createLead} className="w-full max-w-md space-y-4 rounded-3xl bg-white p-5 shadow-2xl">
