@@ -31,7 +31,7 @@ export function PlatformAdminPanel({supabase,permissions=[],isSuperAdmin=false}:
  const [delegatePermissions,setDelegatePermissions]=useState<string[]>(["view_companies"]);
  const [showDelegateForm,setShowDelegateForm]=useState(false);
  const [companyQuery,setCompanyQuery]=useState("");
- const [waCredentials,setWaCredentials]=useState<Record<string,{phone_number_id:string;waba_id:string;access_token:string;verify_token:string}>>({});
+ const [waCredentials,setWaCredentials]=useState<Record<string,{phone_number_id:string;waba_id:string;access_token:string;verify_token:string;code_method?:"SMS"|"VOICE"}>>({});
  const [emailCredentials,setEmailCredentials]=useState<Record<string,{email_address:string;api_key:string;webhook_secret:string}>>({});
 
  const canCompanies=isSuperAdmin||permissions.includes("view_companies");
@@ -109,7 +109,7 @@ export function PlatformAdminPanel({supabase,permissions=[],isSuperAdmin=false}:
  };
  const requestWhatsAppOtp=async(c:Channel)=>{
   const form=waCredentials[c.id]||{phone_number_id:c.phone_number_id||"",waba_id:c.waba_id||"",access_token:"",verify_token:""};
-  await runAction("request_otp",{channel_id:c.id,phone_number_id:form.phone_number_id||c.phone_number_id,waba_id:form.waba_id||c.waba_id||"",code_method:"SMS",language:"en"},"تم طلب رمز التحقق من Meta.");
+  await runAction("request_otp",{channel_id:c.id,phone_number_id:form.phone_number_id||c.phone_number_id,waba_id:form.waba_id||c.waba_id||"",code_method:waCredentials[c.id]?.code_method||"SMS",language:"en"},"تم طلب رمز التحقق من Meta.");
  };
  const saveEmail=async(c:Channel)=>{
   const form=emailCredentials[c.id]||{email_address:c.email_address||"",api_key:"",webhook_secret:""};
@@ -165,6 +165,7 @@ export function PlatformAdminPanel({supabase,permissions=[],isSuperAdmin=false}:
     <div><label className="text-xs font-bold text-slate-600">WABA ID</label><input dir="ltr" className="field mt-1" value={waCredentials[c.id]?.waba_id??c.waba_id??""} onChange={e=>setWaCredentials(v=>({...v,[c.id]:{phone_number_id:v[c.id]?.phone_number_id||c.phone_number_id||"",waba_id:e.target.value,access_token:v[c.id]?.access_token||"",verify_token:v[c.id]?.verify_token||""}}))} placeholder="WhatsApp Business Account ID"/></div>
     <div><label className="text-xs font-bold text-slate-600">Meta Access Token</label><input type="password" autoComplete="new-password" dir="ltr" className="field mt-1" value={waCredentials[c.id]?.access_token||""} onChange={e=>setWaCredentials(v=>({...v,[c.id]:{phone_number_id:v[c.id]?.phone_number_id||c.phone_number_id||"",waba_id:v[c.id]?.waba_id||c.waba_id||"",access_token:e.target.value,verify_token:v[c.id]?.verify_token||""}}))} placeholder="أدخل الرمز عند الإعداد أو التدوير"/></div>
     <div className="sm:col-span-2"><label className="text-xs font-bold text-slate-600">Webhook Verify Token</label><input type="password" autoComplete="new-password" dir="ltr" className="field mt-1" value={waCredentials[c.id]?.verify_token||""} onChange={e=>setWaCredentials(v=>({...v,[c.id]:{phone_number_id:v[c.id]?.phone_number_id||c.phone_number_id||"",waba_id:v[c.id]?.waba_id||c.waba_id||"",access_token:v[c.id]?.access_token||"",verify_token:e.target.value}}))} placeholder="رمز التحقق الخاص بـ Meta"/></div>
+    <div className="sm:col-span-2"><label className="text-xs font-bold text-slate-600">طريقة إرسال رمز Meta</label><select className="field mt-1" value={waCredentials[c.id]?.code_method||"SMS"} onChange={e=>setWaCredentials(v=>({...v,[c.id]:{phone_number_id:v[c.id]?.phone_number_id||c.phone_number_id||"",waba_id:v[c.id]?.waba_id||c.waba_id||"",access_token:v[c.id]?.access_token||"",verify_token:v[c.id]?.verify_token||"",code_method:e.target.value as "SMS"|"VOICE"}}))}><option value="SMS">رسالة نصية SMS</option><option value="VOICE">مكالمة صوتية</option></select></div>
     <div className="sm:col-span-2 flex flex-wrap gap-2"><button disabled={busy||!(waCredentials[c.id]?.access_token||"").trim()||!(waCredentials[c.id]?.verify_token||"").trim()} onClick={()=>void saveWhatsApp(c)} className="btn-primary"><ShieldCheck size={16}/>حفظ بيانات Meta بأمان</button><button disabled={busy||!c.phone_number_id&&!waCredentials[c.id]?.phone_number_id||!(waCredentials[c.id]?.waba_id||c.waba_id||"").trim()} onClick={()=>void requestWhatsAppOtp(c)} className="btn-secondary">طلب رمز اعتماد الرقم</button>{c.is_active&&c.waba_id&&<button disabled={busy} onClick={()=>void runAction("subscribe_waba",{tenant_id:c.tenant_id,channel_id:c.id},"تم ربط Webhook بنجاح.")} className="btn-secondary"><RefreshCw size={15}/>إعادة ربط Webhook</button>}</div>
    </div>:<div className="grid gap-3 sm:grid-cols-2">
     <div><label className="text-xs font-bold text-slate-600">بريد المرسل المعتمد</label><input type="email" dir="ltr" className="field mt-1" value={emailCredentials[c.id]?.email_address??c.email_address??""} onChange={e=>setEmailCredentials(v=>({...v,[c.id]:{email_address:e.target.value,api_key:v[c.id]?.api_key||"",webhook_secret:v[c.id]?.webhook_secret||""}}))} placeholder="sales@company.com"/></div>
