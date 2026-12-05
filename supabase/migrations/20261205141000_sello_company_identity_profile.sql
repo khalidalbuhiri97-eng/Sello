@@ -9,9 +9,6 @@ alter table public.tenants
   add column if not exists brand_icon text not null default 'sparkles';
 
 alter table public.tenants
-  alter column assistant_name set default null;
-
-alter table public.tenants
   add constraint tenants_brand_primary_color_hex_check
     check (brand_primary_color ~ '^#[0-9A-Fa-f]{6}$'),
   add constraint tenants_brand_background_color_hex_check
