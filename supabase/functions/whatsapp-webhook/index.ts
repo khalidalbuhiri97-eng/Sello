@@ -76,7 +76,7 @@ Deno.serve(async(req)=>{
     const body=m.type==="text"?String(m.text?.body||""):String(m[m.type]?.caption||"استلمنا مرفقك. سنراجعه ونعود إليك.");
     await saveInbound(db,channel,"whatsapp",conversation,lead,external,body,providerId,m);
     processed++;
-    if((m.type==="image"||m.type==="document")){try{await processInvoiceMedia(db,channel,external,providerId,m,conversation,lead);}catch(e){console.error("WhatsApp invoice extraction failed",e);try{await sendOutbound(db,channel,"whatsapp",external,"وصل الملف لكن تعذرت معالجته. يرجى المحاولة لاحقاً أو التواصل مع المحاسب.",{...conversation,last_inbound_at:new Date().toISOString()},lead,"automatic","service","invoice-failed:"+providerId);}catch(sendError){console.error(sendError);}}}else if(m.type==="text"&&conversation.auto_reply_enabled!==false){
+    if((m.type==="image"||m.type==="document")&&!conversation.is_human_takeover&&conversation.auto_reply_enabled!==false){try{await processInvoiceMedia(db,channel,external,providerId,m,conversation,lead);}catch(e){console.error("WhatsApp invoice extraction failed",e);try{await sendOutbound(db,channel,"whatsapp",external,"وصل الملف لكن تعذرت معالجته. يرجى المحاولة لاحقاً أو التواصل مع المحاسب.",{...conversation,last_inbound_at:new Date().toISOString()},lead,"automatic","service","invoice-failed:"+providerId);}catch(sendError){console.error(sendError);}}}else if(m.type==="text"&&!conversation.is_human_takeover&&conversation.auto_reply_enabled!==false){
      try{await answerCustomer(db,channel,"whatsapp",external,body,{...conversation,last_inbound_at:new Date().toISOString()},lead,providerId);}
      catch(e){
       console.error("WhatsApp AI reply failed; escalating to team",e);
