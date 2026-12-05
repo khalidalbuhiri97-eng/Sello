@@ -81,7 +81,7 @@ function Onboarding({onCreated}:{onCreated:()=>void}) {
 function DashboardApp() {
   const [session,setSession]=useState<any>(null);const [authLoading,setAuthLoading]=useState(true);
   const [tenant,setTenant]=useState<Tenant|null>(null);const [tenantRole,setTenantRole]=useState<string|null>(null);const [tenantLoading,setTenantLoading]=useState(true);
-  const [tab,setTab]=useState<Tab>('overview');const [mobileMoreOpen,setMobileMoreOpen]=useState(false);const [isPlatformAdmin,setIsPlatformAdmin]=useState(false);const [isSuperAdmin,setIsSuperAdmin]=useState(false);const [platformPermissions,setPlatformPermissions]=useState<string[]>([]);const [language,setLanguage]=useState<'ar'|'en'>('ar');
+  const [tab,setTab]=useState<Tab>('overview');const tabRestoredForUser=useRef<string|null>(null);const [mobileMoreOpen,setMobileMoreOpen]=useState(false);const [isPlatformAdmin,setIsPlatformAdmin]=useState(false);const [isSuperAdmin,setIsSuperAdmin]=useState(false);const [platformPermissions,setPlatformPermissions]=useState<string[]>([]);const [language,setLanguage]=useState<'ar'|'en'>('ar');
   const [products,setProducts]=useState<Product[]>([]);const [leads,setLeads]=useState<Lead[]>([]);const [conversations,setConversations]=useState<Conversation[]>([]);
   const [plans,setPlans]=useState<Plan[]>([]);const [subscription,setSubscription]=useState<any>(null);
   const [messages,setMessages]=useState<Message[]>([]);const [activeLead,setActiveLead]=useState<Lead|null>(null);
