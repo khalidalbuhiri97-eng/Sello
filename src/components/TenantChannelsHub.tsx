@@ -83,7 +83,7 @@ export function TenantChannelsHub({supabase,tenantId}:{supabase:any;tenantId:str
    if(error)throw error;
    if(data?.error)throw new Error(data.error);
    setGupshupApiKey("");
-   setWebhookUrl(String(data?.webhook_url||""));
+   setWebhookUrl(String(data?.webhook_url||"")+(String(data?.webhook_url||"").includes("?")?"&":"?")+"secret="+encodeURIComponent(webhookSecret.trim()));
    await load();
    setNotice("تم حفظ بيانات Gupshup في الخادم. أضف رابط Webhook إلى إعدادات تطبيقك في Gupshup.");
   }catch(e){setError(e instanceof Error?e.message:"تعذر حفظ إعدادات Gupshup.");}
