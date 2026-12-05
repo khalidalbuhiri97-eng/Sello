@@ -5,7 +5,7 @@ Sello supports Meta Cloud API and Gupshup through the shared WhatsApp channel an
 ## Configure a tenant
 
 1. Open **قنوات شركتك → WhatsApp → Gupshup API**.
-2. Enter the Gupshup app name, international sender phone, API key and a webhook secret.
+2. Enter the Gupshup app name, optional app ID, international sender phone, API key, optional CAT token and a webhook secret.
 3. Save. The API key and webhook secret are stored in `private.tenant_channel_credentials`; they are never returned by tenant reads.
 4. Copy the generated callback URL shown by Sello and add it to the Gupshup app's webhook/callback configuration.
 5. Send a test WhatsApp message to the registered business number. The first authenticated event marks the channel connected.
