@@ -1,6 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { adminClient, findChannel, findGupshupChannel, sendOutbound, json } from "../_shared/sallou-core.ts";
+import { adminClient, findChannel, sendOutbound, json } from "../_shared/sallou-core.ts";
 
 Deno.serve(async (req: Request) => {
  if (req.method === "OPTIONS") return json({ ok: true });
@@ -27,17 +27,16 @@ Deno.serve(async (req: Request) => {
   .order("created_at", { ascending: false }).limit(1).maybeSingle();
  if (conversation.error || !conversation.data) return json({ error: "No open WhatsApp conversation exists for this lead" }, 404);
  if (!conversation.data.tenant_channel_id) return json({ error: "Conversation is not linked to a WhatsApp channel" }, 409);
- const channelRow = await db.from("tenant_channels").select("id,tenant_id,platform,phone_number_id,whatsapp_provider,app_name,source_phone,is_active")
+ const channelRow = await db.from("tenant_channels").select("id,tenant_id,platform,phone_number_id,is_active")
   .eq("id", conversation.data.tenant_channel_id).eq("tenant_id", tenantId).single();
  if (channelRow.error || !channelRow.data || !channelRow.data.is_active) return json({ error: "WhatsApp channel is not active" }, 409);
  let channel:any;
- if (channelRow.data.whatsapp_provider === "gupshup") channel = await findGupshupChannel(db, String(channelRow.data.app_name || ""), String(channelRow.data.source_phone || ""));
- else channel = await findChannel(db, "whatsapp", String(channelRow.data.phone_number_id || ""));
- if (!channel) return json({ error: "WhatsApp provider credentials are unavailable" }, 409);
+ channel = await findChannel(db, "whatsapp", String(channelRow.data.phone_number_id || ""));
+ if (!channel) return json({ error: "Meta WhatsApp credentials are unavailable" }, 409);
  const lastInbound = conversation.data.last_inbound_at ? new Date(conversation.data.last_inbound_at).getTime() : 0;
  if (!lastInbound || Date.now() - lastInbound > 24 * 60 * 60 * 1000) return json({ error: "انتهت نافذة خدمة واتساب 24 ساعة. أرسل قالباً معتمداً من مزود واتساب." }, 409);
  try {
   const sent = await sendOutbound(db, channel, "whatsapp", String(lead.data.phone_e164 || ""), message, { id: conversation.data.id }, { id: lead.data.id }, "manual", "service", "legacy-manual:" + auth.data.user.id + ":" + crypto.randomUUID());
-  return json({ ok: true, provider: channel.whatsapp_provider || "meta", provider_message_id: sent.id, cost: sent.cost });
+  return json({ ok: true, provider_message_id: sent.id, cost: sent.cost });
  } catch (error) { return json({ error: error instanceof Error ? error.message : "WhatsApp send failed" }, 502); }
 });
