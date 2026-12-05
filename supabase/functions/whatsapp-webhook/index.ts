@@ -123,7 +123,7 @@ Deno.serve(async(req)=>{
   await db.from("tenant_channels").update({connection_status:"connected"}).eq("id",channel.channel_id).eq("tenant_id",channel.tenant_id);
   for(const status of value.statuses||[]){
    const mapped=["sent","delivered","read","failed"].includes(status.status)?status.status:"sent";
-   await db.from("messages").update({status:mapped,payload:status}).eq("tenant_id",channel.tenant_id).eq("provider_message_id",status.id);
+   await db.from("messages").update({status:mapped,provider:"meta",provider_status:status.status,payload:status}).eq("tenant_id",channel.tenant_id).eq("provider_message_id",status.id);
   }
   for(const m of value.messages||[]){
    const external=String(m.from||""),providerId=String(m.id||"");if(!external||!providerId){ignored++;continue;}
@@ -133,6 +133,8 @@ Deno.serve(async(req)=>{
     const conversation=await getConversation(db,channel,"whatsapp",lead,external);
     const body=m.type==="text"?String(m.text?.body||""):String(m[m.type]?.caption||"استلمنا مرفقك. سنراجعه ونعود إليك.");
     await saveInbound(db,channel,"whatsapp",conversation,lead,external,body,providerId,m);
+    await db.from("messages").update({provider:"meta",provider_status:"received"})
+     .eq("tenant_id",channel.tenant_id).eq("provider_message_id",providerId);
     processed++;
     if((m.type==="image"||m.type==="document")&&conversation.auto_reply_enabled!==false){try{await processInvoiceMedia(db,channel,external,providerId,m,conversation,lead);}catch(e){console.error("WhatsApp invoice extraction failed",e);try{await sendOutbound(db,channel,"whatsapp",external,"وصل الملف لكن تعذرت معالجته. يرجى المحاولة لاحقاً أو التواصل مع المحاسب.",{...conversation,last_inbound_at:new Date().toISOString()},lead,"automatic","service","invoice-failed:"+providerId);}catch(sendError){console.error(sendError);}}}else if(m.type==="text"&&conversation.auto_reply_enabled!==false){
      try{await answerCustomer(db,channel,"whatsapp",external,body,{...conversation,last_inbound_at:new Date().toISOString()},lead,providerId);}
