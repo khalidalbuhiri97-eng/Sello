@@ -119,10 +119,17 @@ function parseAgentDecision(raw:string):{reply:string;handoff:boolean;action:"an
  }
  return {reply:source.replace(/^["']|["']$/g,"").trim(),handoff:false,action:"answer"};
 }
-async function flagHumanHandoff(db:any,tenantId:string,conversation:any){
- const {error}=await db.from("conversations").update({
-  is_human_takeover:true,auto_reply_enabled:false,takeover_at:new Date().toISOString(),updated_at:new Date().toISOString()
- }).eq("id",conversation.id).eq("tenant_id",tenantId);
+async function flagHumanHandoff(db:any,tenantId:string,conversation:any,disableAutoReply=false){
+ const update:any={
+  is_human_takeover:true,
+  takeover_at:new Date().toISOString(),
+  updated_at:new Date().toISOString()
+ };
+ // An AI-requested staff review must not silently disable the AI.
+ // Only quota exhaustion or an explicit human takeover may pause automation.
+ if(disableAutoReply)update.auto_reply_enabled=false;
+ const {error}=await db.from("conversations").update(update)
+  .eq("id",conversation.id).eq("tenant_id",tenantId);
  if(error)throw error;
 }
 export async function answerCustomer(db:any,channel:Channel,platform:string,recipient:string,text:string,conversation:any,lead:any,providerId:string){
@@ -151,7 +158,7 @@ export async function answerCustomer(db:any,channel:Channel,platform:string,reci
  if(!quota.allowed){
   if(quota.duplicate)return {skipped:true,reason:"duplicate"};
   if(quota.reason==="quota_exceeded"){
-   await flagHumanHandoff(db,channel.tenant_id,conversation);
+   await flagHumanHandoff(db,channel.tenant_id,conversation,true);
    const reply="يسعدنا اهتمامك 🌷 وصلت رسالتك، لكن رصيد الردود الذكية المخصص لهذه الشركة اكتمل حالياً. أحلت المحادثة إلى فريق الشركة لمتابعة طلبك.";
    return await sendOutbound(db,channel,platform,recipient,reply,conversation,lead,"automatic","service","quota-reply:"+providerId);
   }
@@ -161,7 +168,9 @@ export async function answerCustomer(db:any,channel:Channel,platform:string,reci
   const apiKey=Deno.env.get("GEMINI_API_KEY")||Deno.env.get("GOOGLE_GEMINI_API_KEY")||"";
   if(!apiKey)throw new Error("GEMINI_API_KEY is not configured");
   const configuredModel=(Deno.env.get("GEMINI_TELEGRAM_MODEL")||Deno.env.get("GEMINI_MODEL")||"").trim();
-  const preferredModels=["gemini-3.5-flash-lite","gemini-3.1-flash-lite","gemini-3.8-flash","gemini-3.7-flash"];
+  // Keep only a model confirmed by successful production logs as the fallback.
+  // Prefer models actually advertised by this API key; never guess model IDs.
+  const preferredModels=["gemini-3.5-flash-lite"];
   let listedModels:string[]=[];
   try{
    const modelsResponse=await fetch((API.endsWith("/")?API.slice(0,-1):API)+"?key="+encodeURIComponent(apiKey));
@@ -173,12 +182,15 @@ export async function answerCustomer(db:any,channel:Channel,platform:string,reci
      .filter((name:string)=>/^gemini-.*flash/i.test(name));
    }else console.warn("Gemini model discovery unavailable",modelsResponse.status);
   }catch(error){console.warn("Gemini model discovery failed",error instanceof Error?error.message:error);}
+  const validConfigured=configuredModel&&!configuredModel.startsWith("gemini-2.5")&&(!listedModels.length||listedModels.includes(configuredModel))
+   ?[configuredModel]:[];
+  const discovered=listedModels.filter((name)=>!/(preview|tts|experimental)/i.test(name));
   const modelCandidates=Array.from(new Set([
-   ...(configuredModel&&!configuredModel.startsWith("gemini-2.5")&&(!listedModels.length||listedModels.includes(configuredModel))?[configuredModel]:[]),
-   ...preferredModels.filter((name)=>listedModels.includes(name)),
-   ...listedModels,
-   ...(!listedModels.length?preferredModels:[])
-  ])).slice(0,6);
+   ...preferredModels.filter((name)=>discovered.includes(name)),
+   ...validConfigured,
+   ...discovered,
+   ...(!discovered.length?preferredModels:[])
+  ])).slice(0,8);
   if(!modelCandidates.length)throw new Error("No Gemini model supporting generateContent is available for this API key");
   const model=modelCandidates[0];
   const historyResult=await db.from("messages")
