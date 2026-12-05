@@ -121,7 +121,7 @@ function parseAgentDecision(raw:string):{reply:string;handoff:boolean;action:"an
 }
 async function flagHumanHandoff(db:any,tenantId:string,conversation:any){
  const {error}=await db.from("conversations").update({
-  is_human_takeover:true,takeover_at:new Date().toISOString(),updated_at:new Date().toISOString()
+  is_human_takeover:true,auto_reply_enabled:false,takeover_at:new Date().toISOString(),updated_at:new Date().toISOString()
  }).eq("id",conversation.id).eq("tenant_id",tenantId);
  if(error)throw error;
 }
