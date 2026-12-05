@@ -127,6 +127,23 @@ async function flagHumanHandoff(db:any,tenantId:string,conversation:any){
 }
 export async function answerCustomer(db:any,channel:Channel,platform:string,recipient:string,text:string,conversation:any,lead:any,providerId:string){
  const tenant=await getTenant(db,channel.tenant_id);
+ // Handle common Arabic greetings locally so a provider outage never turns a greeting into a technical error.
+ const normalizedGreeting=text.trim().toLowerCase()
+  .replace(/[\\u064B-\\u065F\\u0670]/g,"")
+  .replace(/[،,.!?؟؛:ـ]/g," ")
+  .replace(/\\s+/g," ");
+ const greetingPattern=/^(السلام عليكم(?: ورحمة الله وبركاته)?|سلام عليكم(?: ورحمة الله وبركاته)?|وعليكم السلام(?: ورحمة الله وبركاته)?|مرحبا|مرحباً|اهلا|أهلا|أهلاً|هلا|يا هلا|حياك الله|صباح الخير|مساء الخير)[\\s!؟.]*$/i;
+ if(greetingPattern.test(normalizedGreeting)){
+  const assistantName=String(tenant.assistant_name||"").trim();
+  const companyName=String(tenant.name||"فريق الشركة").trim();
+  const intro=assistantName
+   ? "معك "+assistantName+" من "+companyName+""
+   : "حيّاك الله، معك فريق "+companyName;
+  const greetingReply=/^(السلام عليكم|سلام عليكم|وعليكم السلام)/.test(normalizedGreeting)
+   ? "وعليكم السلام ورحمة الله وبركاته 🌷 "+intro+". كيف أقدر أساعدك اليوم؟"
+   : "يا هلا ومرحبا 🌷 "+intro+". وش حاب تعرف أو نساعدك فيه اليوم؟";
+  return await sendOutbound(db,channel,platform,recipient,greetingReply,conversation,lead,"automatic","service","greeting:"+providerId);
+ }
  const quotaKey="ai-reply:"+platform+":"+providerId;
  const reservation=await db.rpc("check_and_consume_quota",{p_tenant_id:channel.tenant_id,p_event_type:"ai_message",p_idempotency_key:quotaKey,p_units:1});
  if(reservation.error)throw new Error("AI quota reservation failed: "+reservation.error.message);
