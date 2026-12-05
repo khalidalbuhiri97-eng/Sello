@@ -48,7 +48,7 @@ Deno.serve(async(req:Request)=>{
   const lead=await getOrCreateLead(db,channel.tenant_id,"email",sender,String(data.from_name||sender),null);
   const conversation=await getConversation(db,channel,"email",lead,sender);
   await saveInbound(db,channel,"email",conversation,lead,sender,(subject?"الموضوع: "+subject+"\n\n":"")+text.slice(0,20000),providerId,{subject,from:sender,to:recipient,provider:event.type||"email.received"});
-  if(conversation.auto_reply_enabled!==false&&!conversation.is_human_takeover){
+  if(conversation.auto_reply_enabled!==false){
    await answerCustomer(db,channel,"email",sender,text.slice(0,12000),conversation,lead,providerId);
   }
   return json({ok:true});
