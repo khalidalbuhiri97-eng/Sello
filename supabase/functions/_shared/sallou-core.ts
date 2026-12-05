@@ -318,7 +318,7 @@ export async function answerCustomer(db:any,channel:Channel,platform:string,reci
   const ownerDigits=String(tenant.owner_phone||"").replace(/\D/g,"");
   const directHandoffIntent=/(?:تأكيد\s*(?:ال)?طلب|تأكيد\s*(?:ال)?شراء|أؤكد\s*(?:ال)?طلب|ابغى\s*اشتري|أبغى\s*اشتري|اريد\s*اشتري|أريد\s*شراء|إتمام\s*(?:ال)?طلب|اتمام\s*(?:ال)?طلب|اكلم\s*(?:ال)?إدارة|أكلم\s*(?:ال)?إدارة|التحدث\s*(?:إلى|مع)\s*(?:ال)?إدارة|موظف|الإدارة|المدير)/i.test(text);
   if(decision.handoff&&directHandoffIntent&&ownerDigits.length>=8&&ownerDigits.length<=15){
-   const summary=text.trim().slice(0,700);
+   const summary=history.filter((item:any)=>item.role==="user").slice(-4).map((item:any)=>String(item.body||"").trim()).filter(Boolean).join(" | ").slice(0,700)||text.trim().slice(0,700);
    const handoffText="مرحباً، أرغب في متابعة طلبي لدى "+String(tenant.name||"المتجر")+". ملخص طلبي: "+summary;
    const handoffUrl="https://wa.me/"+ownerDigits+"?text="+encodeURIComponent(handoffText);
    decision.reply += String.fromCharCode(10,10)+"لإتمام طلبك مباشرة مع إدارة المتجر، تقدر تراسلهم من هنا: "+handoffUrl;
