@@ -129,10 +129,10 @@ export async function answerCustomer(db:any,channel:Channel,platform:string,reci
  const tenant=await getTenant(db,channel.tenant_id);
  // Handle common Arabic greetings locally so a provider outage never turns a greeting into a technical error.
  const normalizedGreeting=text.trim().toLowerCase()
-  .replace(/[\\u064B-\\u065F\\u0670]/g,"")
+  .replace(/[\u064B-\u065F\u0670]/g,"")
   .replace(/[،,.!?؟؛:ـ]/g," ")
-  .replace(/\\s+/g," ");
- const greetingPattern=/^(السلام عليكم(?: ورحمة الله وبركاته)?|سلام عليكم(?: ورحمة الله وبركاته)?|وعليكم السلام(?: ورحمة الله وبركاته)?|مرحبا|مرحباً|اهلا|أهلا|أهلاً|هلا|يا هلا|حياك الله|صباح الخير|مساء الخير)[\\s!؟.]*$/i;
+  .replace(/\s+/g," ");
+ const greetingPattern=/^(السلام عليكم(?: ورحمة الله وبركاته)?|سلام عليكم(?: ورحمة الله وبركاته)?|وعليكم السلام(?: ورحمة الله وبركاته)?|مرحبا|مرحباً|اهلا|أهلا|أهلاً|هلا|يا هلا|حياك الله|صباح الخير|مساء الخير)[\s!؟.]*$/i;
  if(greetingPattern.test(normalizedGreeting)){
   const assistantName=String(tenant.assistant_name||"").trim();
   const companyName=String(tenant.name||"فريق الشركة").trim();
