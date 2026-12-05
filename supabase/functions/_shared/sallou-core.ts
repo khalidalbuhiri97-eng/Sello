@@ -321,7 +321,7 @@ export async function answerCustomer(db:any,channel:Channel,platform:string,reci
    const summary=text.trim().slice(0,700);
    const handoffText="مرحباً، أرغب في متابعة طلبي لدى "+String(tenant.name||"المتجر")+". ملخص طلبي: "+summary;
    const handoffUrl="https://wa.me/"+ownerDigits+"?text="+encodeURIComponent(handoffText);
-   decision.reply += "\\n\\nلإتمام طلبك مباشرة مع إدارة المتجر، تقدر تراسلهم من هنا: "+handoffUrl;
+   decision.reply += String.fromCharCode(10,10)+"لإتمام طلبك مباشرة مع إدارة المتجر، تقدر تراسلهم من هنا: "+handoffUrl;
   }
   const sent=await sendOutbound(db,channel,platform,recipient,decision.reply,conversation,lead,"automatic","service","auto:"+providerId);
   if(sent.id){
