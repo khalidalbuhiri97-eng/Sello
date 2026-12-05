@@ -16,9 +16,15 @@ export function MessagingWorkspace({supabase,tenantId,platform}:Props){
  useEffect(()=>{void load();},[platform,tenantId]);
  useEffect(()=>{if(active?.id)void loadMessages(active.id);else setMessages([]);},[active?.id,loadMessages]);
  const toggle=async()=>{if(!active)return;setBusy(true);setError("");
-  const enabled=active.auto_reply_enabled===false||active.is_human_takeover;
-  const {error}=await supabase.from("conversations").update({auto_reply_enabled:enabled,is_human_takeover:!enabled,takeover_by:enabled?null:(await supabase.auth.getUser()).data.user?.id||null,takeover_at:enabled?null:new Date().toISOString()}).eq("id",active.id).eq("tenant_id",tenantId);
-  if(error)setError(error.message);else{setActive({...active,auto_reply_enabled:enabled,is_human_takeover:!enabled});void load();}
+  const entering=!active.is_human_takeover;
+  const user=await supabase.auth.getUser();
+  if(user.error){setError(user.error.message);setBusy(false);return;}
+  const {error}=await supabase.from("conversations").update({
+   is_human_takeover:entering,
+   takeover_by:entering?user.data.user?.id||null:null,
+   takeover_at:entering?new Date().toISOString():null
+  }).eq("id",active.id).eq("tenant_id",tenantId);
+  if(error)setError(error.message);else{setActive({...active,is_human_takeover:entering});void load();}
   setBusy(false);
  };
  const send=async(e:React.FormEvent)=>{e.preventDefault();if(!active||!draft.trim())return;setBusy(true);setError("");
