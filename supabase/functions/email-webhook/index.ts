@@ -24,27 +24,28 @@ function basicPassword(req:Request):string{
 async function processBrevoItem(db:any,item:any,event:any,req:Request){
  const sender=emailAddress(item.From||item.from||item.Sender);
  const recipients=[...(Array.isArray(item.To)?item.To:[item.To]),...(Array.isArray(item.Recipients)?item.Recipients:[])].map(emailAddress).filter(Boolean);
- const providerId=String(item.MessageId||item.messageId||item.message_id||item.Uuid?.[0]||event.id||"");
+ const providerId=String(item.MessageId||item.messageId||item.message_id||event.id||"");
  const subject=String(item.Subject||item.subject||"");
  const body=String(item.ExtractedMarkdownMessage||item.RawTextBody||item.text||"").trim();
  const recipient=recipients[0]||"";
- if(!sender||!recipient||!providerId||!body)return {ignored:true,reason:"incomplete_payload"};
- const channel=await findChannel(db,"email",recipient);
- if(!channel||!channel.email_webhook_secret)return {ignored:true,reason:"unknown_channel"};
+ if(!sender||!recipients.length||!providerId||!body)return {ignored:true,reason:"incomplete_payload"};
+ let channel:any=null,matchedRecipient="";
+ for(const address of recipients){const candidate=await findChannel(db,"email",address);if(candidate){channel=candidate;matchedRecipient=address;break;}}
+ if(!channel)return {ignored:true,reason:"unknown_channel"};
  const urlSecret=new URL(req.url).searchParams.get("secret")||"";
  const headerSecret=req.headers.get("x-sello-email-secret")||"";
  const authPassword=basicPassword(req);
  const globalSecret=Deno.env.get("BREVO_INBOUND_WEBHOOK_SECRET")||"";
  const authenticated=[channel.email_webhook_secret,globalSecret].filter(Boolean)
   .some((secret:string)=>equal(urlSecret,secret)||equal(headerSecret,secret)||equal(authPassword,secret));
- if(!authenticated)return {error:"Invalid Brevo inbound webhook authentication",status:401};
+ if(!authenticated.length||!authenticated.some((secret:string)=>equal(urlSecret,secret)||equal(headerSecret,secret)||equal(authPassword,secret)))return {error:"Invalid Brevo inbound webhook authentication",status:401};
  const lead=await getOrCreateLead(db,channel.tenant_id,"email",sender,String(item.From?.Name||item.from_name||sender),null);
  const conversation=await getConversation(db,channel,"email",lead,sender);
  const prior=await db.from("messages").select("id").eq("tenant_id",channel.tenant_id)
   .eq("idempotency_key","inbound:email:"+providerId).maybeSingle();
  if(prior.data)return {duplicate:true};
  await saveInbound(db,channel,"email",conversation,lead,sender,(subject?"الموضوع: "+subject+"\n\n":"")+body.slice(0,20000),providerId,{
-  provider:"brevo",subject,from:sender,to:recipients,message_id:providerId,
+  provider:"brevo",subject,from:sender,to:recipients,matched_recipient:matchedRecipient,message_id:providerId,
   sent_at:item.SentAtDate||null,attachments:Array.isArray(item.Attachments)?item.Attachments.map((a:any)=>({name:a.Name,content_type:a.ContentType,size:a.ContentLength})):[],
  });
  if(conversation.auto_reply_enabled!==false){
