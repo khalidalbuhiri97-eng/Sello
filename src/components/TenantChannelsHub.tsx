@@ -1,5 +1,5 @@
 import React,{useEffect,useMemo,useState} from "react";
-import {MessageCircle,Send,Mail,Copy,CheckCircle2,AlertCircle,RefreshCw,ShieldCheck} from "lucide-react";
+import {MessageCircle,Send,Mail,Copy,CheckCircle2,AlertCircle,RefreshCw,ShieldCheck,Upload,Image as ImageIcon} from "lucide-react";
 
 type Platform="whatsapp"|"telegram"|"email";
 const channelMeta:Record<Platform,{label:string;description:string}> = {
@@ -13,6 +13,7 @@ export function TenantChannelsHub({supabase,tenantId}:{supabase:any;tenantId:str
  const [platform,setPlatform]=useState<Platform>("telegram");
  const [displayName,setDisplayName]=useState("");
  const [avatarUrl,setAvatarUrl]=useState("");
+ const [logoFile,setLogoFile]=useState<File|null>(null);
  const [welcome,setWelcome]=useState("");
  const [busy,setBusy]=useState(false);
  const [loading,setLoading]=useState(true);
@@ -40,13 +41,23 @@ export function TenantChannelsHub({supabase,tenantId}:{supabase:any;tenantId:str
  const saveTelegram=async(e:React.FormEvent)=>{
   e.preventDefault();setBusy(true);setError("");setNotice("");
   try{
+   let finalAvatarUrl=avatarUrl.trim()||null;
+   if(logoFile){
+    const extension=logoFile.type==="image/png"?"png":logoFile.type==="image/webp"?"webp":"jpg";
+    const objectPath=tenantId+"/"+crypto.randomUUID()+"."+extension;
+    const {error:uploadError}=await supabase.storage.from("tenant-logos").upload(objectPath,logoFile,{contentType:logoFile.type,cacheControl:"3600",upsert:false});
+    if(uploadError)throw uploadError;
+    const {data:publicData}=supabase.storage.from("tenant-logos").getPublicUrl(objectPath);
+    finalAvatarUrl=publicData.publicUrl;
+   }
    const {error}=await supabase.rpc("upsert_tenant_telegram_channel",{
     p_tenant_id:tenantId,p_display_name:displayName.trim()||"Telegram",
-    p_welcome_message:welcome.trim()||null,p_avatar_url:avatarUrl.trim()||null
+    p_welcome_message:welcome.trim()||null,p_avatar_url:finalAvatarUrl
    });
    if(error)throw error;
+   setAvatarUrl(finalAvatarUrl||"");setLogoFile(null);
    await load();
-   setNotice("تم حفظ هوية القناة ورسالة الترحيب. أصبح رابط الشركة جاهزاً للمشاركة.");
+   setNotice("تم حفظ شعار الشركة وهوية القناة ورسالة الترحيب.");
   }catch(e){setError(e instanceof Error?e.message:"تعذر حفظ إعدادات Telegram.");}
   finally{setBusy(false);}
  };
@@ -80,7 +91,7 @@ export function TenantChannelsHub({supabase,tenantId}:{supabase:any;tenantId:str
     <form onSubmit={saveTelegram} className="space-y-4">
      <div className="flex items-center gap-3 border-b border-slate-100 pb-4"><span className="grid h-9 w-9 place-items-center rounded-xl bg-sky-50 text-sky-700"><Send size={18}/></span><div><h3 className="font-black">هوية قناة Telegram</h3><p className="mt-1 text-xs text-slate-500">خصص الاسم والشعار ورسالة الترحيب التي تمثل شركتك داخل المحادثة</p></div></div>
      <div><label className="mb-1.5 block text-sm font-semibold text-slate-700">اسم الشركة الظاهر للعميل</label><input className="field" maxLength={100} value={displayName} onChange={e=>setDisplayName(e.target.value)} placeholder="مثال: خدمة عملاء شركة النور"/></div>
-     <div><label className="mb-1.5 block text-sm font-semibold text-slate-700">رابط شعار أو أيقونة الشركة</label><input className="field" dir="ltr" type="url" value={avatarUrl} onChange={e=>setAvatarUrl(e.target.value)} placeholder="https://example.com/logo.png"/><p className="mt-1 text-xs text-slate-400">رابط صورة مباشر بصيغة PNG أو JPG أو WebP</p></div>
+     <div><label className="mb-1.5 block text-sm font-semibold text-slate-700">شعار الشركة</label><label className="flex cursor-pointer items-center gap-3 rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4 transition hover:border-sky-400 hover:bg-sky-50"><span className="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-xl bg-white text-sky-700">{logoFile?<ImageIcon size={20}/>:avatarUrl?<img src={avatarUrl} alt="الشعار الحالي" className="h-full w-full object-cover"/>:<Upload size={20}/>}</span><span className="min-w-0 flex-1"><span className="block text-sm font-semibold text-slate-800">{logoFile?logoFile.name:avatarUrl?"تغيير شعار الشركة":"اضغط لرفع شعار الشركة"}</span><span className="mt-1 block text-xs text-slate-500">PNG أو JPG أو WebP — بحد أقصى 2 ميجابايت</span></span><input className="sr-only" type="file" accept="image/png,image/jpeg,image/webp" onChange={e=>{const file=e.target.files?.[0]||null;if(file&&(file.size>2*1024*1024||!["image/png","image/jpeg","image/webp"].includes(file.type))){setError("اختر صورة PNG أو JPG أو WebP بحجم لا يتجاوز 2 ميجابايت.");e.currentTarget.value="";return;}setError("");setLogoFile(file);}}/></label></div>
      <div><label className="mb-1.5 block text-sm font-semibold text-slate-700">رسالة الترحيب</label><textarea className="field min-h-28" maxLength={1200} value={welcome} onChange={e=>setWelcome(e.target.value)} placeholder="مرحباً بك، يسعدنا خدمتك. كيف يمكننا مساعدتك؟"/></div>
      <button disabled={busy} className="btn-primary w-full sm:w-auto">{busy?"جارٍ الحفظ…":"حفظ هوية القناة"}</button>
     </form>
