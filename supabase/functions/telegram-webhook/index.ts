@@ -75,6 +75,7 @@ async function handleCommand(
   command: string,
   channel: any,
   tenantName: string,
+  tenant: any,
 ) {
   const appUrl = (Deno.env.get("SALLOU_APP_URL") || Deno.env.get("APP_URL") || "").trim();
   const adminUrl = (Deno.env.get("SALLOU_ADMIN_URL") || "").trim();
@@ -375,7 +376,7 @@ Deno.serve(async (req: Request) => {
     if (tenantState.error || tenantState.data?.is_active === false) return telegramJson({ ok: true, ignored: true });
 
     const command = commandOf(message);
-    const from = message.from || {};
+    const from = callbackQuery?.from || message.from || {};
     const externalId = String(from.id || chatId);
     const providerId = callbackQuery ? "callback:" + String(callbackQuery.id || payload.update_id || "") : chatId + ":" + String(message.message_id || payload.update_id || "");
     const incomingText = messageText;
