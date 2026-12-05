@@ -143,7 +143,9 @@ export async function answerCustomer(db:any,channel:Channel,platform:string,reci
  try{
   const apiKey=Deno.env.get("GEMINI_API_KEY")||Deno.env.get("GOOGLE_GEMINI_API_KEY")||"";
   if(!apiKey)throw new Error("GEMINI_API_KEY is not configured");
-  const model=Deno.env.get("GEMINI_TELEGRAM_MODEL")||Deno.env.get("GEMINI_MODEL")||"gemini-2.5-flash";
+  const configuredModel=Deno.env.get("GEMINI_TELEGRAM_MODEL")||Deno.env.get("GEMINI_MODEL")||"";
+  // Gemini 2.5 Flash access is restricted for new projects; use the low-cost supported Flash-Lite model instead.
+  const model=configuredModel.startsWith("gemini-2.5")||!configuredModel?"gemini-3.5-flash-lite":configuredModel;
   const historyResult=await db.from("messages")
    .select("direction,sender_type,body,created_at")
    .eq("tenant_id",channel.tenant_id).eq("conversation_id",conversation.id)
