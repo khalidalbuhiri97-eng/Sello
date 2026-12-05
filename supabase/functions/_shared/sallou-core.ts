@@ -175,8 +175,7 @@ export async function answerCustomer(db:any,channel:Channel,platform:string,reci
  if(!quota.allowed){
   if(quota.duplicate)return {skipped:true,reason:"duplicate"};
   if(quota.reason==="quota_exceeded"){
-   await flagHumanHandoff(db,channel.tenant_id,conversation,true);
-   const reply="يسعدنا اهتمامك 🌷 وصلت رسالتك، لكن رصيد الردود الذكية المخصص لهذه الشركة اكتمل حالياً. أحلت المحادثة إلى فريق الشركة لمتابعة طلبك.";
+   const reply="يسعدنا اهتمامك 🌷 انتهى رصيد الردود الذكية المخصص لهذا المتجر حالياً. لتفعيل الرد الآلي مجدداً، يرجى تجديد الباقة؛ ويمكن لفريق المتجر متابعة طلبك من لوحة المحادثات.";
    return await sendOutbound(db,channel,platform,recipient,reply,conversation,lead,"automatic","service","quota-reply:"+providerId);
   }
   throw new Error("AI quota is temporarily unavailable: "+String(quota.reason||"unknown"));
