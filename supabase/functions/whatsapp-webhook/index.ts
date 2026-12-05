@@ -59,7 +59,7 @@ async function processHubInbound(db:any,external:string,providerId:string,m:any,
   }
  }else{
   const route=await db.from("conversations").select("tenant_id")
-   .eq("channel_type","whatsapp").eq("customer_phone",normalizedPhone).eq("status","open")
+   .eq("channel_type","whatsapp").is("tenant_channel_id",null).eq("customer_phone",normalizedPhone).eq("status","open")
    .order("updated_at",{ascending:false}).limit(1).maybeSingle();
   if(route.error)throw route.error;
   if(route.data?.tenant_id){
