@@ -85,26 +85,32 @@ export function WhatsAppEmbeddedSignup({supabase,tenantId,onConnected}:Props){
 
   useEffect(()=>{if(codeRef.current&&finishRef.current)void complete();},[complete]);
 
-  const launch=async()=>{
+  const launch=()=>{
     if(!window.FB||!sdkReady||!appId||!configId)return;
-    if(!/^\d{6}$/.test(pin)){setError("اختر رمز PIN من 6 أرقام لتفعيل التحقق بخطوتين لرقم WhatsApp.");return;}
-    setBusy(true);setError("");setNotice("جارٍ تجهيز جلسة آمنة مع Meta…");
-    try{
-      const {data,error:invokeError}=await supabase.functions.invoke("whatsapp-embedded-signup",{body:{action:"start",tenant_id:tenantId}});
-      if(invokeError)throw invokeError;
-      if(data?.error)throw new Error(data.error);
-      stateRef.current=String(data.state||"");
-      codeRef.current="";finishRef.current=null;completingRef.current=false;
-      window.FB.login((response:any)=>{
-        const code=String(response?.authResponse?.code||"");
-        if(!code){setBusy(false);setNotice("");setError("لم تُكمل تسجيل الدخول أو لم تمنح Meta الإذن المطلوب. يمكنك المحاولة مجدداً.");return;}
-        codeRef.current=code;
-        if(finishRef.current)void complete();
-      },{
-        config_id:configId,response_type:"code",override_default_response_type:true,extras:{}
-      });
-      setNotice("أكمل خطوات التحقق داخل نافذة Meta. لا تغلقها حتى تعود إلى Sello.");
-    }catch(e){setBusy(false);setError(e instanceof Error?e.message:"تعذر بدء الربط.");}
+    if(!/^\\d{6}$/.test(pin)){setError("اختر رمز PIN من 6 أرقام لتفعيل التحقق بخطوتين لرقم WhatsApp.");return;}
+    setBusy(true);setError("");setNotice("جارٍ فتح تسجيل الدخول الآمن لدى Meta…");
+    stateRef.current="";codeRef.current="";finishRef.current=null;completingRef.current=false;
+    // Open the Meta dialog synchronously within the click gesture so popup blockers do not suppress it.
+    window.FB.login((response:any)=>{
+      const code=String(response?.authResponse?.code||"");
+      if(!code){setBusy(false);setNotice("");setError("لم تُكمل تسجيل الدخول أو لم تمنح Meta الإذن المطلوب. يمكنك المحاولة مجدداً.");return;}
+      codeRef.current=code;
+      if(stateRef.current&&finishRef.current)void complete();
+    },{
+      config_id:configId,response_type:"code",override_default_response_type:true,extras:{}
+    });
+    void (async()=>{
+      try{
+        const {data,error:invokeError}=await supabase.functions.invoke("whatsapp-embedded-signup",{body:{action:"start",tenant_id:tenantId}});
+        if(invokeError)throw invokeError;
+        if(data?.error)throw new Error(data.error);
+        stateRef.current=String(data.state||"");
+        if(codeRef.current&&finishRef.current)void complete();
+        setNotice("أكمل خطوات التحقق داخل نافذة Meta. لا تغلقها حتى تعود إلى Sello.");
+      }catch(e){
+        setBusy(false);setError(e instanceof Error?e.message:"تعذر تجهيز جلسة الربط الآمنة.");
+      }
+    })();
   };
 
   return <div className="mt-5 rounded-2xl border border-emerald-100 bg-emerald-50/50 p-4 sm:p-5">
