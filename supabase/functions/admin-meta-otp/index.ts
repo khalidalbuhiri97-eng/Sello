@@ -40,8 +40,9 @@ Deno.serve(async (req: Request) => {
    if (!tenantId || !channelId || !/^\d{6}$/.test(code) || !/^\d{6}$/.test(pin)) return response({ error: "أدخل رمز Meta المكوّن من 6 أرقام ورمز PIN من 6 أرقام." }, 400);
    const member = await db.from("tenant_members").select("role").eq("tenant_id", tenantId).eq("user_id", user.id).maybeSingle();
    if (!member.data || !["owner", "admin", "manager"].includes(member.data.role)) return response({ error: "غير مصرح لهذا المستخدم بإكمال اعتماد القناة." }, 403);
-   const channelResult = await db.from("tenant_channels").select("id,tenant_id,phone_number_id,onboarding_status").eq("id", channelId).eq("tenant_id", tenantId).eq("platform", "whatsapp").single();
+   const channelResult = await db.from("tenant_channels").select("id,tenant_id,phone_number_id,waba_id,onboarding_status").eq("id", channelId).eq("tenant_id", tenantId).eq("platform", "whatsapp").single();
    if (channelResult.error || channelResult.data.onboarding_status !== "admin_approved_otp_sent" || !channelResult.data.phone_number_id) return response({ error: "القناة ليست بانتظار التحقق." }, 409);
+   if (!channelResult.data.waba_id) return response({ error: "أدخل WABA ID في إعدادات القناة أولاً." }, 409);
    const secretResult = await db.rpc("admin_get_channel_credentials", { p_channel_id: channelId, p_tenant_id: tenantId });
    if (secretResult.error || !secretResult.data.access_token) return response({ error: "لم يضبط مدير المنصة رمز وصول Meta لهذه القناة." }, 409);
    const base = "https://graph.facebook.com/" + GRAPH + "/" + channelResult.data.phone_number_id;
@@ -51,15 +52,22 @@ Deno.serve(async (req: Request) => {
    const registered = await fetch(base + "/register", { method: "POST", headers: { Authorization: "Bearer " + secretResult.data.access_token, "Content-Type": "application/json" }, body: JSON.stringify({ messaging_product: "whatsapp", pin }) });
    const registerData = await registered.json().catch(() => ({}));
    if (!registered.ok || registerData?.success !== true) return response({ error: registerData?.error?.message || "تم التحقق من الرمز لكن فشل تسجيل رقم واتساب في Cloud API." }, 422);
+   const subscription = await fetch("https://graph.facebook.com/" + GRAPH + "/" + channelResult.data.waba_id + "/subscribed_apps", { method: "POST", headers: { Authorization: "Bearer " + secretResult.data.access_token } });
+   const subscriptionData = await subscription.json().catch(() => ({}));
    const complete = await db.rpc("customer_complete_channel_verification", { p_channel_id: channelId, p_verified: true });
    if (complete.error) throw complete.error;
-   return response({ ok: true, message: "تم اعتماد رقم واتساب وتفعيل القناة بنجاح." });
+   if (!subscription.ok || subscriptionData?.success !== true) {
+    await db.from("tenant_channels").update({ connection_status: "error", admin_notes: "Phone registered; WABA webhook subscription needs retry: " + String(subscriptionData?.error?.message || "Meta subscription failed"), updated_at: new Date().toISOString() }).eq("id", channelId).eq("tenant_id", tenantId);
+    return response({ ok: true, webhook_subscribed: false, warning: subscriptionData?.error?.message || "تعذر اشتراك تطبيق Meta في Webhook تلقائياً. أعد المحاولة من لوحة المدير.", message: "تم اعتماد الرقم، لكن ربط استقبال الرسائل يحتاج إعادة محاولة من لوحة المدير." });
+   }
+   await db.from("tenant_channels").update({ connection_status: "connected", admin_notes: null, updated_at: new Date().toISOString() }).eq("id", channelId).eq("tenant_id", tenantId);
+   return response({ ok: true, webhook_subscribed: true, message: "تم اعتماد رقم واتساب وربط Webhook واستقبال الرسائل بنجاح." });
   }
 
   const requiredPermission =
    action === "list_channels" ? "manage_channels" :
    action === "central_telegram_status" || action === "configure_central_telegram" || action === "register_central_telegram_webhook" ? "manage_integrations" :
-   action === "configure_whatsapp_credentials" || action === "request_otp" || action === "configure_email" ? "manage_channels" : "";
+   action === "configure_whatsapp_credentials" || action === "request_otp" || action === "subscribe_waba" || action === "configure_email" ? "manage_channels" : "";
   if (!requiredPermission || !(await hasPlatformPermission(db, user.id, requiredPermission)))
    return response({ error: "صلاحيات المدير المفوض لا تسمح بتنفيذ هذا الإجراء." }, 403);
 
@@ -122,7 +130,11 @@ Deno.serve(async (req: Request) => {
 
   if (action === "request_otp") {
    const channelId = String(body.channel_id || ""), phoneNumberId = String(body.phone_number_id || ""), wabaId = String(body.waba_id || "");
-   if (!channelId || !phoneNumberId) return response({ error: "channel_id and phone_number_id are required." }, 400);
+   if (!channelId || !phoneNumberId || !wabaId) return response({ error: "channel_id, phone_number_id and waba_id are required." }, 400);
+   const existing = await db.from("tenant_channels").select("id,tenant_id").eq("id", channelId).eq("platform", "whatsapp").single();
+   if (existing.error) return response({ error: "WhatsApp channel not found." }, 404);
+   const configuredCredentials = await db.rpc("admin_get_channel_credentials", { p_channel_id: channelId, p_tenant_id: existing.data.tenant_id });
+   if (configuredCredentials.error || !configuredCredentials.data?.access_token) return response({ error: "احفظ Meta Access Token أولاً قبل طلب رمز التحقق." }, 409);
    const approved = await db.rpc("admin_approve_phone_and_send_otp", { p_channel_id: channelId, p_phone_number_id: phoneNumberId, p_waba_id: wabaId || null, p_admin_user_id: user.id });
    if (approved.error) throw approved.error;
    const channel = approved.data?.[0];
@@ -137,6 +149,23 @@ Deno.serve(async (req: Request) => {
    }
    await db.from("tenant_channels").update({ onboarding_status: "admin_approved_otp_sent", otp_sent_at: new Date().toISOString(), connection_status: "pending", is_active: false, updated_at: new Date().toISOString() }).eq("id", channelId);
    return response({ ok: true, message: "Meta accepted the OTP request.", phone: channel.pending_phone, sent_at: new Date().toISOString() });
+  }
+
+  if (action === "subscribe_waba") {
+   const tenantId = String(body.tenant_id || ""), channelId = String(body.channel_id || "");
+   if (!tenantId || !channelId) return response({ error: "tenant_id and channel_id are required." }, 400);
+   const channel = await db.from("tenant_channels").select("id,tenant_id,waba_id,platform,is_active").eq("id", channelId).eq("tenant_id", tenantId).eq("platform", "whatsapp").single();
+   if (channel.error || !channel.data?.waba_id) return response({ error: "قناة واتساب أو WABA ID غير موجود." }, 404);
+   const credentials = await db.rpc("admin_get_channel_credentials", { p_channel_id: channelId, p_tenant_id: tenantId });
+   if (credentials.error || !credentials.data?.access_token) return response({ error: "Meta Access Token غير مضبوط لهذه القناة." }, 409);
+   const graph = await fetch("https://graph.facebook.com/" + GRAPH + "/" + channel.data.waba_id + "/subscribed_apps", { method: "POST", headers: { Authorization: "Bearer " + credentials.data.access_token } });
+   const result = await graph.json().catch(() => ({}));
+   if (!graph.ok || result?.success !== true) {
+    await db.from("tenant_channels").update({ connection_status: "error", admin_notes: "WABA webhook subscription failed: " + String(result?.error?.message || "unknown error"), updated_at: new Date().toISOString() }).eq("id", channelId).eq("tenant_id", tenantId);
+    return response({ error: result?.error?.message || "Meta رفض ربط التطبيق باشتراك Webhook." }, 502);
+   }
+   await db.from("tenant_channels").update({ connection_status: channel.data.is_active ? "connected" : "pending", admin_notes: null, updated_at: new Date().toISOString() }).eq("id", channelId).eq("tenant_id", tenantId);
+   return response({ ok: true, message: "تم ربط تطبيق Sello باشتراك Webhook الخاص بحساب WhatsApp Business." });
   }
 
   if (action === "configure_email") {
