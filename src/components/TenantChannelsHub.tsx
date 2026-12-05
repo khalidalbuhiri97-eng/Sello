@@ -24,6 +24,8 @@ export function TenantChannelsHub({supabase,tenantId}:{supabase:any;tenantId:str
  const [gupshupAppName,setGupshupAppName]=useState("");
  const [sourcePhone,setSourcePhone]=useState("");
  const [gupshupApiKey,setGupshupApiKey]=useState("");
+ const [gupshupCatToken,setGupshupCatToken]=useState("");
+ const [gupshupAppId,setGupshupAppId]=useState("");
  const [webhookSecret,setWebhookSecret]=useState("");
  const [webhookUrl,setWebhookUrl]=useState("");
 
@@ -78,11 +80,12 @@ export function TenantChannelsHub({supabase,tenantId}:{supabase:any;tenantId:str
   try{
    const {data,error}=await supabase.functions.invoke("tenant-gupshup-config",{body:{
     tenant_id:tenantId,app_name:gupshupAppName.trim(),source_phone:sourcePhone.trim(),
-    api_key:gupshupApiKey.trim(),webhook_secret:webhookSecret.trim()
+    gupshup_app_id:gupshupAppId.trim()||null,api_key:gupshupApiKey.trim(),
+    cat_token:gupshupCatToken.trim()||null,webhook_secret:webhookSecret.trim()
    }});
    if(error)throw error;
    if(data?.error)throw new Error(data.error);
-   setGupshupApiKey("");
+   setGupshupApiKey("");setGupshupCatToken("");
    setWebhookUrl(String(data?.webhook_url||"")+(String(data?.webhook_url||"").includes("?")?"&":"?")+"secret="+encodeURIComponent(webhookSecret.trim()));
    await load();
    setNotice("تم حفظ بيانات Gupshup في الخادم. أضف رابط Webhook إلى إعدادات تطبيقك في Gupshup.");
@@ -152,8 +155,10 @@ export function TenantChannelsHub({supabase,tenantId}:{supabase:any;tenantId:str
     {whatsappProvider==="gupshup"?<form onSubmit={saveGupshup} className="mt-4 space-y-4">
      <div className="rounded-xl border border-emerald-100 bg-emerald-50 p-3 text-sm leading-6 text-emerald-900">أدخل بيانات تطبيق Gupshup الخاص بالشركة. تحفظ المفاتيح في الخادم فقط ولا تُعاد إلى المتصفح بعد الحفظ.</div>
      <div><label className="mb-1.5 block text-sm font-semibold text-slate-700">اسم التطبيق في Gupshup</label><input required maxLength={128} className="field" value={gupshupAppName} onChange={e=>setGupshupAppName(e.target.value)} placeholder="MyBusinessApp"/></div>
+     <div><label className="mb-1.5 block text-sm font-semibold text-slate-700">معرف التطبيق (اختياري)</label><input dir="ltr" className="field" value={gupshupAppId} onChange={e=>setGupshupAppId(e.target.value)} placeholder="Gupshup App ID"/></div>
      <div><label className="mb-1.5 block text-sm font-semibold text-slate-700">رقم واتساب المرسل بصيغة دولية</label><input required dir="ltr" className="field" value={sourcePhone} onChange={e=>setSourcePhone(e.target.value)} placeholder="+9677XXXXXXXX"/></div>
      <div><label className="mb-1.5 block text-sm font-semibold text-slate-700">Gupshup API Key</label><input required type="password" autoComplete="new-password" className="field" value={gupshupApiKey} onChange={e=>setGupshupApiKey(e.target.value)} placeholder="أدخل مفتاح API"/></div>
+     <div><label className="mb-1.5 block text-sm font-semibold text-slate-700">CAT Token (اختياري)</label><input type="password" autoComplete="new-password" dir="ltr" className="field" value={gupshupCatToken} onChange={e=>setGupshupCatToken(e.target.value)} placeholder="أدخل CAT Token إذا كان حسابك يستخدمه"/></div>
      <div><div className="mb-1.5 flex items-center justify-between gap-2"><label className="text-sm font-semibold text-slate-700">Webhook Secret</label><button type="button" onClick={generateWebhookSecret} className="text-xs font-bold text-emerald-700">إنشاء رمز آمن</button></div><input required minLength={24} maxLength={256} dir="ltr" className="field" value={webhookSecret} onChange={e=>setWebhookSecret(e.target.value)} placeholder="رمز عشوائي لا يقل عن 24 حرفاً"/></div>
      <button disabled={busy} className="btn-primary w-full">{busy?"جارٍ حفظ بيانات Gupshup…":"حفظ وربط Gupshup"}</button>
      {webhookUrl&&<div className="rounded-xl border border-slate-200 bg-slate-50 p-3"><div className="text-sm font-bold">رابط استقبال Webhook</div><code dir="ltr" className="mt-2 block break-all rounded-lg bg-white p-3 text-xs">{webhookUrl}</code><button type="button" onClick={()=>void copyWebhookUrl()} className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold"><Copy size={15}/>نسخ الرابط</button><p className="mt-2 text-xs leading-5 text-slate-500">أضف هذا الرابط في إعدادات Webhook لتطبيق Gupshup. يجب أن يحتوي الرابط على secret الذي أدخلته.</p></div>}
