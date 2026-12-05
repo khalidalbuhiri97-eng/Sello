@@ -56,6 +56,17 @@ async function telegramSendPhoto(token: string, chatId: string, photoUrl: string
   return result;
 }
 
+async function telegramSendDocument(token: string, chatId: string, documentUrl: string, caption?: string, replyMarkup?: any) {
+  const response = await fetch(`${TELEGRAM_API}/bot${token}/sendDocument`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ chat_id: chatId, document: documentUrl, ...(caption ? { caption: caption.slice(0, 1024) } : {}), ...(replyMarkup ? { reply_markup: replyMarkup } : {}) }),
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok || result.ok !== true) throw new Error(result.description || "Telegram sendDocument failed");
+  return result;
+}
+
 function commandOf(message: TelegramMessage): string | null {
   const text = String(message.text || "").trim();
   const match = text.match(/^\/(start|help|setup|inbox|catalog|invoices|quota|admin)(?:@[a-z0-9_]+)?(?:\s|$)/i);
