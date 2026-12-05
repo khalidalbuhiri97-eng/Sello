@@ -41,3 +41,9 @@ verify_jwt = false
 
 [functions.admin-meta-otp]
 verify_jwt = true
+
+[functions.tenant-gupshup-config]
+verify_jwt = true
+
+[functions.send-gupshup-template]
+verify_jwt = true
