@@ -104,7 +104,8 @@ export async function sendOutbound(db:any,channel:Channel,platform:string,recipi
     headers:{"apikey":apiKey,"Content-Type":"application/x-www-form-urlencoded"},
     body:form.toString()
    });
-   provider=await response.json().catch(async()=>({raw:await response.clone().text().catch(()=>"")}));
+   const rawResponse=await response.text();
+   try{provider=JSON.parse(rawResponse);}catch{provider={raw:rawResponse};}
    ok=response.ok&&(!provider?.status||["submitted","success"].includes(String(provider.status).toLowerCase()));
   }else{
    const version=Deno.env.get("WHATSAPP_GRAPH_API_VERSION")||"v22.0";
