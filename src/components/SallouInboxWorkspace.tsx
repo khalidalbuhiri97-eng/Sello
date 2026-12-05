@@ -163,13 +163,12 @@ export function SallouInboxWorkspace({supabase,tenantId,tenantName}:{supabase:an
   if(user.error){setError(user.error.message);setBusy(false);return;}
   const {error}=await supabase.from("conversations").update({
    is_human_takeover:entering,
-   auto_reply_enabled:!entering,
    takeover_by:entering?user.data.user?.id||null:null,
    takeover_at:entering?new Date().toISOString():null
   }).eq("id",selected.id).eq("tenant_id",tenantId);
   if(error)setError(error.message);
   else{
-   setNotice(entering?"أصبحت المحادثة مع الموظف الآن، وتوقف الرد الآلي حتى تغادرها.":"غادرت المحادثة؛ عاد المساعد الذكي للرد على رسائل العميل.");
+   setNotice(entering?"أنت الآن تشارك في المحادثة، والمساعد الذكي سيواصل قراءة الرسائل والرد معها.":"انتهت مشاركة الموظف؛ يستمر المساعد الذكي في متابعة المحادثة.");
    await reloadConversations();
   }
   setBusy(false);
