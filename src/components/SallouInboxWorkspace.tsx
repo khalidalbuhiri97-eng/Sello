@@ -163,13 +163,12 @@ export function SallouInboxWorkspace({supabase,tenantId,tenantName}:{supabase:an
   if(user.error){setError(user.error.message);setBusy(false);return;}
   const {error}=await supabase.from("conversations").update({
    is_human_takeover:entering,
-   auto_reply_enabled:!entering,
    takeover_by:entering?user.data.user?.id||null:null,
    takeover_at:entering?new Date().toISOString():null
   }).eq("id",selected.id).eq("tenant_id",tenantId);
   if(error)setError(error.message);
   else{
-   setNotice(entering?"أصبحت المحادثة مع الموظف الآن، وتوقف الرد الآلي حتى تغادرها.":"غادرت المحادثة؛ عاد المساعد الذكي للرد على رسائل العميل.");
+   setNotice(entering?"أنت الآن مشارك في المحادثة. سيواصل Gemini قراءة السياق والرد معك دون توقف.":"أنهيت مشاركة الموظف؛ وسيواصل Gemini الرد تلقائياً ما دام مفعلاً.");
    await reloadConversations();
   }
   setBusy(false);
@@ -230,15 +229,15 @@ export function SallouInboxWorkspace({supabase,tenantId,tenantName}:{supabase:an
       <div className="flex shrink-0 items-center gap-2">
        <span className={"hidden sm:inline-flex text-[10px] rounded-full px-2 py-1 "+(platform!=="whatsapp"?"bg-slate-100 text-slate-600":windowOpen?"bg-emerald-50 text-emerald-700":"bg-amber-50 text-amber-700")}>{platform==="whatsapp"?(windowOpen?"نافذة 24 ساعة نشطة":"انتهت نافذة 24 ساعة"):channelMeta[platform].label}</span>
        <span className={"hidden sm:inline-flex items-center gap-1 text-[10px] rounded-full px-2 py-1 "+(realtimeStatus==="SUBSCRIBED"?"bg-emerald-50 text-emerald-700":"bg-amber-50 text-amber-700")}><span className={"h-1.5 w-1.5 rounded-full "+(realtimeStatus==="SUBSCRIBED"?"bg-emerald-500":"bg-amber-500")}/>{realtimeStatus==="SUBSCRIBED"?"مباشر":"غير متصل"}</span>
-       <button onClick={()=>void toggleConversationParticipation()} disabled={busy} className={"inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs sm:text-sm font-bold transition disabled:opacity-50 "+(selected.is_human_takeover?"bg-emerald-700 text-white hover:bg-emerald-800":"bg-slate-900 text-white hover:bg-slate-800")} aria-label={selected.is_human_takeover?"مغادرة المحادثة وإعادة تشغيل المساعد":"دخول الموظف إلى المحادثة"}>
+       <button onClick={()=>void toggleConversationParticipation()} disabled={busy} className={"inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs sm:text-sm font-bold transition disabled:opacity-50 "+(selected.is_human_takeover?"bg-emerald-700 text-white hover:bg-emerald-800":"bg-slate-900 text-white hover:bg-slate-800")} aria-label={selected.is_human_takeover?"إنهاء مشاركة الموظف":"دخول الموظف للمشاركة مع Gemini"}>
         {selected.is_human_takeover?<Bot size={16}/>:<Hand size={16}/>}
-        <span>{selected.is_human_takeover?"مغادرة المحادثة":"دخول للمحادثة"}</span>
+        <span>{selected.is_human_takeover?"إنهاء المشاركة":"مشاركة الموظف"}</span>
        </button>
        <button onClick={()=>setSettingsOpen(v=>!v)} className={"grid h-10 w-10 place-items-center rounded-full "+(settingsOpen?"bg-emerald-50 text-emerald-700":"hover:bg-slate-100 text-slate-600")} aria-label="إعدادات المحادثة"><Settings size={19}/></button>
       </div>
      </div>
      {settingsOpen&&<div className="shrink-0 border-b border-slate-100 bg-slate-50 p-4 space-y-3">
-      <div className="flex items-center justify-between gap-3"><div><b className="text-sm">إعدادات المحادثة</b><p className="text-xs text-slate-500 mt-1">يمكن للموظف وGemini الرد في المحادثة نفسها. أوقف Gemini فقط إذا أردت إيقاف الردود التلقائية.</p></div><button onClick={()=>setSettingsOpen(false)} className="grid h-8 w-8 place-items-center rounded-lg hover:bg-slate-200" aria-label="إخفاء الإعدادات"><X size={17}/></button></div>
+      <div className="flex items-center justify-between gap-3"><div><b className="text-sm">إعدادات المحادثة</b><p className="text-xs text-slate-500 mt-1">Gemini يقرأ رسائل العميل وردود الموظف ويواصل المحادثة تلقائياً. مشاركة الموظف لا توقف الذكاء الاصطناعي.</p></div><button onClick={()=>setSettingsOpen(false)} className="grid h-8 w-8 place-items-center rounded-lg hover:bg-slate-200" aria-label="إخفاء الإعدادات"><X size={17}/></button></div>
       <div className="flex flex-wrap gap-2">
        <button onClick={()=>void toggleAuto()} className="btn-secondary" disabled={busy}><Power size={15}/>{selected.auto_reply_enabled===false?"تشغيل Gemini":"إيقاف Gemini"}</button>
        <button onClick={()=>void closeConversation()} className="btn-secondary text-red-700" disabled={busy}><X size={15}/>إغلاق المحادثة</button>
