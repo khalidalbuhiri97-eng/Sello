@@ -377,7 +377,7 @@ Deno.serve(async (req: Request) => {
       return telegramJson({ ok: true, invoice_received: true });
     }
 
-    if (incomingText && !conversation.is_human_takeover && conversation.auto_reply_enabled !== false) {
+    if (incomingText && conversation.auto_reply_enabled !== false) {
       await answerTelegramCustomer(db, channel, chatId, incomingText, conversation, lead, providerId);
     }
     return telegramJson({ ok: true });
