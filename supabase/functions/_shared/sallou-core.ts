@@ -152,7 +152,7 @@ export async function answerCustomer(db:any,channel:Channel,platform:string,reci
     const modelsData=await modelsResponse.json().catch(()=>({}));
     listedModels=(Array.isArray(modelsData.models)?modelsData.models:[])
      .filter((item:any)=>Array.isArray(item.supportedGenerationMethods)&&item.supportedGenerationMethods.includes("generateContent"))
-     .map((item:any)=>String(item.name||"").replace(/^models\\//,""))
+     .map((item:any)=>String(item.name||"").replace("models/",""))
      .filter((name:string)=>/^gemini-.*flash/i.test(name));
    }else console.warn("Gemini model discovery unavailable",modelsResponse.status);
   }catch(error){console.warn("Gemini model discovery failed",error instanceof Error?error.message:error);}
