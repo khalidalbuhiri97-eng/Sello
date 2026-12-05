@@ -212,10 +212,11 @@ export async function answerCustomer(db:any,channel:Channel,platform:string,reci
   ])).slice(0,8);
   if(!modelCandidates.length)throw new Error("No Gemini model supporting generateContent is available for this API key");
   const model=modelCandidates[0];
+  const historyLimit=platform==="telegram"?8:14;
   const historyResult=await db.from("messages")
    .select("direction,sender_type,sender_mode,body,created_at")
    .eq("tenant_id",channel.tenant_id).eq("conversation_id",conversation.id)
-   .order("created_at",{ascending:false}).limit(14);
+   .order("created_at",{ascending:false}).limit(historyLimit);
   if(historyResult.error)console.error("Conversation history lookup failed",historyResult.error.message);
   const history=(historyResult.data||[]).reverse()
    .filter((row:any)=>String(row.body||"").trim())
@@ -230,7 +231,7 @@ export async function answerCustomer(db:any,channel:Channel,platform:string,reci
   if(!last||last.role!=="user"||String(last.body||"").trim()!==text.trim()){
    history.push({role:"user",body:text,parts:[{text:"رسالة العميل: "+text.slice(0,2500)}]});
   }
-  const contents=history.slice(-14).map(({role,parts}:any)=>({role,parts}));
+  const contents=history.slice(-historyLimit).map(({role,parts}:any)=>({role,parts}));
   const terms=extractKnowledgeTerms(text);
   let plannedQueries:string[]=[];
   const isSmallTalk=/^(مرحبا|مرحباً|اهلا|أهلاً|السلام عليكم|وعليكم السلام|شكرا|شكراً|تمام|صباح الخير|مساء الخير|hi|hello|hey|thanks)[!.؟\s]*$/i.test(text.trim());
