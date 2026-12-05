@@ -44,3 +44,6 @@ verify_jwt = true
 
 [functions.tenant-whatsapp-hub]
 verify_jwt = true
+
+[functions.refine-bot-persona]
+verify_jwt = true
