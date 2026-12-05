@@ -98,7 +98,8 @@ async function handleCommand(
     const botName = String(tenant.bot_display_name || tenant.bot_agent_name || tenant.assistant_name || tenantName).trim();
     const botConfig = channel.telegram_bot_config && typeof channel.telegram_bot_config === "object" ? channel.telegram_bot_config : {};
     const photoUrl = String(botConfig.welcome_image_url || tenant.bot_bg_url || tenant.logo_url || tenant.brand_logo_url || channel.avatar_url || "").trim();
-    const caption = String(botConfig.welcome_title || ("مرحباً بك في " + tenantName + " 🌿")) + "\n" + botName + "\n\n" + (companyGreeting || botConfig.welcome_text || "يسعدنا استقبال استفسارك. أخبرنا كيف يمكننا مساعدتك اليوم؟");
+    const welcomeBody = String(botConfig.welcome_text || companyGreeting || "يسعدنا استقبال استفسارك. أخبرنا كيف يمكننا مساعدتك اليوم؟").trim();
+    const caption = String(botConfig.welcome_title || ("مرحباً بك في " + tenantName + " 🌿")) + "\n" + botName + "\n\n" + welcomeBody;
     const configuredButtons = Array.isArray(botConfig.welcome_buttons) ? botConfig.welcome_buttons : [];
     const allowedActions = new Set(["company_catalog","company_offers","company_quote","company_support","company_contact","company_about"]);
     const fallbackButtons = [
@@ -122,8 +123,11 @@ async function handleCommand(
     const keyboardRows = [...buttons.map((button: any) => [button]), ...quickQuestionButtons.map((button: any) => [button])];
     const keyboard = keyboardRows.length ? { inline_keyboard: keyboardRows } : undefined;
     if (/^https?:\/\//i.test(photoUrl)) {
-      try { await telegramSendPhoto(token, chatId, photoUrl, caption, keyboard); return; }
-      catch (error) { console.error("Company Telegram welcome photo delivery failed; sending text fallback", error); }
+      try {
+        if (/\\.svg(?:[?#]|$)/i.test(photoUrl)) await telegramSendDocument(token, chatId, photoUrl, caption, keyboard);
+        else await telegramSendPhoto(token, chatId, photoUrl, caption, keyboard);
+        return;
+      } catch (error) { console.error("Company Telegram welcome media delivery failed; sending text fallback", error); }
     }
     await telegramSend(token, chatId, caption, keyboard);
     return;
