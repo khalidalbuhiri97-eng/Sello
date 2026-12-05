@@ -40,7 +40,7 @@ export async function getConversation(db:any,channel:Channel,platform:string,lea
  .eq("tenant_id",channel.tenant_id).eq("lead_id",lead.id).eq("channel_type",platform).eq("status","open")
  .order("last_message_at",{ascending:false}).limit(1).maybeSingle();
  if(!data){
-  const created=await db.from("conversations").insert({tenant_id:channel.tenant_id,lead_id:lead.id,tenant_channel_id:channel.channel_id||null,channel_type:platform,customer_external_id:externalId,customer_phone:platform==="whatsapp"?externalId:null})
+  const created=await db.from("conversations").insert({tenant_id:channel.tenant_id,lead_id:lead.id,tenant_channel_id:channel.channel_id||null,channel_type:platform,customer_external_id:externalId,customer_phone:platform==="whatsapp"?(externalId.startsWith("+")?externalId:"+"+externalId):null})
   .select("id,is_human_takeover,auto_reply_enabled,last_inbound_at").single();
   if(created.error) throw created.error; data=created.data;
  }
@@ -49,7 +49,7 @@ export async function getConversation(db:any,channel:Channel,platform:string,lea
 export async function saveInbound(db:any,channel:Channel,platform:string,conversation:any,lead:any,externalId:string,text:string,providerId:string,payload:any,mediaUrl:string|null=null){
  const {error}=await db.from("messages").insert({tenant_id:channel.tenant_id,conversation_id:conversation.id,lead_id:lead.id,direction:"inbound",sender_type:"customer",body:text,provider_message_id:providerId,idempotency_key:"inbound:"+platform+":"+providerId,status:"received",payload,channel_type:platform,message_category:"inbound",sender_mode:"customer",provider_chat_id:externalId,media_url:mediaUrl});
  if(error && error.code!=="23505") throw error;
- await db.from("conversations").update({last_inbound_at:new Date().toISOString(),last_message_at:new Date().toISOString(),updated_at:new Date().toISOString(),...(platform==="whatsapp"?{customer_phone:externalId}:{})}).eq("id",conversation.id).eq("tenant_id",channel.tenant_id);
+ await db.from("conversations").update({last_inbound_at:new Date().toISOString(),last_message_at:new Date().toISOString(),updated_at:new Date().toISOString(),...(platform==="whatsapp"?{customer_phone:(externalId.startsWith("+")?externalId:"+"+externalId)}:{})}).eq("id",conversation.id).eq("tenant_id",channel.tenant_id);
 }
 export function messageCost(channel:Channel,platform:string,category:string){
  if(platform==="telegram")return {base:Number(channel.telegram_message_cost||0),markup:0,total:Number(channel.telegram_message_cost||0)};
