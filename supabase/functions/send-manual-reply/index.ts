@@ -1,6 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { adminClient,findChannel,findGupshupChannel,sendOutbound,json } from "../_shared/sallou-core.ts";
+import { adminClient,findChannel,sendOutbound,json } from "../_shared/sallou-core.ts";
 
 Deno.serve(async(req:Request)=>{
  if(req.method==="OPTIONS")return json({ok:true});
@@ -23,7 +23,7 @@ Deno.serve(async(req:Request)=>{
  const conv=await db.from("conversations").select("id,tenant_id,lead_id,channel_type,tenant_channel_id,customer_external_id,last_inbound_at").eq("id",conversationId).eq("tenant_id",tenantId).single();
  if(conv.error)return json({error:"Conversation not found"},404);
  if(!conv.data.tenant_channel_id)return json({error:"Conversation is not linked to a configured channel"},409);
- const channelRow=await db.from("tenant_channels").select("id,platform,phone_number_id,email_address,is_active,onboarding_status,whatsapp_provider,app_name,source_phone").eq("id",conv.data.tenant_channel_id).eq("tenant_id",tenantId).single();
+ const channelRow=await db.from("tenant_channels").select("id,platform,phone_number_id,email_address,is_active,onboarding_status").eq("id",conv.data.tenant_channel_id).eq("tenant_id",tenantId).single();
  if(channelRow.error||!channelRow.data.is_active)return json({error:"Channel is not active"},409);
  let channel:any;
  if(conv.data.channel_type==="telegram"){
@@ -37,11 +37,7 @@ Deno.serve(async(req:Request)=>{
   };
  }else{
   const lookup=conv.data.channel_type==="whatsapp"?String(channelRow.data.phone_number_id||""):String(channelRow.data.email_address||"");
-  if(conv.data.channel_type==="whatsapp"&&channelRow.data.whatsapp_provider==="gupshup"){
-   channel=await findGupshupChannel(db,String(channelRow.data.app_name||""),String(channelRow.data.source_phone||""));
-  }else{
-   channel=await findChannel(db,conv.data.channel_type,lookup);
-  }
+  channel=await findChannel(db,conv.data.channel_type,lookup);
   if(!channel)return json({error:"Channel credentials unavailable"},404);
  }
  const lead=await db.from("leads").select("id,phone_e164,external_customer_id,email").eq("id",conv.data.lead_id).eq("tenant_id",tenantId).single();
@@ -50,7 +46,7 @@ Deno.serve(async(req:Request)=>{
  if(!recipient)return json({error:"Customer destination is missing"},409);
  if(conv.data.channel_type==="whatsapp"){
   const last=conv.data.last_inbound_at?new Date(conv.data.last_inbound_at).getTime():0;
-  if(!last||Date.now()-last>24*60*60*1000)return json({error:"انتهت نافذة خدمة واتساب 24 ساعة. يلزم إرسال قالب معتمد من مزود واتساب."},409);
+  if(!last||Date.now()-last>24*60*60*1000)return json({error:"انتهت نافذة خدمة واتساب 24 ساعة. أرسل قالب Utility معتمداً من Meta؛ لا يمكن إرسال نص حر."},409);
  }
  try{
   const sent=await sendOutbound(db,channel,conv.data.channel_type,recipient,message,{id:conversationId},{id:lead.data.id},"manual","service","manual:"+auth.data.user.id+":"+crypto.randomUUID());
