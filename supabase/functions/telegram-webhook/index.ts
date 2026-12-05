@@ -87,9 +87,9 @@ async function handleCommand(
     const photoUrl = String(tenant.bot_bg_url || tenant.logo_url || tenant.brand_logo_url || channel.avatar_url || "").trim();
     const caption = "مرحباً بك في " + tenantName + " 🌿\n" + botName + "\n\n" + (companyGreeting || "يسعدنا استقبال استفسارك. أخبرنا كيف يمكننا مساعدتك اليوم؟");
     const keyboard = { inline_keyboard: [
-      [{ text: "📦 استعراض الأنظمة والمنتجات", callback_data: "company_catalog" }],
-      [{ text: "💰 طلب عرض سعر", callback_data: "company_quote" }],
-      [{ text: "📞 تواصل مباشر مع الإدارة", callback_data: "company_contact" }],
+      [{ text: "📦 استعراض الأنظمة والمنتجات", callback_data: "company_catalog:" + String(tenant.id) }],
+      [{ text: "💰 طلب عرض سعر", callback_data: "company_quote:" + String(tenant.id) }],
+      [{ text: "📞 تواصل مباشر مع الإدارة", callback_data: "company_contact:" + String(tenant.id) }],
     ] };
     if (/^https?:\/\//i.test(photoUrl)) {
       try { await telegramSendPhoto(token, chatId, photoUrl, caption, keyboard); return; }
@@ -384,7 +384,13 @@ Deno.serve(async (req: Request) => {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ callback_query_id: callbackQuery.id }),
       }).catch((error) => console.error("Telegram callback acknowledgement failed", error));
-      const action = String(callbackQuery.data || "");
+      const callbackParts = String(callbackQuery.data || "").split(":");
+      const action = callbackParts[0] || "";
+      const callbackTenantId = callbackParts[1] || "";
+      if (callbackTenantId && callbackTenantId !== channel.tenant_id) {
+        await telegramSend(channel.telegram_bot_token, chatId, "هذا الزر مرتبط بشركة أخرى. افتح رابط الشركة الصحيح لبدء محادثتها.");
+        return telegramJson({ ok: true, stale_callback: true });
+      }
       let reply = "";
       if (action === "company_catalog") {
         const catalog = await db.from("tenant_catalog_items").select("title,description,price,currency_code").eq("tenant_id", channel.tenant_id).eq("is_active", true).order("created_at", { ascending: true }).limit(10);
