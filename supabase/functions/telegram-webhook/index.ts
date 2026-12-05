@@ -90,6 +90,7 @@ async function handleCommand(
 ) {
   const appUrl = (Deno.env.get("SALLOU_APP_URL") || Deno.env.get("APP_URL") || "").trim();
   const adminUrl = (Deno.env.get("SALLOU_ADMIN_URL") || "").trim();
+  const miniAppBase = (Deno.env.get("SALLOU_MINI_APP_URL") || appUrl).trim();
   const rootLink = appUrl ? dashboardUrl(appUrl) : "";
   const sectionLink = (section: string) => appUrl ? dashboardUrl(appUrl, section) : "";
 
@@ -120,7 +121,19 @@ async function handleCommand(
       text: "💬 " + String(question).slice(0, 55),
       callback_data: "company_question:" + String(tenant.id) + ":" + String(index),
     }));
-    const keyboardRows = [...buttons.map((button: any) => [button]), ...quickQuestionButtons.map((button: any) => [button])];
+    let miniAppButton: any = null;
+    if (miniAppBase && channel.channel_id) {
+      const { data: miniChannel } = await db.from("tenant_channels").select("telegram_start_key")
+        .eq("id", channel.channel_id).eq("tenant_id", tenant.id).maybeSingle();
+      if (miniChannel?.telegram_start_key) {
+        try {
+          const miniUrl = new URL("/telegram-mini", miniAppBase);
+          miniUrl.searchParams.set("key", String(miniChannel.telegram_start_key));
+          miniAppButton = { text: "🚀 افتح تجربة الشركة", web_app: { url: miniUrl.toString() } };
+        } catch (error) { console.error("Invalid Telegram Mini App URL", error); }
+      }
+    }
+    const keyboardRows = [...(miniAppButton ? [[miniAppButton]] : []), ...buttons.map((button: any) => [button]), ...quickQuestionButtons.map((button: any) => [button])];
     const keyboard = keyboardRows.length ? { inline_keyboard: keyboardRows } : undefined;
     if (/^https?:\/\//i.test(photoUrl)) {
       try {
