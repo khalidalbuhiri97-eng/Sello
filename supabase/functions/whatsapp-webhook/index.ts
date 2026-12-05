@@ -97,8 +97,8 @@ async function processHubInbound(db:any,external:string,providerId:string,m:any,
   try{await answerCustomer(db,channel,"whatsapp",external,body,{...conversation,last_inbound_at:new Date().toISOString()},lead,providerId);}
   catch(error){
    console.error("Hub AI reply failed; keeping the conversation available to staff",error);
-   try{await sendOutbound(db,channel,"whatsapp",external,"خلّيني أتأكد لك من المعلومة 🌷 صار عائق مؤقت أثناء تجهيز الرد. أرسل سؤالك مرة ثانية بعد لحظة، وفريق المتجر يقدر يتابع معك من نفس المحادثة.",conversation,lead,"automatic","service","hub-ai-fallback:"+providerId);}
-   catch(sendError){console.error("Hub fallback could not be sent",sendError);}
+   // Keep the message stored for staff; do not send a technical fallback to the customer.
+   console.error("WhatsApp hub AI reply deferred; automation remains enabled",error instanceof Error?error.message:error);
   }
  }
 }
