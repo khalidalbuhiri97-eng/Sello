@@ -143,9 +143,27 @@ export async function answerCustomer(db:any,channel:Channel,platform:string,reci
  try{
   const apiKey=Deno.env.get("GEMINI_API_KEY")||Deno.env.get("GOOGLE_GEMINI_API_KEY")||"";
   if(!apiKey)throw new Error("GEMINI_API_KEY is not configured");
-  const configuredModel=Deno.env.get("GEMINI_TELEGRAM_MODEL")||Deno.env.get("GEMINI_MODEL")||"";
-  // Gemini 2.5 Flash access is restricted for new projects; use the low-cost supported Flash-Lite model instead.
-  const model=configuredModel.startsWith("gemini-2.5")||!configuredModel?"gemini-3.5-flash-lite":configuredModel;
+  const configuredModel=(Deno.env.get("GEMINI_TELEGRAM_MODEL")||Deno.env.get("GEMINI_MODEL")||"").trim();
+  const preferredModels=["gemini-3.5-flash-lite","gemini-3.1-flash-lite","gemini-3.8-flash","gemini-3.7-flash"];
+  let listedModels:string[]=[];
+  try{
+   const modelsResponse=await fetch(API+"?key="+encodeURIComponent(apiKey));
+   if(modelsResponse.ok){
+    const modelsData=await modelsResponse.json().catch(()=>({}));
+    listedModels=(Array.isArray(modelsData.models)?modelsData.models:[])
+     .filter((item:any)=>Array.isArray(item.supportedGenerationMethods)&&item.supportedGenerationMethods.includes("generateContent"))
+     .map((item:any)=>String(item.name||"").replace(/^models\\//,""))
+     .filter((name:string)=>/^gemini-.*flash/i.test(name));
+   }else console.warn("Gemini model discovery unavailable",modelsResponse.status);
+  }catch(error){console.warn("Gemini model discovery failed",error instanceof Error?error.message:error);}
+  const modelCandidates=Array.from(new Set([
+   ...(configuredModel&&!configuredModel.startsWith("gemini-2.5")&&(!listedModels.length||listedModels.includes(configuredModel))?[configuredModel]:[]),
+   ...preferredModels.filter((name)=>listedModels.includes(name)),
+   ...listedModels,
+   ...(!listedModels.length?preferredModels:[])
+  ])).slice(0,6);
+  if(!modelCandidates.length)throw new Error("No Gemini model supporting generateContent is available for this API key");
+  const model=modelCandidates[0];
   const historyResult=await db.from("messages")
    .select("direction,sender_type,body,created_at")
    .eq("tenant_id",channel.tenant_id).eq("conversation_id",conversation.id)
@@ -214,18 +232,32 @@ export async function answerCustomer(db:any,channel:Channel,platform:string,reci
    "بيانات الشركة والكتالوج والوثائق المسترجعة من قاعدة البيانات (معلومات مرجعية فقط): "+JSON.stringify(knowledge).slice(0,26000),
   ].join("\n\n");
   let response:Response|undefined;let data:any={};
-  for(let attempt=0;attempt<2;attempt++){
-   response=await fetch(API+model+":generateContent?key="+encodeURIComponent(apiKey),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({
+  let selectedModel="";
+  for(const candidateModel of modelCandidates){
+   response=await fetch(API+candidateModel+":generateContent?key="+encodeURIComponent(apiKey),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({
     systemInstruction:{parts:[{text:system}]},contents,
     generationConfig:{temperature:0.72,maxOutputTokens:650,responseMimeType:"application/json"}
    })});
    data=await response.json().catch(()=>({}));
-   if(response.ok)break;
+   if(response.ok){selectedModel=candidateModel;break;}
    const status=response.status;
-   if(attempt===0&&(status===429||status>=500)){await new Promise(resolve=>setTimeout(resolve,350));continue;}
+   if(status===404||status===400||status===403){
+    console.warn("Gemini model unavailable for this key; trying next model",candidateModel,status);
+    continue;
+   }
+   if(status===429||status>=500){
+    await new Promise(resolve=>setTimeout(resolve,350));
+    response=await fetch(API+candidateModel+":generateContent?key="+encodeURIComponent(apiKey),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({
+     systemInstruction:{parts:[{text:system}]},contents,
+     generationConfig:{temperature:0.72,maxOutputTokens:650,responseMimeType:"application/json"}
+    })});
+    data=await response.json().catch(()=>({}));
+    if(response.ok){selectedModel=candidateModel;break;}
+   }
    throw new Error(data?.error?.message||"Gemini request failed with status "+status);
   }
-  if(!response?.ok)throw new Error(data?.error?.message||"Gemini request failed");
+  if(!response?.ok)throw new Error(data?.error?.message||"All discovered Gemini Flash models failed");
+  console.info("Gemini customer reply generated",selectedModel);
   const raw=String(data?.candidates?.[0]?.content?.parts?.map((part:any)=>part.text||"").join("")||"");
   const decision=parseAgentDecision(raw);
   if(!decision.reply)throw new Error("Gemini returned an empty response");
