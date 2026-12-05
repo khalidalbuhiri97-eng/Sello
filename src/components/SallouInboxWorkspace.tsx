@@ -151,9 +151,9 @@ export function SallouInboxWorkspace({supabase,tenantId,tenantName}:{supabase:an
  };
  const toggleAuto=async()=>{
   if(!selected)return;setBusy(true);setError("");
-  const next=selected.auto_reply_enabled===false||selected.is_human_takeover;
-  const {error}=await supabase.from("conversations").update({auto_reply_enabled:next,is_human_takeover:!next,takeover_by:next?null:(await supabase.auth.getUser()).data.user?.id,takeover_at:next?null:new Date().toISOString()}).eq("id",selected.id).eq("tenant_id",tenantId);
-  if(error)setError(error.message);else{setNotice(next?"تم تشغيل الرد الآلي.":"تم إيقاف الرد الآلي وتفعيل الرد اليدوي.");setSettingsOpen(false);await reloadConversations();}
+  const next=selected.auto_reply_enabled===false;
+  const {error}=await supabase.from("conversations").update({auto_reply_enabled:next,is_human_takeover:false,takeover_by:null,takeover_at:null}).eq("id",selected.id).eq("tenant_id",tenantId);
+  if(error)setError(error.message);else{setNotice(next?"تم تشغيل Gemini؛ ويمكن للموظف الرد معه في الوقت نفسه.":"تم إيقاف رد Gemini؛ ويظل بإمكان الموظف الرد يدوياً.");setSettingsOpen(false);await reloadConversations();}
   setBusy(false);
  };
  const closeConversation=async()=>{
@@ -218,7 +218,7 @@ export function SallouInboxWorkspace({supabase,tenantId,tenantName}:{supabase:an
      {settingsOpen&&<div className="shrink-0 border-b border-slate-100 bg-slate-50 p-4 space-y-3">
       <div className="flex items-center justify-between gap-3"><div><b className="text-sm">إعدادات المحادثة</b><p className="text-xs text-slate-500 mt-1">تحكم في طريقة الرد وحالة هذه المحادثة</p></div><button onClick={()=>setSettingsOpen(false)} className="grid h-8 w-8 place-items-center rounded-lg hover:bg-slate-200" aria-label="إخفاء الإعدادات"><X size={17}/></button></div>
       <div className="flex flex-wrap gap-2">
-       <button onClick={()=>void toggleAuto()} className="btn-secondary" disabled={busy}><Power size={15}/>{selected.auto_reply_enabled===false?"تشغيل الرد الآلي":"تحويل إلى رد الموظف"}</button>
+       <button onClick={()=>void toggleAuto()} className="btn-secondary" disabled={busy}><Power size={15}/>{selected.auto_reply_enabled===false?"تشغيل Gemini":"إيقاف Gemini"}</button>
        <button onClick={()=>void closeConversation()} className="btn-secondary text-red-700" disabled={busy}><X size={15}/>إغلاق المحادثة</button>
       </div>
      </div>}
