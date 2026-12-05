@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity, ArrowDownLeft, ArrowUpRight, Bot, Boxes, Building2, Check,
   ChevronDown, CircleDollarSign, CreditCard, FileSpreadsheet, FileText, BookOpen, Globe2, LayoutDashboard,
@@ -98,9 +98,9 @@ function DashboardApp() {
 
   useEffect(()=>{if(!supabase){setAuthLoading(false);return;}let mounted=true;let authEventReceived=false;
     const {data:{subscription}}=supabase.auth.onAuthStateChange((event,nextSession)=>{
-      // Token refresh is handled internally by Supabase. It must not restart
-      // workspace bootstrap or replace the authenticated application tree.
-      if(event==='TOKEN_REFRESHED')return;
+      // Keep the in-memory session aligned with Supabase after refresh.
+      // Workspace bootstrap is keyed by user id, so token rotation does not
+      // remount the dashboard or reset the active workspace tab.
       authEventReceived=true;
       setSession(nextSession);
       setAuthLoading(false);
@@ -143,6 +143,18 @@ function DashboardApp() {
     finally{setTenantLoading(false);}
   },[session?.user?.id]);
   const authenticatedUserId=session?.user?.id??null;
+  useEffect(()=>{
+    if(!authenticatedUserId){tabRestoredForUser.current=null;setTab('overview');return;}
+    const key='sello:last-tab:'+authenticatedUserId;
+    if(tabRestoredForUser.current!==authenticatedUserId){
+      tabRestoredForUser.current=authenticatedUserId;
+      const saved=localStorage.getItem(key) as Tab|null;
+      const allowed:Tab[]=['overview','conversations','whatsapp','telegram','bot-customize','channels','catalog','leads','settings','billing','invoices','quotes','knowledge','team','platform-admin'];
+      if(saved&&allowed.includes(saved)&&saved!==tab){setTab(saved);return;}
+    }
+    localStorage.setItem(key,tab);
+  },[authenticatedUserId,tab]);
+
   useEffect(()=>{
     if(authenticatedUserId){void loadTenant();}
     else{setTenant(null);setTenantRole(null);setTenantLoading(false);}
