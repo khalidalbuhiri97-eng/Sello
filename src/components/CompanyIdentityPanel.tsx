@@ -71,11 +71,11 @@ export function CompanyIdentityPanel({ supabase, tenantId, tenantName, tenantRol
   }, [supabase, tenantId, tenantName]);
 
   const uploadImage = async (file: File) => {
-    if (!["image/png", "image/jpeg", "image/webp", "image/svg+xml"].includes(file.type)) {
-      throw new Error("اختر صورة PNG أو JPG أو WebP أو SVG.");
+    if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
+      throw new Error("اختر صورة PNG أو JPG أو WebP.");
     }
     if (file.size > 2 * 1024 * 1024) throw new Error("حجم الصورة يجب ألا يتجاوز 2 ميجابايت.");
-    const extension = file.type === "image/svg+xml" ? "svg" : file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : "jpg";
+    const extension = file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : "jpg";
     const path = tenantId + "/brand/" + crypto.randomUUID() + "." + extension;
     const { error: uploadError } = await supabase.storage.from("tenant-logos").upload(path, file, {
       contentType: file.type, cacheControl: "3600", upsert: false,
@@ -106,7 +106,16 @@ export function CompanyIdentityPanel({ supabase, tenantId, tenantName, tenantRol
       const background = profile.brand_background_color;
       const symbol = profile.brand_icon;
       const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${color}"/><stop offset="1" stop-color="${color}" stop-opacity=".72"/></linearGradient></defs><rect width="512" height="512" rx="116" fill="${background}"/><rect x="44" y="44" width="424" height="424" rx="100" fill="url(#g)"/><circle cx="256" cy="208" r="104" fill="#fff" fill-opacity=".14"/><text x="256" y="240" text-anchor="middle" font-family="Arial,sans-serif" font-size="124" font-weight="700" fill="#fff">${title}</text><text x="256" y="382" text-anchor="middle" font-family="Arial,sans-serif" font-size="25" font-weight="600" fill="#fff" opacity=".9">${symbol.toUpperCase()}</text></svg>`;
-      const file = new File([svg], "company-logo.svg", { type: "image/svg+xml" });
+      const svgBlob = new Blob([svg], { type: "image/svg+xml" });
+      const image = await createImageBitmap(svgBlob);
+      const canvas = document.createElement("canvas");
+      canvas.width = 512; canvas.height = 512;
+      const context = canvas.getContext("2d");
+      if (!context) throw new Error("تعذر تجهيز صورة الشعار.");
+      context.drawImage(image, 0, 0, 512, 512);
+      image.close();
+      const png = await new Promise<Blob>((resolve, reject) => canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error("تعذر إنشاء ملف PNG.")), "image/png"));
+      const file = new File([png], "company-logo.png", { type: "image/png" });
       const url = await uploadImage(file);
       setProfile((current) => ({ ...current, brand_logo_url: url, assistant_avatar_url: current.assistant_avatar_url || url }));
       setNotice("تم إنشاء أيقونة أولية من ألوان وهوية شركتك. يمكنك تغييرها أو رفع شعارك الخاص.");
@@ -178,7 +187,7 @@ export function CompanyIdentityPanel({ supabase, tenantId, tenantName, tenantRol
           <div><label className="label">لون الخلفية</label><div className="mt-1 flex items-center gap-2 rounded-xl border border-slate-200 p-2"><input aria-label="لون الخلفية" type="color" disabled={!canEdit} value={profile.brand_background_color} onChange={(e) => setProfile({ ...profile, brand_background_color: e.target.value })} className="h-9 w-12 cursor-pointer border-0 bg-transparent"/><code dir="ltr" className="text-sm">{profile.brand_background_color}</code></div></div>
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
-          <div><label className="label">شعار الشركة</label><label className="mt-1 flex min-h-24 cursor-pointer items-center gap-3 rounded-xl border border-dashed border-slate-300 p-3 hover:border-emerald-400"><span className="grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-xl bg-slate-100">{profile.brand_logo_url ? <img src={profile.brand_logo_url} alt="شعار الشركة" className="h-full w-full object-contain"/> : <ImagePlus className="text-slate-400"/>}</span><span className="text-sm font-semibold">{uploading ? "جارٍ الرفع…" : "رفع شعار أو صورة"}</span><input className="sr-only" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" disabled={!canEdit || uploading} onChange={(e) => { void handleFile(e.target.files?.[0], "brand_logo_url"); e.currentTarget.value = ""; }}/></label><button type="button" disabled={!canEdit || uploading} onClick={() => void createLogo()} className="mt-2 inline-flex items-center gap-2 text-xs font-semibold text-emerald-700 disabled:opacity-50"><WandSparkles size={14}/>إنشاء أيقونة من ألوان الشركة</button></div>
+          <div><label className="label">شعار الشركة</label><label className="mt-1 flex min-h-24 cursor-pointer items-center gap-3 rounded-xl border border-dashed border-slate-300 p-3 hover:border-emerald-400"><span className="grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-xl bg-slate-100">{profile.brand_logo_url ? <img src={profile.brand_logo_url} alt="شعار الشركة" className="h-full w-full object-contain"/> : <ImagePlus className="text-slate-400"/>}</span><span className="text-sm font-semibold">{uploading ? "جارٍ الرفع…" : "رفع شعار أو صورة"}</span><input className="sr-only" type="file" accept="image/png,image/jpeg,image/webp" disabled={!canEdit || uploading} onChange={(e) => { void handleFile(e.target.files?.[0], "brand_logo_url"); e.currentTarget.value = ""; }}/></label><button type="button" disabled={!canEdit || uploading} onClick={() => void createLogo()} className="mt-2 inline-flex items-center gap-2 text-xs font-semibold text-emerald-700 disabled:opacity-50"><WandSparkles size={14}/>إنشاء أيقونة من ألوان الشركة</button></div>
           <div><label className="label">صورة المساعد</label><label className="mt-1 flex min-h-24 cursor-pointer items-center gap-3 rounded-xl border border-dashed border-slate-300 p-3 hover:border-emerald-400"><span className="grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-xl bg-slate-100">{profile.assistant_avatar_url ? <img src={profile.assistant_avatar_url} alt="صورة المساعد" className="h-full w-full object-cover"/> : <Bot className="text-slate-400"/>}</span><span className="text-sm font-semibold">رفع صورة المساعد</span><input className="sr-only" type="file" accept="image/png,image/jpeg,image/webp" disabled={!canEdit || uploading} onChange={(e) => { void handleFile(e.target.files?.[0], "assistant_avatar_url"); e.currentTarget.value = ""; }}/></label></div>
         </div>
         <div><label className="label">رسالة الترحيب</label><textarea className="field mt-1 min-h-24" maxLength={1200} disabled={!canEdit} value={profile.welcome_message} onChange={(e) => setProfile({ ...profile, welcome_message: e.target.value })} placeholder="يا هلا فيك! يسعدنا وجودك معنا، كيف نقدر نساعدك اليوم؟"/></div>
