@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, ArrowUp, BadgeCheck, Bot, CheckCheck, ChevronLeft, Clock3, Loader2, MessageCircle, Package, Send, Sparkles, X } from "lucide-react";
+import { BadgeCheck, Bot, CheckCheck, Loader2, MessageCircle, Package, Send, Sparkles } from "lucide-react";
 import { getSupabaseClient } from "../lib/supabase";
 
 declare global {
@@ -125,7 +125,7 @@ export function TelegramMiniApp() {
   if (loading) return <div className="telegram-mini-shell grid min-h-[100dvh] place-items-center" style={{ background: bg }}><div className="flex flex-col items-center gap-3 text-slate-500"><Loader2 className="animate-spin" size={30} style={{ color }}/><span className="text-sm font-semibold">نجهّز تجربة شركتك…</span></div></div>;
   if (error && !payload) return <div className="telegram-mini-shell grid min-h-[100dvh] place-items-center p-6" style={{ background: bg }}><div className="w-full max-w-sm rounded-[28px] bg-white p-6 text-center shadow-xl"><div className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-emerald-50 text-emerald-700"><Bot size={28}/></div><h1 className="mt-4 text-xl font-black text-slate-900">تعذر فتح تجربة الشركة</h1><p className="mt-2 text-sm leading-7 text-slate-500">{error}</p><button onClick={() => location.reload()} className="mt-5 w-full rounded-2xl px-4 py-3 text-sm font-bold text-white" style={{ background: color }}>إعادة المحاولة</button></div></div>;
 
-  return <div className="telegram-mini-shell min-h-[100dvh] flex flex-col" dir="rtl" style={{ background: bg, ["--mini-brand" as string]: color }}>
+  return <div className="telegram-mini-shell min-h-[100dvh] flex flex-col" dir="rtl" style={{ background: bg }}>
     <header className="sticky top-0 z-20 px-4 pb-4 pt-[max(env(safe-area-inset-top),12px)] text-white shadow-lg" style={{ background: "linear-gradient(125deg, " + color + ", #063E43)" }}>
       <div className="mx-auto flex max-w-2xl items-center gap-3">
         <div className="grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-2xl border border-white/20 bg-white/15">
