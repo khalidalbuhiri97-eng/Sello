@@ -37,7 +37,7 @@ export async function getOrCreateLead(db:any,tenantId:string,platform:string,ext
 }
 export async function getConversation(db:any,channel:Channel,platform:string,lead:any,externalId:string){
  let {data}=await db.from("conversations").select("id,is_human_takeover,auto_reply_enabled,last_inbound_at,customer_phone")
- .eq("tenant_id",channel.tenant_id).eq("lead_id",lead.id).eq("channel_type",platform).eq("status","open")
+ .eq("tenant_id",channel.tenant_id).eq("lead_id",lead.id).eq("channel_type",platform).is("tenant_channel_id",channel.channel_id||null).eq("status","open")
  .order("last_message_at",{ascending:false}).limit(1).maybeSingle();
  if(!data){
   const created=await db.from("conversations").insert({tenant_id:channel.tenant_id,lead_id:lead.id,tenant_channel_id:channel.channel_id||null,channel_type:platform,customer_external_id:externalId,customer_phone:platform==="whatsapp"?(externalId.startsWith("+")?externalId:"+"+externalId):null})
