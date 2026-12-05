@@ -96,10 +96,10 @@ function App() {
 
   useEffect(()=>{if(!supabase){setAuthLoading(false);return;}let mounted=true;let authEventReceived=false;
     const {data:{subscription}}=supabase.auth.onAuthStateChange((event,nextSession)=>{
-      authEventReceived=true;
       // Token refresh is handled internally by Supabase. It must not restart
       // workspace bootstrap or replace the authenticated application tree.
       if(event==='TOKEN_REFRESHED')return;
+      authEventReceived=true;
       setSession(nextSession);
       setAuthLoading(false);
     });
