@@ -85,13 +85,21 @@ async function handleCommand(
   if (command === "start") {
     const companyGreeting = String(tenant.welcome_message || channel.telegram_welcome_message || "").trim();
     const botName = String(tenant.bot_display_name || tenant.bot_agent_name || tenant.assistant_name || tenantName).trim();
-    const photoUrl = String(tenant.bot_bg_url || tenant.logo_url || tenant.brand_logo_url || channel.avatar_url || "").trim();
+    const botConfig = channel.telegram_bot_config && typeof channel.telegram_bot_config === "object" ? channel.telegram_bot_config : {};
+    const photoUrl = String(botConfig.welcome_image_url || tenant.bot_bg_url || tenant.logo_url || tenant.brand_logo_url || channel.avatar_url || "").trim();
     const caption = "مرحباً بك في " + tenantName + " 🌿\n" + botName + "\n\n" + (companyGreeting || "يسعدنا استقبال استفسارك. أخبرنا كيف يمكننا مساعدتك اليوم؟");
-    const keyboard = { inline_keyboard: [
-      [{ text: "📦 استعراض الأنظمة والمنتجات", callback_data: "company_catalog:" + String(tenant.id) }],
-      [{ text: "💰 طلب عرض سعر", callback_data: "company_quote:" + String(tenant.id) }],
-      [{ text: "📞 تواصل مباشر مع الإدارة", callback_data: "company_contact:" + String(tenant.id) }],
-    ] };
+    const configuredButtons = Array.isArray(botConfig.welcome_buttons) ? botConfig.welcome_buttons : [];
+    const allowedActions = new Set(["company_catalog","company_offers","company_quote","company_support","company_contact","company_about"]);
+    const fallbackButtons = [
+      { label: "📦 استعراض المنتجات والخدمات", action: "company_catalog", enabled: botConfig.show_catalog !== false },
+      { label: "💰 طلب عرض سعر", action: "company_quote", enabled: true },
+      { label: "📞 تواصل مع الشركة", action: "company_contact", enabled: botConfig.show_contact !== false },
+    ];
+    const buttons = (configuredButtons.length ? configuredButtons : fallbackButtons)
+      .filter((item: any) => item && item.enabled !== false && allowedActions.has(String(item.action)))
+      .slice(0, 8)
+      .map((item: any) => ({ text: String(item.emoji || "") + (item.emoji ? " " : "") + String(item.label || "ابدأ"), callback_data: String(item.action) + ":" + String(tenant.id) }));
+    const keyboard = buttons.length ? { inline_keyboard: buttons.map((button: any) => [button]) } : undefined;
     if (/^https?:\/\//i.test(photoUrl)) {
       try { await telegramSendPhoto(token, chatId, photoUrl, caption, keyboard); return; }
       catch (error) { console.error("Company Telegram welcome photo delivery failed; sending text fallback", error); }
@@ -358,7 +366,7 @@ Deno.serve(async (req: Request) => {
 
     const [channelState, tenant] = await Promise.all([
       db.from("tenant_channels")
-        .select("id,tenant_id,display_name,avatar_url,is_active,connection_status,telegram_start_key,telegram_welcome_message,telegram_bot_username,telegram_message_cost")
+        .select("id,tenant_id,display_name,avatar_url,is_active,connection_status,telegram_start_key,telegram_welcome_message,telegram_bot_username,telegram_message_cost,telegram_bot_config")
         .eq("id", route.channel_id).eq("tenant_id", route.tenant_id).eq("platform", "telegram").maybeSingle(),
       getTenant(db, route.tenant_id),
     ]);
@@ -418,6 +426,14 @@ Deno.serve(async (req: Request) => {
           : "أهلاً بك! أرسل لنا نوع نشاطك التجاري وسنساعدك في اختيار النظام المناسب.";
       } else if (action === "company_quote") {
         reply = "يسعدنا تجهيز عرض سعر مناسب لك 💚 ما نوع نشاطك التجاري، وكم عدد الفروع ونقاط البيع لديك؟";
+      } else if (action === "company_offers") {
+        reply = "🎁 يسعدنا تعريفك بعروض " + tenant.name + ". أخبرنا بالخدمة أو المنتج الذي يهمك وسنوضح لك العروض المتاحة حالياً.";
+      } else if (action === "company_support") {
+        const config = channel.telegram_bot_config || {};
+        reply = String(config.handoff_message || "أكيد! سأوصل محادثتك إلى أحد أعضاء فريقنا ليتابع معك مباشرة 💚");
+      } else if (action === "company_about") {
+        const config = channel.telegram_bot_config || {};
+        reply = "🏢 " + tenant.name + "\\n" + String(config.subtitle || "يسعدنا خدمتك والإجابة عن استفساراتك.");
       } else if (action === "company_contact") {
         const digits = String(tenant.owner_phone || "").replace(/\D/g, "");
         reply = digits.length >= 8 ? "للتواصل المباشر مع إدارة " + tenant.name + ": https://wa.me/" + digits : "أرسل لنا رقمك وملخص طلبك، وسنرتب إحالتك إلى إدارة الشركة.";
