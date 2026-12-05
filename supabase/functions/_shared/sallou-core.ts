@@ -40,11 +40,11 @@ export async function getConversation(db:any,channel:Channel,platform:string,lea
  .eq("tenant_id",channel.tenant_id).eq("lead_id",lead.id).eq("channel_type",platform).is("tenant_channel_id",channel.channel_id||null).eq("status","open")
  .order("last_message_at",{ascending:false}).limit(1).maybeSingle();
  if(!data){
-  const created=await db.from("conversations").insert({tenant_id:channel.tenant_id,lead_id:lead.id,tenant_channel_id:channel.channel_id||null,channel_type:platform,customer_external_id:externalId,customer_phone:platform==="whatsapp"?(externalId.startsWith("+")?externalId:"+"+externalId):null,external_chat_id:externalId,channel:platform})
+  const created=await db.from("conversations").insert({tenant_id:channel.tenant_id,lead_id:lead.id,tenant_channel_id:channel.channel_id||null,channel_type:platform,customer_external_id:externalId,customer_phone:platform==="whatsapp"?(externalId.startsWith("+")?externalId:"+"+externalId):null,external_chat_id:externalId})
   .select("id,is_human_takeover,auto_reply_enabled,last_inbound_at").single();
   if(created.error) throw created.error; data=created.data;
  } else {
-  const touched=await db.from("conversations").update({external_chat_id:externalId,channel:platform,updated_at:new Date().toISOString()}).eq("id",data.id).eq("tenant_id",channel.tenant_id);
+  const touched=await db.from("conversations").update({external_chat_id:externalId,updated_at:new Date().toISOString()}).eq("id",data.id).eq("tenant_id",channel.tenant_id);
   if(touched.error)throw touched.error;
  }
  return data;
