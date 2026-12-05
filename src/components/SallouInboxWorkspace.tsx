@@ -1,11 +1,12 @@
 import React,{useCallback,useEffect,useMemo,useRef,useState} from "react";
 import {getFunctionErrorMessage} from "../lib/functionError";
-import {Mail,MessageCircle,Send,Settings,ArrowLeft,CheckCircle2,Clock3,ShieldCheck,Paperclip,RefreshCw,UserRound,Bot,Hand,Power,Save,AlertCircle,ExternalLink,UserPlus,X} from "lucide-react";
+import {Mail,MessageCircle,Send,Settings,ArrowLeft,CheckCircle2,Clock3,ShieldCheck,Paperclip,RefreshCw,UserRound,Bot,Hand,Power,Save,AlertCircle,ExternalLink,UserPlus,X,Inbox} from "lucide-react";
 
-type Platform="whatsapp"|"telegram"|"email";
+type ChannelPlatform="whatsapp"|"telegram"|"email";
+type Platform="all"|ChannelPlatform;
 type Channel=any;
 type Conversation=any;
-const channelMeta:Record<Platform,{label:string;icon:any;color:string}>={
+const channelMeta:Record<ChannelPlatform,{label:string;icon:any;color:string}>={
  whatsapp:{label:"واتساب",icon:MessageCircle,color:"text-emerald-700"},
  telegram:{label:"تيليجرام",icon:Send,color:"text-sky-600"},
  email:{label:"البريد الإلكتروني",icon:Mail,color:"text-violet-600"}
@@ -13,7 +14,7 @@ const channelMeta:Record<Platform,{label:string;icon:any;color:string}>={
 const SUPABASE_URL=String(import.meta.env.VITE_SUPABASE_URL||"").replace(/\/$/,"");
 
 export function SallouInboxWorkspace({supabase,tenantId,tenantName}:{supabase:any;tenantId:string;tenantName:string}){
- const [platform,setPlatform]=useState<Platform>("whatsapp");
+ const [platform,setPlatform]=useState<Platform>(()=>{try{return (localStorage.getItem("sello-inbox-filter:"+tenantId) as Platform)||"all";}catch{return "all";}});
  const [mode,setMode]=useState<"chat"|"setup">("chat");
  const [settingsOpen,setSettingsOpen]=useState(false);
  const [realtimeStatus,setRealtimeStatus]=useState("CONNECTING");
@@ -32,7 +33,11 @@ export function SallouInboxWorkspace({supabase,tenantId,tenantName}:{supabase:an
  const [search,setSearch]=useState("");
  const [addLeadOpen,setAddLeadOpen]=useState(false);
  const [newLead,setNewLead]=useState({full_name:"",phone_e164:"",email:""});
- const channel=channels.find(c=>c.platform===platform)||null;
+ const channel=platform==="all"?null:channels.find(c=>c.platform===platform)||null;
+ const platformMeta=platform==="all"?{label:"كل القنوات",icon:Inbox,color:"text-slate-700"}:channelMeta[platform];
+ const selectedPlatform=((selected?.channel_type||selected?.channel||platform) as ChannelPlatform);
+ const selectedMeta=channelMeta[selectedPlatform]||channelMeta.whatsapp;
+ const inboxStorageKey="sello-inbox:"+tenantId+":"+platform;
  const telegramUsername=String(channel?.telegram_bot_username||channel?.bot_username||"").replace(/^@/,"");
  const telegramUrl=String(channel?.telegram_deep_link||(telegramUsername&&channel?.telegram_start_key?"https://t.me/"+telegramUsername+"?start="+channel.telegram_start_key:""));
  const reloadChannels=useCallback(async()=>{
@@ -43,12 +48,18 @@ export function SallouInboxWorkspace({supabase,tenantId,tenantName}:{supabase:an
   setChannels(result.data||[]);
  },[supabase,tenantId]);
  const reloadConversations=useCallback(async()=>{
-  const result=await supabase.from("conversations").select("id,tenant_id,lead_id,channel_type,tenant_channel_id,customer_external_id,last_message_at,last_inbound_at,auto_reply_enabled,is_human_takeover,status,lead:leads(id,full_name,phone_e164,email,username,external_customer_id)").eq("tenant_id",tenantId).eq("channel_type",platform).eq("status","open").order("last_message_at",{ascending:false,nullsFirst:false});
+  const base=supabase.from("conversations").select("id,tenant_id,lead_id,channel_type,tenant_channel_id,customer_external_id,last_message_at,last_inbound_at,auto_reply_enabled,is_human_takeover,status,lead:leads(id,full_name,phone_e164,email,username,external_customer_id)").eq("tenant_id",tenantId);
+  const scoped=platform==="all"?base:base.eq("channel_type",platform);
+  const result=await scoped.eq("status","open").order("last_message_at",{ascending:false,nullsFirst:false});
   if(result.error)throw result.error;
   const rows=result.data||[];
   setConversations(rows);
-  setSelected((current:Conversation|null)=>current?(rows.find((x:any)=>x.id===current.id)||null):null);
- },[supabase,tenantId,platform]);
+  setSelected((current:Conversation|null)=>{
+   if(current)return rows.find((x:any)=>x.id===current.id)||null;
+   const savedId=localStorage.getItem(inboxStorageKey);
+   return savedId?rows.find((x:any)=>x.id===savedId)||null:null;
+  });
+ },[supabase,tenantId,platform,inboxStorageKey]);
  const reloadMessages=useCallback(async(id:string)=>{
   const result=await supabase.from("messages").select("id,body,direction,sender_type,sender_mode,created_at,status,message_category,billed_cost,currency_code,media_url").eq("tenant_id",tenantId).eq("conversation_id",id).order("created_at",{ascending:true}).limit(250);
   if(result.error)throw result.error;
@@ -91,7 +102,9 @@ export function SallouInboxWorkspace({supabase,tenantId,tenantName}:{supabase:an
   setForm(v=>({...v,pending_phone:channel.pending_phone||"",display_name:channel.display_name||tenantName,avatar_url:channel.avatar_url||"",channel_bio:channel.channel_bio||"",email_address:channel.email_address||"",phone_number_id:channel.phone_number_id||"",waba_id:channel.waba_id||"",telegram_welcome_message:channel.telegram_welcome_message||""}));
  },[channel?.id]);
  const choosePlatform=(next:Platform)=>{
-  setPlatform(next);setError("");setNotice("");
+  setPlatform(next);setError("");setNotice("");setSelected(null);setMessages([]);
+  localStorage.setItem("sello-inbox-filter:"+tenantId,next);
+  if(next==="all"){setMode("chat");return;}
   const found=channels.find(c=>c.platform===next);
   setMode(!found||found.onboarding_status==="draft"||found.onboarding_status==="pending_admin_phone"||found.onboarding_status==="admin_approved_otp_sent"?"setup":"chat");
  };
@@ -180,6 +193,7 @@ export function SallouInboxWorkspace({supabase,tenantId,tenantName}:{supabase:an
   setBusy(false);
  };
  const windowOpen=selected?.last_inbound_at?Date.now()-new Date(selected.last_inbound_at).getTime()<24*60*60*1000:false;
+ useEffect(()=>{if(selected?.id)localStorage.setItem(inboxStorageKey,selected.id);},[selected?.id,inboxStorageKey]);
  return <div className={selected?"fixed inset-0 z-50 flex h-[100dvh] w-full flex-col overflow-hidden bg-white pt-[env(safe-area-inset-top)]":"space-y-4"} dir="rtl">
   {!selected&&<div className="rounded-2xl border border-slate-200 bg-white p-3 sm:p-4 shadow-sm">
    <div className="flex items-center justify-between gap-3 mb-3">
