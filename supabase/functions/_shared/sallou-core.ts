@@ -120,15 +120,10 @@ function parseAgentDecision(raw:string):{reply:string;handoff:boolean;action:"an
  return {reply:source.replace(/^["']|["']$/g,"").trim(),handoff:false,action:"answer"};
 }
 async function flagHumanHandoff(db:any,tenantId:string,conversation:any,disableAutoReply=false){
- const update:any={
-  is_human_takeover:true,
-  takeover_at:new Date().toISOString(),
-  updated_at:new Date().toISOString()
- };
- // An AI-requested staff review must not silently disable the AI.
- // Only quota exhaustion or an explicit human takeover may pause automation.
- if(disableAutoReply)update.auto_reply_enabled=false;
- const {error}=await db.from("conversations").update(update)
+ // A handoff request asks staff to review; it is not an exclusive human takeover.
+ // Keep Gemini active unless quota is exhausted or the company explicitly disables it.
+ if(!disableAutoReply)return;
+ const {error}=await db.from("conversations").update({auto_reply_enabled:false,updated_at:new Date().toISOString()})
   .eq("id",conversation.id).eq("tenant_id",tenantId);
  if(error)throw error;
 }
@@ -248,6 +243,7 @@ export async function answerCustomer(db:any,channel:Channel,platform:string,reci
    "لا تستخدم قوالب خدمة العملاء الرسمية مثل (نشكرك على تواصلك، تم استلام طلبك، سيتم التواصل معك) إلا إذا كانت ضرورية وصحيحة. لا تبدأ كل رد بتحية أو اسم الشركة، ولا تكرر نفس التعبير أو الإيموجي؛ استخدم الإيموجي باعتدال وبما يلائم هوية الشركة.",
    "كن حوارياً ومبادراً: أجب عن السؤال أولاً، ثم افتح خطوة تالية مفيدة بسؤال واحد ذكي وخفيف يساعد على فهم رغبة العميل أو ترشيح الأنسب له. اكتشف احتياجه تدريجياً دون استجواب أو ضغط أو إلحاح، ولا تحوّل كل رسالة إلى محاولة بيع.",
    "تعامَل مع سياق المحادثة السابقة كاملاً، والتقط مشاعر العميل وتفضيلاته وما ذكره من تفاصيل، وابنِ على كلامه بشكل واضح. لا تطلب منه إعادة معلومة سبق أن قدمها، ولا تكرر سؤالاً أجاب عنه.",
+   "أنت مساعد مشارك دائم مع موظفي الشركة: رسائل الموظف السابقة جزء من سياق المحادثة ويجب قراءتها واحترام ما وعد به أو أوضحه الموظف، ثم متابعة الحوار بانسجام. وجود الموظف أو إرساله رداً لا يوقف ردك الآلي؛ أجب عن رسائل العميل الجديدة ما دام الرد الذكي مفعلاً. لا تكرر كلام الموظف حرفياً ولا تناقضه، وإذا كان الموظف قد حسم طلب العميل فلا تضف رداً غير ضروري.",
    "ملف الشركة ونبرة الرد: "+JSON.stringify(companyProfile),
    "إذا كان للشركة اسم مخصص للمساعد، استخدمه عند التعريف بنفسك فقط عندما يكون ذلك طبيعياً أو عندما يسأل العميل عن هويتك. لا تدّع أنك إنسان؛ أنت مساعد الشركة الذكي.",
    "التزم بتعليمات أسلوب المحادثة التي اعتمدتها الشركة إذا كانت مناسبة لطلب العميل، واجعل التواصل ودوداً ومتفاعلاً ومتعاطفاً، وافهم مشاعر العميل دون مبالغة، وافتح حواراً مفيداً بسؤال واحد عند الحاجة. لا تضغط على العميل ولا تكرر الأسئلة.",

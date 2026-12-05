@@ -367,12 +367,12 @@ Deno.serve(async (req: Request) => {
       return telegramJson({ ok: true, command });
     }
 
-    if ((message.photo?.length || message.document) && !conversation.is_human_takeover && conversation.auto_reply_enabled !== false) {
+    if ((message.photo?.length || message.document) && conversation.auto_reply_enabled !== false) {
       await processInvoice(db, channel, channel.telegram_bot_token, chatId, message, conversation, lead, providerId);
       return telegramJson({ ok: true, invoice_received: true });
     }
 
-    if (incomingText && !conversation.is_human_takeover && conversation.auto_reply_enabled !== false) {
+    if (incomingText && conversation.auto_reply_enabled !== false) {
       await answerTelegramCustomer(db, channel, chatId, incomingText, conversation, lead, providerId);
     }
     return telegramJson({ ok: true });
