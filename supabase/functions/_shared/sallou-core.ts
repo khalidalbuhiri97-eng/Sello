@@ -147,7 +147,7 @@ export async function answerCustomer(db:any,channel:Channel,platform:string,reci
   const preferredModels=["gemini-3.5-flash-lite","gemini-3.1-flash-lite","gemini-3.8-flash","gemini-3.7-flash"];
   let listedModels:string[]=[];
   try{
-   const modelsResponse=await fetch(API.replace(/\\/$/,"")+"?key="+encodeURIComponent(apiKey));
+   const modelsResponse=await fetch((API.endsWith("/")?API.slice(0,-1):API)+"?key="+encodeURIComponent(apiKey));
    if(modelsResponse.ok){
     const modelsData=await modelsResponse.json().catch(()=>({}));
     listedModels=(Array.isArray(modelsData.models)?modelsData.models:[])
