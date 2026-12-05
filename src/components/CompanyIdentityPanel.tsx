@@ -41,6 +41,9 @@ const ICONS = [
 function initials(value: string) {
   return value.trim().split(/\\s+/).slice(0, 2).map((part) => part[0] || "").join("").toUpperCase() || "S";
 }
+function escapeXml(value: string) {
+  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
+}
 
 export function CompanyIdentityPanel({ supabase, tenantId, tenantName, tenantRole }: Props) {
   const [profile, setProfile] = useState<BrandProfile>(DEFAULTS);
@@ -107,10 +110,10 @@ export function CompanyIdentityPanel({ supabase, tenantId, tenantName, tenantRol
     if (!canEdit) return;
     setUploading(true); setError(""); setNotice("");
     try {
-      const title = initials(tenantName || profile.assistant_name);
+      const title = escapeXml(initials(tenantName || profile.assistant_name));
       const color = profile.brand_primary_color;
       const background = profile.brand_background_color;
-      const symbol = profile.brand_icon;
+      const symbol = escapeXml(profile.brand_icon);
       const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${color}"/><stop offset="1" stop-color="${color}" stop-opacity=".72"/></linearGradient></defs><rect width="512" height="512" rx="116" fill="${background}"/><rect x="44" y="44" width="424" height="424" rx="100" fill="url(#g)"/><circle cx="256" cy="208" r="104" fill="#fff" fill-opacity=".14"/><text x="256" y="240" text-anchor="middle" font-family="Arial,sans-serif" font-size="124" font-weight="700" fill="#fff">${title}</text><text x="256" y="382" text-anchor="middle" font-family="Arial,sans-serif" font-size="25" font-weight="600" fill="#fff" opacity=".9">${symbol.toUpperCase()}</text></svg>`;
       const svgBlob = new Blob([svg], { type: "image/svg+xml" });
       const image = await createImageBitmap(svgBlob);
