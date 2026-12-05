@@ -35,60 +35,6 @@ async function processInvoiceMedia(db:any,channel:any,external:string,providerId
  await db.from("messages").update({media_url:storagePath,payload:{...m,invoice_extraction:data}}).eq("tenant_id",channel.tenant_id).eq("provider_message_id",providerId);
 }
 
-
-async function processGupshup(db:any,req:Request,payload:any){
- const appName=String(payload?.app||"");
- const eventType=String(payload?.type||"");
- if(!appName)return json({error:"Missing Gupshup app name"},400);
- const channel=await findGupshupChannel(db,appName,null);
- if(!channel)return json({error:"Unknown Gupshup app"},404);
- const configuredSecret=String(channel.gupshup_webhook_secret||"");
- const suppliedSecret=String(req.headers.get("x-gupshup-webhook-secret")||new URL(req.url).searchParams.get("secret")||"");
- if(!configuredSecret||!suppliedSecret||!equal(configuredSecret,suppliedSecret)){
-  return json({error:"Invalid Gupshup webhook secret"},401);
- }
- if(!channel.is_active||!["active","draft"].includes(String(channel.onboarding_status||"active"))){
-  return json({received:true,ignored:1});
- }
- await db.from("tenant_channels").update({
-  connection_status:"connected",
-  onboarding_status:"active",
-  updated_at:new Date().toISOString()
- }).eq("id",channel.channel_id).eq("tenant_id",channel.tenant_id);
- const p=payload?.payload||{};
- if(eventType==="message-event"){
-  const rawStatus=String(p.type||"").toLowerCase();
-  const status=rawStatus==="read"?"read":rawStatus==="delivered"?"delivered":rawStatus==="failed"||rawStatus.includes("fail")?"failed":rawStatus==="sent"||rawStatus==="enqueued"?"sent":null;
-  if(status){
-   const ids=[String(p.gsId||""),String(p.id||"")].filter(Boolean);
-   for(const id of ids){
-    const upd:any={status,provider_status:rawStatus,provider:"gupshup",payload};
-    if(/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id))upd.gupshup_message_uuid=id;
-    await db.from("messages").update(upd).eq("tenant_id",channel.tenant_id).eq("provider_message_id",id);
-   }
-  }
-  return json({received:true,processed:1});
- }
- if(eventType!=="message")return json({received:true,ignored:1});
- const external=String(p.source||p.sender?.phone||"").replace(/[^0-9]/g,"");
- const providerId=String(p.id||"");
- if(!external||!providerId)return json({error:"Incomplete inbound Gupshup message"},400);
- const type=String(p.type||"text").toLowerCase();
- const content=p.payload||{};
- const body=type==="text"?String(content.text||""):String(content.caption||content.title||("استلمنا "+(type==="file"?"ملفاً":type==="image"?"صورة":type==="audio"?"رسالة صوتية":"مرفقاً")+" منك."));
- const lead=await getOrCreateLead(db,channel.tenant_id,"whatsapp",external,p.sender?.name||null,null);
- const conversation=await getConversation(db,channel,"whatsapp",lead,external);
- const mediaUrl=String(content.url||content.link||content.originalUrl||"")||null;
- await saveInbound(db,channel,"whatsapp",conversation,lead,external,body,providerId,payload,mediaUrl);
- await db.from("messages").update({provider:"gupshup",provider_status:"received"})
-  .eq("tenant_id",channel.tenant_id).eq("provider_message_id",providerId);
- if(type==="text"&&conversation.auto_reply_enabled!==false){
-  try{await answerCustomer(db,channel,"whatsapp",external,body,{...conversation,last_inbound_at:new Date().toISOString()},lead,providerId);}
-  catch(error){console.error("Gupshup AI reply failed",error);}
- }
- return json({received:true,processed:1});
-}
-
 Deno.serve(async(req)=>{
  if(req.method==="OPTIONS")return new Response("ok",{headers:{"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"authorization,apikey,content-type,x-hub-signature-256"}});
  const db=adminClient();
@@ -104,13 +50,9 @@ Deno.serve(async(req)=>{
   return new Response("Forbidden",{status:403});
  }
  if(req.method!=="POST")return json({error:"Method not allowed"},405);
- const raw=await req.text();
- let payload:any;try{payload=JSON.parse(raw);}catch{return json({error:"Invalid JSON"},400);}
- if(payload?.app&&["message","message-event","user-event","system-event","account-event","template-event","billing-event"].includes(String(payload?.type||""))){
-  try{return await processGupshup(db,req,payload);}catch(error){console.error("Gupshup webhook processing failed",error);return json({error:"Gupshup webhook processing failed"},500);}
- }
- const secret=Deno.env.get("META_APP_SECRET")||"";
+ const raw=await req.text(),secret=Deno.env.get("META_APP_SECRET")||"";
  if(!await validSignature(raw,req.headers.get("x-hub-signature-256")||"",secret))return json({error:"Invalid webhook signature"},401);
+ let payload:any;try{payload=JSON.parse(raw);}catch{return json({error:"Invalid JSON"},400);}
  let processed=0,ignored=0;
  for(const entry of payload.entry||[])for(const change of entry.changes||[]){
   if(change.field!=="messages")continue;
@@ -123,7 +65,7 @@ Deno.serve(async(req)=>{
   await db.from("tenant_channels").update({connection_status:"connected"}).eq("id",channel.channel_id).eq("tenant_id",channel.tenant_id);
   for(const status of value.statuses||[]){
    const mapped=["sent","delivered","read","failed"].includes(status.status)?status.status:"sent";
-   await db.from("messages").update({status:mapped,provider:"meta",provider_status:status.status,payload:status}).eq("tenant_id",channel.tenant_id).eq("provider_message_id",status.id);
+   await db.from("messages").update({status:mapped,payload:status}).eq("tenant_id",channel.tenant_id).eq("provider_message_id",status.id);
   }
   for(const m of value.messages||[]){
    const external=String(m.from||""),providerId=String(m.id||"");if(!external||!providerId){ignored++;continue;}
@@ -133,8 +75,6 @@ Deno.serve(async(req)=>{
     const conversation=await getConversation(db,channel,"whatsapp",lead,external);
     const body=m.type==="text"?String(m.text?.body||""):String(m[m.type]?.caption||"استلمنا مرفقك. سنراجعه ونعود إليك.");
     await saveInbound(db,channel,"whatsapp",conversation,lead,external,body,providerId,m);
-    await db.from("messages").update({provider:"meta",provider_status:"received"})
-     .eq("tenant_id",channel.tenant_id).eq("provider_message_id",providerId);
     processed++;
     if((m.type==="image"||m.type==="document")&&conversation.auto_reply_enabled!==false){try{await processInvoiceMedia(db,channel,external,providerId,m,conversation,lead);}catch(e){console.error("WhatsApp invoice extraction failed",e);try{await sendOutbound(db,channel,"whatsapp",external,"وصل الملف لكن تعذرت معالجته. يرجى المحاولة لاحقاً أو التواصل مع المحاسب.",{...conversation,last_inbound_at:new Date().toISOString()},lead,"automatic","service","invoice-failed:"+providerId);}catch(sendError){console.error(sendError);}}}else if(m.type==="text"&&conversation.auto_reply_enabled!==false){
      try{await answerCustomer(db,channel,"whatsapp",external,body,{...conversation,last_inbound_at:new Date().toISOString()},lead,providerId);}
