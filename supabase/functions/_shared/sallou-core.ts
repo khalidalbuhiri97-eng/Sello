@@ -189,7 +189,7 @@ export async function answerCustomer(db:any,channel:Channel,platform:string,reci
   const configuredModel=(Deno.env.get("GEMINI_TELEGRAM_MODEL")||Deno.env.get("GEMINI_MODEL")||"").trim();
   // Keep only a model confirmed by successful production logs as the fallback.
   // Prefer models actually advertised by this API key; never guess model IDs.
-  const preferredModels=["gemini-2.5-flash","gemini-3.5-flash-lite"];
+  const preferredModels=["gemini-3.5-flash-lite","gemini-2.5-flash"];
   let listedModels:string[]=[];
   try{
    const modelsResponse=await fetch((API.endsWith("/")?API.slice(0,-1):API)+"?key="+encodeURIComponent(apiKey));
@@ -304,13 +304,15 @@ export async function answerCustomer(db:any,channel:Channel,platform:string,reci
     continue;
    }
    if(status===429||status>=500){
-    await new Promise(resolve=>setTimeout(resolve,350));
+    await new Promise(resolve=>setTimeout(resolve,500));
     response=await fetch(API+candidateModel+":generateContent?key="+encodeURIComponent(apiKey),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({
      systemInstruction:{parts:[{text:system}]},contents,
      generationConfig:{temperature:0.72,maxOutputTokens:650,responseMimeType:"application/json"}
     })});
     data=await response.json().catch(()=>({}));
     if(response.ok){selectedModel=candidateModel;break;}
+    console.warn("Gemini model remains unavailable after retry; trying next model",candidateModel,response.status);
+    continue;
    }
    throw new Error(data?.error?.message||"Gemini request failed with status "+status);
   }
