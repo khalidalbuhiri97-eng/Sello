@@ -59,7 +59,7 @@ export function TenantChannelsHub({supabase,tenantId}:{supabase:any;tenantId:str
   setAvatarUrl(current?.avatar_url||"");
   setWelcome(current?.telegram_welcome_message||"");
   if(platform==="whatsapp"){
-   setWhatsappProvider(current?.whatsapp_provider|| (current?.display_phone?"meta":"gupshup"));
+   setWhatsappProvider(current?.whatsapp_provider==="gupshup"?"gupshup":(current?.connection_status==="connected"&&current?.display_phone?"meta":"gupshup"));
    setGupshupAppName(current?.app_name||"");
    setSourcePhone(current?.source_phone||"");
   }
