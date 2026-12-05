@@ -1,4 +1,4 @@
-import React,{useCallback,useEffect,useMemo,useState} from "react";
+import React,{useCallback,useEffect,useMemo,useRef,useState} from "react";
 import {getFunctionErrorMessage} from "../lib/functionError";
 import {Mail,MessageCircle,Send,Settings,ArrowLeft,CheckCircle2,Clock3,ShieldCheck,Paperclip,RefreshCw,UserRound,Bot,Hand,Power,Save,AlertCircle,ExternalLink,UserPlus,X} from "lucide-react";
 
@@ -15,6 +15,9 @@ const SUPABASE_URL=String(import.meta.env.VITE_SUPABASE_URL||"").replace(/\/$/,"
 export function SallouInboxWorkspace({supabase,tenantId,tenantName}:{supabase:any;tenantId:string;tenantName:string}){
  const [platform,setPlatform]=useState<Platform>("whatsapp");
  const [mode,setMode]=useState<"chat"|"setup">("chat");
+ const [settingsOpen,setSettingsOpen]=useState(false);
+ const [realtimeStatus,setRealtimeStatus]=useState("CONNECTING");
+ const messagesEndRef=useRef<HTMLDivElement|null>(null);
  const [channels,setChannels]=useState<Channel[]>([]);
  const [conversations,setConversations]=useState<Conversation[]>([]);
  const [selected,setSelected]=useState<Conversation|null>(null);
@@ -42,13 +45,10 @@ export function SallouInboxWorkspace({supabase,tenantId,tenantName}:{supabase:an
  const reloadConversations=useCallback(async()=>{
   const result=await supabase.from("conversations").select("id,tenant_id,lead_id,channel_type,tenant_channel_id,customer_external_id,last_message_at,last_inbound_at,auto_reply_enabled,is_human_takeover,status,lead:leads(id,full_name,phone_e164,email,username,external_customer_id)").eq("tenant_id",tenantId).eq("channel_type",platform).eq("status","open").order("last_message_at",{ascending:false,nullsFirst:false});
   if(result.error)throw result.error;
-  setConversations(result.data||[]);
-  if(selected){
-   const fresh=(result.data||[]).find((x:any)=>x.id===selected.id);
-   if(fresh)setSelected(fresh);
-   else setSelected(null);
-  }
- },[supabase,tenantId,platform,selected?.id]);
+  const rows=result.data||[];
+  setConversations(rows);
+  setSelected(current=>current?(rows.find((x:any)=>x.id===current.id)||null):null);
+ },[supabase,tenantId,platform]);
  const reloadMessages=useCallback(async(id:string)=>{
   const result=await supabase.from("messages").select("id,body,direction,sender_type,sender_mode,created_at,status,message_category,billed_cost,currency_code,media_url").eq("tenant_id",tenantId).eq("conversation_id",id).order("created_at",{ascending:true}).limit(250);
   if(result.error)throw result.error;
@@ -57,6 +57,35 @@ export function SallouInboxWorkspace({supabase,tenantId,tenantName}:{supabase:an
  useEffect(()=>{setError("");void reloadChannels().catch(e=>setError(e.message||"تعذر تحميل القنوات"));},[reloadChannels]);
  useEffect(()=>{setSelected(null);setMessages([]);void reloadConversations().catch(e=>setError(e.message||"تعذر تحميل المحادثات"));},[platform,tenantId]);
  useEffect(()=>{if(selected)void reloadMessages(selected.id).catch(e=>setError(e.message||"تعذر تحميل الرسائل"));},[selected?.id,reloadMessages]);
+ useEffect(()=>{
+  let alive=true;
+  const realtime=supabase.channel("sello-inbox:"+tenantId+":"+platform)
+   .on("postgres_changes",{event:"*",schema:"public",table:"messages",filter:"tenant_id=eq."+tenantId},(payload:any)=>{
+    const row=payload.new||payload.old;
+    if(row?.conversation_id===selected?.id){
+     if(payload.eventType==="DELETE")setMessages(current=>current.filter(m=>m.id!==row.id));
+     else setMessages(current=>current.some(m=>m.id===row.id)?current.map(m=>m.id===row.id?{...m,...row}:m):[...current,row].sort((a,b)=>new Date(a.created_at).getTime()-new Date(b.created_at).getTime()));
+    }
+    void reloadConversations().catch(e=>setError(e.message||"تعذر تحديث المحادثات"));
+   })
+   .on("postgres_changes",{event:"*",schema:"public",table:"conversations",filter:"tenant_id=eq."+tenantId},()=>{
+    void reloadConversations().catch(e=>setError(e.message||"تعذر تحديث المحادثات"));
+   })
+   .on("postgres_changes",{event:"*",schema:"public",table:"tenant_channels",filter:"tenant_id=eq."+tenantId},()=>{
+    void reloadChannels().catch(e=>setError(e.message||"تعذر تحديث القنوات"));
+   })
+   .subscribe((status:string)=>{
+    if(!alive)return;
+    setRealtimeStatus(status);
+    if(status==="SUBSCRIBED"){
+     void reloadConversations().catch(e=>setError(e.message||"تعذر تحديث المحادثات"));
+     if(selected)void reloadMessages(selected.id).catch(e=>setError(e.message||"تعذر تحميل الرسائل"));
+     void reloadChannels().catch(e=>setError(e.message||"تعذر تحديث القنوات"));
+    }
+   });
+  return()=>{alive=false;void supabase.removeChannel(realtime);};
+ },[supabase,tenantId,platform,selected?.id,reloadConversations,reloadMessages,reloadChannels]);
+ useEffect(()=>{messagesEndRef.current?.scrollIntoView({behavior:"smooth",block:"end"});},[messages]);
  useEffect(()=>{
   if(!channel)return;
   setForm(v=>({...v,pending_phone:channel.pending_phone||"",display_name:channel.display_name||tenantName,avatar_url:channel.avatar_url||"",channel_bio:channel.channel_bio||"",email_address:channel.email_address||"",phone_number_id:channel.phone_number_id||"",waba_id:channel.waba_id||"",telegram_welcome_message:channel.telegram_welcome_message||""}));
@@ -87,7 +116,7 @@ export function SallouInboxWorkspace({supabase,tenantId,tenantName}:{supabase:an
     setNotice("تم حفظ عنوان البريد. يحتاج تفعيل مزود الإرسال من مدير المنصة قبل استقبال الرسائل وإرسالها.");
    }
    await reloadChannels();
-   if(platform!=="whatsapp"&&platform!=="email")setMode("chat");
+   setMode("chat");
   }catch(e){setError(e instanceof Error?e.message:"تعذر حفظ إعدادات القناة.");}
   finally{setBusy(false);}
  };
@@ -124,24 +153,30 @@ export function SallouInboxWorkspace({supabase,tenantId,tenantName}:{supabase:an
   if(!selected)return;setBusy(true);setError("");
   const next=selected.auto_reply_enabled===false||selected.is_human_takeover;
   const {error}=await supabase.from("conversations").update({auto_reply_enabled:next,is_human_takeover:!next,takeover_by:next?null:(await supabase.auth.getUser()).data.user?.id,takeover_at:next?null:new Date().toISOString()}).eq("id",selected.id).eq("tenant_id",tenantId);
-  if(error)setError(error.message);else{setNotice(next?"تم تشغيل الرد الآلي.":"تم إيقاف الرد الآلي وتفعيل الرد اليدوي.");await reloadConversations();}
+  if(error)setError(error.message);else{setNotice(next?"تم تشغيل الرد الآلي.":"تم إيقاف الرد الآلي وتفعيل الرد اليدوي.");setSettingsOpen(false);await reloadConversations();}
+  setBusy(false);
+ };
+ const closeConversation=async()=>{
+  if(!selected)return;setBusy(true);setError("");
+  const {error}=await supabase.from("conversations").update({status:"closed"}).eq("id",selected.id).eq("tenant_id",tenantId);
+  if(error)setError(error.message);else{setNotice("تم إغلاق المحادثة وحفظ سجلها.");setSelected(null);setMessages([]);setSettingsOpen(false);await reloadConversations();}
   setBusy(false);
  };
  const windowOpen=selected?.last_inbound_at?Date.now()-new Date(selected.last_inbound_at).getTime()<24*60*60*1000:false;
- return <div className="space-y-4" dir="rtl">
-  <div className="rounded-2xl border border-slate-200 bg-white p-3 sm:p-4 shadow-sm">
+ return <div className={selected?"fixed inset-0 z-50 flex h-[100dvh] w-full flex-col overflow-hidden bg-white":"space-y-4"} dir="rtl">
+  {!selected&&<div className="rounded-2xl border border-slate-200 bg-white p-3 sm:p-4 shadow-sm">
    <div className="flex items-center justify-between gap-3 mb-3">
     <div><div className="text-xs text-slate-400">صندوق الوارد الموحد</div><h2 className="font-black text-lg">{tenantName}</h2></div>
     <button className="btn-secondary" onClick={()=>{void reloadChannels();void reloadConversations();}} title="تحديث"><RefreshCw size={16}/></button>
    </div>
    <div className="grid grid-cols-3 gap-2">{(["whatsapp","telegram","email"] as Platform[]).map(p=>{const m=channelMeta[p],Icon=m.icon,c=channels.find(x=>x.platform===p);return <button key={p} onClick={()=>choosePlatform(p)} className={"flex min-w-0 items-center justify-center gap-2 rounded-xl border px-2 py-3 transition "+(platform===p?"border-emerald-500 bg-emerald-50 text-emerald-800 shadow-sm":"border-slate-200 bg-white text-slate-600 hover:bg-slate-50")}><Icon size={18} strokeWidth={2.1} className={m.color}/><span className="truncate text-xs sm:text-sm font-bold">{m.label}</span><span className={"h-2 w-2 shrink-0 rounded-full "+(c?.is_active?"bg-emerald-500":"bg-slate-300")}/></button>;})}</div>
-   <div className="mt-3 flex gap-2">
-    <button onClick={()=>setMode("chat")} className={"btn-secondary flex-1 "+(mode==="chat"?"ring-2 ring-emerald-600":"")}><MessageCircle size={15}/>المحادثات</button>
-    <button onClick={()=>setMode("setup")} className={"btn-secondary flex-1 "+(mode==="setup"?"ring-2 ring-emerald-600":"")}><Settings size={15}/>إعداد القناة والاعتماد</button>
+   <div className="mt-3 flex items-center justify-between gap-2">
+    <span className="text-[11px] text-slate-500">الاتصال الفوري: <b className={realtimeStatus==="SUBSCRIBED"?"text-emerald-700":"text-amber-700"}>{realtimeStatus==="SUBSCRIBED"?"متصل":"جارٍ الاتصال"}</b></span>
+    <button onClick={()=>setMode(mode==="setup"?"chat":"setup")} className="btn-secondary"><Settings size={15}/>{mode==="setup"?"العودة للمحادثات":"إعداد القناة"}</button>
    </div>
-  </div>
-  {notice&&<div className="rounded-xl bg-emerald-50 border border-emerald-100 text-emerald-800 p-3 text-sm flex gap-2"><CheckCircle2 size={17}/>{notice}</div>}
-  {error&&<div className="rounded-xl bg-red-50 border border-red-100 text-red-700 p-3 text-sm flex gap-2"><AlertCircle size={17}/>{error}</div>}
+  </div>}
+  {notice&&<div className={"rounded-xl bg-emerald-50 border border-emerald-100 text-emerald-800 p-3 text-sm flex gap-2 "+(selected?"mx-3 mt-2":"")}><CheckCircle2 size={17}/>{notice}</div>}
+  {error&&<div className={"rounded-xl bg-red-50 border border-red-100 text-red-700 p-3 text-sm flex gap-2 "+(selected?"mx-3 mt-2":"")}><AlertCircle size={17}/>{error}</div>}
   {mode==="setup"?<section className="panel p-4 sm:p-6 space-y-4">
    <div className="flex items-center justify-between"><div><h3 className="font-black text-lg">إعداد {channelMeta[platform].label}</h3><p className="text-xs text-slate-500 mt-1">تُحفظ بيانات الاعتماد الحساسة على الخادم ولا تُعرض مرة أخرى في الواجهة.</p></div><span className="pill">{channel?.onboarding_status||"draft"}</span></div>
    <form onSubmit={saveSetup} className="grid sm:grid-cols-2 gap-4">
@@ -158,22 +193,40 @@ export function SallouInboxWorkspace({supabase,tenantId,tenantName}:{supabase:an
     {channel?.onboarding_status==="admin_approved_otp_sent"&&<form onSubmit={verifyWhatsApp} className="grid sm:grid-cols-2 gap-3 pt-2"><div><label className="label">رمز Meta المرسل للهاتف</label><input required inputMode="numeric" maxLength={6} className="field mt-1" dir="ltr" value={code} onChange={e=>setCode(e.target.value.replace(/\D/g,"").slice(0,6))}/></div><div><label className="label">PIN تسجيل واتساب (6 أرقام)</label><input required inputMode="numeric" maxLength={6} className="field mt-1" dir="ltr" value={registrationPin} onChange={e=>setRegistrationPin(e.target.value.replace(/\D/g,"").slice(0,6))}/></div><button disabled={busy} className="btn-primary sm:col-span-2"><ShieldCheck size={16}/>تحقق وتفعيل القناة</button></form>}
    </div>}
    {platform==="email"&&<div className="rounded-xl bg-slate-50 border border-slate-200 p-3 text-xs text-slate-600 space-y-2"><p>بعد حفظ العنوان، يضيف مدير المنصة مفتاح Resend وسر توقيع Webhook من لوحة الإدارة.</p><div className="font-bold">Inbound Webhook URL</div><code dir="ltr" className="block break-all">{SUPABASE_URL+"/functions/v1/email-webhook"}</code><p>في Resend اربط حدث <b>email.received</b> بهذا الرابط واحفظ سر التوقيع الذي يبدأ بـ <b dir="ltr">whsec_</b> لدى مدير المنصة.</p></div>}
-  </section>:<div className="grid lg:grid-cols-[340px_minmax(0,1fr)] gap-4 min-h-[620px]">
-   <section className="panel overflow-hidden">
+  </section>:<div className={selected?"flex flex-1 min-h-0 overflow-hidden":"grid lg:grid-cols-[340px_minmax(0,1fr)] gap-4 min-h-[620px]"}>
+   <section className={selected?"hidden":"panel overflow-hidden"}>
     <div className="p-3 border-b border-slate-100"><div className="font-bold">{channelMeta[platform].label} · المحادثات</div><input className="field mt-2" placeholder="ابحث عن عميل..." value={search} onChange={e=>setSearch(e.target.value)}/></div>
     <div className="max-h-[580px] overflow-y-auto divide-y divide-slate-100">
      {filtered.map(c=>{const lead=c.lead||{};return <button key={c.id} onClick={()=>setSelected(c)} className={"w-full p-3 text-right flex gap-3 hover:bg-slate-50 "+(selected?.id===c.id?"bg-emerald-50":"")}><div className="w-10 h-10 rounded-full bg-slate-100 grid place-items-center shrink-0"><UserRound size={18}/></div><div className="min-w-0 flex-1"><div className="flex justify-between gap-2"><b className="text-sm truncate">{lead.full_name||lead.email||lead.phone_e164||c.customer_external_id}</b><span className="text-[10px] text-slate-400">{c.last_message_at?new Date(c.last_message_at).toLocaleDateString():""}</span></div><div className="text-xs text-slate-500 truncate" dir="ltr">{lead.username?"@"+lead.username:lead.email||lead.phone_e164||c.customer_external_id}</div><div className="text-[10px] mt-1 text-slate-400">{c.auto_reply_enabled===false?"رد يدوي":"رد آلي"}</div></div></button>;})}
      {!filtered.length&&<div className="p-8 text-center text-sm text-slate-400">لا توجد محادثات بعد في هذه القناة.</div>}
     </div>
    </section>
-   <section className="panel flex flex-col min-h-[540px] overflow-hidden">
+   <section className={"panel flex flex-col overflow-hidden "+(selected?"flex-1 min-h-0 rounded-none border-0":"min-h-[540px]")}>
     {!selected?<div className="flex-1 grid place-items-center p-8 text-center text-slate-400"><div><MessageCircle size={38} className="mx-auto mb-3 opacity-40"/><b className="text-slate-600 block">اختر محادثة للبدء</b><p className="text-xs mt-1">ستظهر رسائل العملاء والردود هنا.</p></div></div>:<>
-     <div className="p-3 border-b border-slate-100 flex items-center justify-between gap-3"><div className="min-w-0"><b className="block truncate">{selected.lead?.full_name||selected.lead?.email||selected.customer_external_id}</b><span className="text-xs text-slate-400" dir="ltr">{selected.lead?.email||selected.lead?.phone_e164||selected.customer_external_id}</span></div><div className="flex items-center gap-2"><span className={"text-[10px] rounded-full px-2 py-1 "+(platform!=="whatsapp"?"bg-slate-100 text-slate-600":windowOpen?"bg-emerald-50 text-emerald-700":"bg-amber-50 text-amber-700")}>{platform==="whatsapp"?(windowOpen?"نافذة 24 ساعة نشطة":"انتهت نافذة 24 ساعة"):"قناة نشطة"}</span><button onClick={()=>void toggleAuto()} className="btn-secondary text-xs" disabled={busy}><Power size={14}/>{selected.auto_reply_enabled===false?"تشغيل الآلي":"إيقاف الآلي"}</button></div></div>
-     <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-slate-50/70">
+     <div className="shrink-0 p-3 border-b border-slate-100 flex items-center justify-between gap-3 bg-white">
+      <div className="flex min-w-0 items-center gap-3">
+       <button onClick={()=>{setSelected(null);setMessages([]);setSettingsOpen(false);}} className="grid h-10 w-10 shrink-0 place-items-center rounded-full hover:bg-slate-100 text-slate-700" aria-label="رجوع إلى المحادثات"><ArrowLeft size={21}/></button>
+       <div className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-emerald-50 text-emerald-700"><UserRound size={19}/></div>
+       <div className="min-w-0"><b className="block truncate">{selected.lead?.full_name||selected.lead?.email||selected.customer_external_id}</b><span className="text-xs text-slate-400" dir="ltr">{selected.lead?.email||selected.lead?.phone_e164||selected.customer_external_id}</span></div>
+      </div>
+      <div className="flex shrink-0 items-center gap-2">
+       <span className={"hidden sm:inline-flex text-[10px] rounded-full px-2 py-1 "+(platform!=="whatsapp"?"bg-slate-100 text-slate-600":windowOpen?"bg-emerald-50 text-emerald-700":"bg-amber-50 text-amber-700")}>{platform==="whatsapp"?(windowOpen?"نافذة 24 ساعة نشطة":"انتهت نافذة 24 ساعة"):channelMeta[platform].label}</span>
+       <button onClick={()=>setSettingsOpen(v=>!v)} className={"grid h-10 w-10 place-items-center rounded-full "+(settingsOpen?"bg-emerald-50 text-emerald-700":"hover:bg-slate-100 text-slate-600")} aria-label="إعدادات المحادثة"><Settings size={19}/></button>
+      </div>
+     </div>
+     {settingsOpen&&<div className="shrink-0 border-b border-slate-100 bg-slate-50 p-4 space-y-3">
+      <div className="flex items-center justify-between gap-3"><div><b className="text-sm">إعدادات المحادثة</b><p className="text-xs text-slate-500 mt-1">تحكم في طريقة الرد وحالة هذه المحادثة</p></div><button onClick={()=>setSettingsOpen(false)} className="grid h-8 w-8 place-items-center rounded-lg hover:bg-slate-200" aria-label="إخفاء الإعدادات"><X size={17}/></button></div>
+      <div className="flex flex-wrap gap-2">
+       <button onClick={()=>void toggleAuto()} className="btn-secondary" disabled={busy}><Power size={15}/>{selected.auto_reply_enabled===false?"تشغيل الرد الآلي":"تحويل إلى رد الموظف"}</button>
+       <button onClick={()=>void closeConversation()} className="btn-secondary text-red-700" disabled={busy}><X size={15}/>إغلاق المحادثة</button>
+      </div>
+     </div>}
+     <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3 bg-slate-50/70">
       {messages.map(m=><div key={m.id} className={"flex "+(m.direction==="outbound"?"justify-start":"justify-end")}><div className={"max-w-[88%] rounded-2xl p-3 shadow-sm "+(m.direction==="outbound"?"bg-white border border-slate-100":"bg-emerald-100 text-slate-900")}><div className="flex items-center gap-2 text-[10px] opacity-60 mb-1">{m.direction==="outbound"?(m.sender_mode==="manual"?<Hand size={12}/>:<Bot size={12}/>):<UserRound size={12}/>}<span>{m.direction==="outbound"?(m.sender_mode==="manual"?"رد موظف":"رد آلي"):"العميل"}</span><span>{new Date(m.created_at).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"})}</span></div><p className="text-sm whitespace-pre-wrap break-words">{m.body}</p>{m.direction==="outbound"&&Number(m.billed_cost)>0&&<div className="text-[10px] mt-2 opacity-60">التكلفة: {Number(m.billed_cost).toFixed(4)} {m.currency_code}</div>}</div></div>)}
       {!messages.length&&<div className="text-center text-xs text-slate-400 pt-10">لا توجد رسائل في هذه المحادثة.</div>}
+      <div ref={messagesEndRef}/>
      </div>
-     <form onSubmit={send} className="p-3 border-t border-slate-100 flex gap-2"><input className="field flex-1" value={draft} onChange={e=>setDraft(e.target.value)} placeholder="اكتب ردك للعميل..." maxLength={4000}/><button className="btn-primary" disabled={busy||!draft.trim()}><Send size={16}/><span className="hidden sm:inline">إرسال</span></button></form>
+     <form onSubmit={send} className="shrink-0 p-3 border-t border-slate-100 flex gap-2 bg-white pb-safe"><input className="field flex-1" value={draft} onChange={e=>setDraft(e.target.value)} placeholder="اكتب ردك للعميل..." maxLength={4000}/><button className="btn-primary" disabled={busy||!draft.trim()}><Send size={16}/><span className="hidden sm:inline">إرسال</span></button></form>
     </>}
    </section>
   </div>}
