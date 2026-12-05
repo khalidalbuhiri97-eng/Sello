@@ -1,6 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import {
-  adminClient, getTenant, getOrCreateLead, getConversation, saveInbound, answerCustomer,
+  adminClient, getTenant, getOrCreateLead, getConversation, saveInbound, answerCustomer, sendOutbound,
 } from "../_shared/sallou-core.ts";
 
 const cors = {
@@ -80,9 +80,9 @@ async function getExistingConversation(db: any, tenantId: string, channelId: str
   const { data: messages, error: messageError } = await db.from("messages")
     .select("id,body,direction,sender_type,created_at,status")
     .eq("tenant_id", tenantId).eq("conversation_id", conversation.id)
-    .order("created_at", { ascending: true }).limit(100);
+    .order("created_at", { ascending: false }).limit(100);
   if (messageError) throw messageError;
-  return { lead, conversation, messages: messages || [] };
+  return { lead, conversation, messages: (messages || []).reverse() };
 }
 async function buildResponse(db: any, tenant: any, channel: any, userId: string) {
   const found = await getExistingConversation(db, tenant.id, channel.id, userId);
@@ -148,7 +148,14 @@ Deno.serve(async (req: Request) => {
       const providerId = "miniapp:" + userId + ":" + crypto.randomUUID();
       await saveInbound(db, channelContext, "telegram", conversation, lead, userId, message,
         providerId, { source: "telegram_mini_app", telegram_user_id: user.id });
-      await answerCustomer(db, channelContext, "telegram", userId, message, conversation, lead, providerId);
+      try {
+        await answerCustomer(db, channelContext, "telegram", userId, message, conversation, lead, providerId);
+      } catch (aiError) {
+        console.error("Telegram Mini App AI reply failed", aiError instanceof Error ? aiError.message : aiError);
+        await sendOutbound(db, channelContext, "telegram", userId,
+          "وصلتني رسالتك 🌷 وأبغى أتأكد أني أعطيك إجابة دقيقة. فريق الشركة يقدر يتابع معك، وسأبقى معك هنا لمساعدتك.",
+          conversation, lead, "automatic", "service", "miniapp-fallback:" + providerId);
+      }
     }
     return json(await buildResponse(db, tenant, channel, userId));
   } catch (error) {
