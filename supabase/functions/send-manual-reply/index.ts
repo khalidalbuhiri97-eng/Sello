@@ -50,7 +50,7 @@ Deno.serve(async(req:Request)=>{
  }
  try{
   const sent=await sendOutbound(db,channel,conv.data.channel_type,recipient,message,{id:conversationId},{id:lead.data.id},"manual","service","manual:"+auth.data.user.id+":"+crypto.randomUUID());
-  await db.from("conversations").update({is_human_takeover:true,auto_reply_enabled:false,takeover_by:auth.data.user.id,takeover_at:new Date().toISOString()}).eq("id",conversationId).eq("tenant_id",tenantId);
+  await db.from("conversations").update({is_human_takeover:false,takeover_by:null,takeover_at:null,updated_at:new Date().toISOString()}).eq("id",conversationId).eq("tenant_id",tenantId);
   return json({ok:true,provider_message_id:sent.id,cost:sent.cost});
  }catch(error){
   return json({error:error instanceof Error?error.message:"Send failed"},502);
