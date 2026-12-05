@@ -36,7 +36,7 @@ Deno.serve(async(req:Request)=>{
   ]);
   if(tenant.error)return json({error:"Store not found"},404);
   const phone=digits(Deno.env.get("WHATSAPP_HUB_DISPLAY_NUMBER")||Deno.env.get("WHATSAPP_HUB_PHONE_NUMBER")||"");
-  const hubConfigured=!!phone&&!!Deno.env.get("WHATSAPP_HUB_PHONE_NUMBER_ID")&&!!Deno.env.get("WHATSAPP_HUB_ACCESS_TOKEN");
+  const hubConfigured=!!phone&&!!Deno.env.get("WHATSAPP_HUB_PHONE_NUMBER_ID")&&!!Deno.env.get("WHATSAPP_HUB_ACCESS_TOKEN")&&!!Deno.env.get("WHATSAPP_HUB_VERIFY_TOKEN")&&!!Deno.env.get("META_APP_SECRET");
   return json({
    ok:true,tenant:tenant.data,
    hub:{configured:hubConfigured,display_number:phone},
