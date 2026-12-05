@@ -28,13 +28,14 @@ Deno.serve(async (req: Request) => {
   const appName = String(body?.app_name || "").trim();
   const sourcePhone = String(body?.source_phone || "").replace(/[^0-9+]/g, "");
   const apiKey = String(body?.api_key || "").trim();
+  const catToken = String(body?.cat_token || "").trim();
   const webhookSecret = String(body?.webhook_secret || "").trim();
   const appId = String(body?.gupshup_app_id || "").trim() || null;
 
   if (!tenantId || !appName || !sourcePhone || !apiKey || !webhookSecret) {
     return json({ error: "tenant_id, app_name, source_phone, api_key and webhook_secret are required" }, 400);
   }
-  if (appName.length > 128 || apiKey.length > 512 || webhookSecret.length < 24 || webhookSecret.length > 256) {
+  if (appName.length > 128 || apiKey.length > 512 || catToken.length > 512 || webhookSecret.length < 24 || webhookSecret.length > 256) {
     return json({ error: "Invalid credential length. Webhook secret must be at least 24 characters." }, 400);
   }
   if (!/^\+?[1-9][0-9]{7,14}$/.test(sourcePhone)) {
@@ -82,6 +83,7 @@ Deno.serve(async (req: Request) => {
     channel_id: channelId,
     tenant_id: tenantId,
     gupshup_api_key: apiKey,
+    gupshup_cat_token: catToken || null,
     gupshup_app_name: appName,
     gupshup_app_id: appId,
     gupshup_webhook_secret: webhookSecret,
