@@ -78,7 +78,8 @@ async function processGupshup(db:any,req:Request,payload:any){
  const body=type==="text"?String(content.text||""):String(content.caption||content.title||("استلمنا "+(type==="file"?"ملفاً":type==="image"?"صورة":type==="audio"?"رسالة صوتية":"مرفقاً")+" منك."));
  const lead=await getOrCreateLead(db,channel.tenant_id,"whatsapp",external,p.sender?.name||null,null);
  const conversation=await getConversation(db,channel,"whatsapp",lead,external);
- await saveInbound(db,channel,"whatsapp",conversation,lead,external,body,providerId,payload);
+ const mediaUrl=String(content.url||content.link||content.originalUrl||"")||null;
+ await saveInbound(db,channel,"whatsapp",conversation,lead,external,body,providerId,payload,mediaUrl);
  await db.from("messages").update({provider:"gupshup",provider_status:"received"})
   .eq("tenant_id",channel.tenant_id).eq("provider_message_id",providerId);
  if(type==="text"&&conversation.auto_reply_enabled!==false){
