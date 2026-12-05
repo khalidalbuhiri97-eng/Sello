@@ -410,10 +410,10 @@ Deno.serve(async (req: Request) => {
       }
       let reply = "";
       if (action === "company_catalog") {
-        const catalog = await db.from("tenant_catalog_items").select("title,description,price,currency_code").eq("tenant_id", channel.tenant_id).eq("is_active", true).order("created_at", { ascending: true }).limit(10);
+        const catalog = await db.from("tenant_catalog_items").select("title,description,price,currency_code").eq("tenant_id", channel.tenant_id).eq("is_active", true).order("created_at", { ascending: true }).limit(8);
         if (catalog.error) throw catalog.error;
         reply = catalog.data?.length
-          ? "📦 أنظمة وخدمات " + tenant.name + "\n\n" + catalog.data.map((item: any, index: number) => (index + 1) + ". " + item.title + "\n" + String(item.description || "").slice(0, 350) + (item.price != null ? "\nالسعر المسجل: " + item.price + " " + String(item.currency_code || "") : "")).join("\n\n") + "\n\nأي نظام تحب نتوسع في شرحه؟"
+          ? "📦 أنظمة وخدمات " + tenant.name + "\n\n" + catalog.data.map((item: any, index: number) => (index + 1) + ". " + item.title + "\n" + String(item.description || "").slice(0, 250) + (item.price != null ? "\nالسعر المسجل: " + item.price + " " + String(item.currency_code || "") : "")).join("\n\n") + "\n\nأي نظام تحب نتوسع في شرحه؟"
           : "أهلاً بك! أرسل لنا نوع نشاطك التجاري وسنساعدك في اختيار النظام المناسب.";
       } else if (action === "company_quote") {
         reply = "يسعدنا تجهيز عرض سعر مناسب لك 💚 ما نوع نشاطك التجاري، وكم عدد الفروع ونقاط البيع لديك؟";
