@@ -229,15 +229,9 @@ async function answerTelegramCustomer(
   try {
     await answerCustomer(db, channel, "telegram", chatId, text, conversation, lead, providerId);
   } catch (error) {
-    console.error("Telegram Gemini reply failed; escalating to team", error instanceof Error ? error.message : error);
-    const takeover = await db.from("conversations").update({
-      is_human_takeover: true,
-      auto_reply_enabled: false,
-      takeover_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-    }).eq("id", conversation.id).eq("tenant_id", channel.tenant_id);
-    if (takeover.error) console.error("Could not activate Telegram human handoff", takeover.error.message);
-    const fallback = "أنا معك 🌷 وأبغى أساعدك بإجابة تفيدك فعلاً، لكن صار عندي عطل مؤقت وما أبغى أعطيك معلومة غير دقيقة. خليت فريق "+String(channel.display_name||"الشركة")+" يتابع معك من هنا. وبالمناسبة، إذا تحب وضّح لي أكثر الشيء الأهم بالنسبة لك في طلبك، عشان يكون الفريق فاهم احتياجك من البداية.";
+    // A provider/model error must never disable automatic replies or silently take over the conversation.
+    console.error("Telegram AI reply failed; automatic replies remain enabled", error instanceof Error ? error.message : error);
+    const fallback = "خلّيني أكون واضح معك 🌷 واجهتني مشكلة تقنية بسيطة وأنا أجهّز لك الإجابة، وما أبغى أعطيك معلومة غير دقيقة. جرّب ترسل لي سؤالك مرة ثانية بعد لحظة، وفريق الشركة يقدر يتابع معك من لوحة المحادثات بالتوازي.";
     try {
       await sendOutbound(db, channel, "telegram", chatId, fallback, conversation, lead,
         "automatic", "service", "telegram-ai-fallback:" + providerId);
