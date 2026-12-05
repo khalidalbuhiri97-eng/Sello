@@ -43,7 +43,7 @@ export function TenantChannelsHub({supabase,tenantId}:{supabase:any;tenantId:str
   if(error)setError(error.message);else{
    setChannels(data||[]);
    const wa=(data||[]).find((c:any)=>c.platform==="whatsapp");
-   if(wa){
+   if(wa&&wa.whatsapp_provider==="gupshup"){
     const result=await supabase.from("whatsapp_templates")
      .select("id,provider_template_id,template_name,language_code,category,status")
      .eq("tenant_id",tenantId).eq("channel_id",wa.id).order("created_at",{ascending:false});
@@ -192,7 +192,7 @@ export function TenantChannelsHub({supabase,tenantId}:{supabase:any;tenantId:str
      <div><div className="mb-1.5 flex items-center justify-between gap-2"><label className="text-sm font-semibold text-slate-700">Webhook Secret</label><button type="button" onClick={generateWebhookSecret} className="text-xs font-bold text-emerald-700">إنشاء رمز آمن</button></div><input required minLength={24} maxLength={256} dir="ltr" className="field" value={webhookSecret} onChange={e=>setWebhookSecret(e.target.value)} placeholder="رمز عشوائي لا يقل عن 24 حرفاً"/></div>
      <button disabled={busy} className="btn-primary w-full">{busy?"جارٍ حفظ بيانات Gupshup…":"حفظ وربط Gupshup"}</button>
      {webhookUrl&&<div className="rounded-xl border border-slate-200 bg-slate-50 p-3"><div className="text-sm font-bold">رابط استقبال Webhook</div><code dir="ltr" className="mt-2 block break-all rounded-lg bg-white p-3 text-xs">{webhookUrl}</code><button type="button" onClick={()=>void copyWebhookUrl()} className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold"><Copy size={15}/>نسخ الرابط</button><p className="mt-2 text-xs leading-5 text-slate-500">أضف هذا الرابط في إعدادات Webhook لتطبيق Gupshup. يجب أن يحتوي الرابط على secret الذي أدخلته.</p></div>}
-     {current?.id&&<div className="rounded-xl border border-slate-200 p-4">
+     {current?.id&&current?.whatsapp_provider==="gupshup"&&<div className="rounded-xl border border-slate-200 p-4">
       <div className="mb-3"><div className="font-bold text-slate-800">قوالب WhatsApp المعتمدة</div><p className="mt-1 text-xs leading-5 text-slate-500">سجّل معرف القالب الذي أنشأته واعتمدته مسبقاً في لوحة Gupshup.</p></div>
       <form onSubmit={saveTemplate} className="space-y-3">
        <div><label className="mb-1 block text-xs font-semibold text-slate-600">اسم القالب</label><input required maxLength={100} className="field" value={templateName} onChange={e=>setTemplateName(e.target.value)} placeholder="order_confirmation"/></div>
