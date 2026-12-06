@@ -22,6 +22,8 @@ export function SallouInboxWorkspace({supabase,tenantId,tenantName}:{supabase:an
  const [channels,setChannels]=useState<Channel[]>([]);
  const [conversations,setConversations]=useState<Conversation[]>([]);
  const [selected,setSelected]=useState<Conversation|null>(null);
+ const selectedIdRef=useRef<string|null>(null);
+ selectedIdRef.current=selected?.id||null;
  const [messages,setMessages]=useState<any[]>([]);
  const [draft,setDraft]=useState("");
  const [busy,setBusy]=useState(false);
@@ -75,7 +77,7 @@ export function SallouInboxWorkspace({supabase,tenantId,tenantName}:{supabase:an
     if(!alive)return;
     const row=payload.new||payload.old;
     if(row?.tenant_id!==tenantId)return;
-    if(row?.conversation_id===selected?.id){
+    if(row?.conversation_id===selectedIdRef.current){
      if(payload.eventType==="DELETE")setMessages(current=>current.filter(m=>m.id!==row.id));
      else setMessages(current=>{
       const withoutPending=row.direction==="outbound"&&row.sender_mode==="manual"
@@ -88,29 +90,33 @@ export function SallouInboxWorkspace({supabase,tenantId,tenantName}:{supabase:an
     }
     void reloadConversations().catch(e=>setError(e.message||"تعذر تحديث المحادثات"));
    })
-   .on("postgres_changes",{event:"*",schema:"public",table:"conversations",filter:"tenant_id=eq."+tenantId},(payload:any)=>{
+   .on("postgres_changes",{event:"*",schema:"public",table:"conversations",filter:"tenant_id=eq."+tenantId},()=>{
     if(!alive)return;
-    const row=payload.new||payload.old;
-    if(row?.tenant_id!==tenantId)return;
     void reloadConversations().catch(e=>setError(e.message||"تعذر تحديث المحادثات"));
    })
-   .on("postgres_changes",{event:"*",schema:"public",table:"tenant_channels",filter:"tenant_id=eq."+tenantId},(payload:any)=>{
+   .on("postgres_changes",{event:"*",schema:"public",table:"tenant_channels",filter:"tenant_id=eq."+tenantId},()=>{
     if(!alive)return;
-    const row=payload.new||payload.old;
-    if(row?.tenant_id!==tenantId)return;
     void reloadChannels().catch(e=>setError(e.message||"تعذر تحديث القنوات"));
    })
-   .subscribe((status:string)=>{
+   .on("postgres_changes",{event:"*",schema:"public",table:"leads",filter:"tenant_id=eq."+tenantId},()=>{
+    if(!alive)return;
+    void reloadConversations().catch(e=>setError(e.message||"تعذر مزامنة بيانات العملاء"));
+   })
+   .subscribe((status:string,err:any)=>{
     if(!alive)return;
     setRealtimeStatus(status);
     if(status==="SUBSCRIBED"){
+     setError(current=>current==="تعذر الاتصال بالتحديثات الفورية"?"":current);
      void reloadConversations().catch(e=>setError(e.message||"تعذر تحديث المحادثات"));
-     if(selected)void reloadMessages(selected.id).catch(e=>setError(e.message||"تعذر تحميل الرسائل"));
+     const activeId=selectedIdRef.current;
+     if(activeId)void reloadMessages(activeId).catch(e=>setError(e.message||"تعذر تحميل الرسائل"));
      void reloadChannels().catch(e=>setError(e.message||"تعذر تحديث القنوات"));
+    }else if(status==="CHANNEL_ERROR"||status==="TIMED_OUT"){
+     setError(err?.message||"تعذر الاتصال بالتحديثات الفورية");
     }
    });
   return()=>{alive=false;void supabase.removeChannel(realtime);};
- },[supabase,tenantId,platform,selected?.id,reloadConversations,reloadMessages,reloadChannels]);
+ },[supabase,tenantId,platform,reloadConversations,reloadMessages,reloadChannels]);
  useEffect(()=>{messagesEndRef.current?.scrollIntoView({behavior:"smooth",block:"end"});},[messages]);
  useEffect(()=>{
   if(!channel)return;
@@ -218,7 +224,7 @@ export function SallouInboxWorkspace({supabase,tenantId,tenantName}:{supabase:an
  };
  const windowOpen=selected?.last_inbound_at?Date.now()-new Date(selected.last_inbound_at).getTime()<24*60*60*1000:false;
  useEffect(()=>{if(selected?.id)localStorage.setItem(inboxStorageKey,selected.id);},[selected?.id,inboxStorageKey]);
- return <div className={selected?"flex h-[calc(100dvh-8rem)] min-h-[500px] w-full flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white":"space-y-4"} dir="rtl">
+ return <div className={selected?"flex h-full min-h-0 w-full flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white":"space-y-4"} dir="rtl">
   {!selected&&<div className="rounded-2xl border border-slate-200 bg-white p-3 sm:p-4 shadow-sm">
    <div className="flex items-center justify-between gap-3 mb-3">
     <div><div className="text-xs text-slate-400">صندوق الوارد الموحد</div><h2 className="font-black text-lg">{tenantName}</h2></div>
@@ -248,7 +254,7 @@ export function SallouInboxWorkspace({supabase,tenantId,tenantName}:{supabase:an
     {channel?.onboarding_status==="admin_approved_otp_sent"&&<form onSubmit={verifyWhatsApp} className="grid sm:grid-cols-2 gap-3 pt-2"><div><label className="label">رمز Meta المرسل للهاتف</label><input required inputMode="numeric" maxLength={6} className="field mt-1" dir="ltr" value={code} onChange={e=>setCode(e.target.value.replace(/\D/g,"").slice(0,6))}/></div><div><label className="label">PIN تسجيل واتساب (6 أرقام)</label><input required inputMode="numeric" maxLength={6} className="field mt-1" dir="ltr" value={registrationPin} onChange={e=>setRegistrationPin(e.target.value.replace(/\D/g,"").slice(0,6))}/></div><button disabled={busy} className="btn-primary sm:col-span-2"><ShieldCheck size={16}/>تحقق وتفعيل القناة</button></form>}
    </div>}
    {platform==="email"&&<div className="rounded-xl bg-slate-50 border border-slate-200 p-3 text-xs text-slate-600 space-y-2"><p>بعد حفظ العنوان، يضيف مدير المنصة مفتاح Resend وسر توقيع Webhook من لوحة الإدارة.</p><div className="font-bold">Inbound Webhook URL</div><code dir="ltr" className="block break-all">{SUPABASE_URL+"/functions/v1/email-webhook"}</code><p>في Resend اربط حدث <b>email.received</b> بهذا الرابط واحفظ سر التوقيع الذي يبدأ بـ <b dir="ltr">whsec_</b> لدى مدير المنصة.</p></div>}
-  </section>:<div className={selected?"grid grid-cols-1 lg:grid-cols-[320px_minmax(0,1fr)] gap-3 flex-1 min-h-0 overflow-hidden":"grid lg:grid-cols-[320px_minmax(0,1fr)] gap-4 min-h-[min(72vh,720px)]"}>
+  </section>:<div className={selected?"grid grid-cols-1 lg:grid-cols-[320px_minmax(0,1fr)] gap-3 flex-1 min-h-0 h-full overflow-hidden":"grid lg:grid-cols-[320px_minmax(0,1fr)] gap-4 min-h-[min(72vh,720px)]"}>
    <section className={selected?"hidden lg:flex lg:flex-col panel overflow-hidden min-h-0":"panel overflow-hidden min-h-0"}>
     <div className="p-3 border-b border-slate-100"><div className="font-bold">{platformMeta.label} · المحادثات</div><input className="field mt-2" placeholder="ابحث عن عميل..." value={search} onChange={e=>setSearch(e.target.value)}/></div>
     <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-slate-100">
@@ -256,7 +262,7 @@ export function SallouInboxWorkspace({supabase,tenantId,tenantName}:{supabase:an
      {!filtered.length&&<div className="p-8 text-center text-sm text-slate-400">لا توجد محادثات بعد في هذه القناة.</div>}
     </div>
    </section>
-   <section className={"panel flex flex-col overflow-hidden min-w-0 "+(selected?"min-h-[min(68vh,680px)] lg:min-h-0 rounded-2xl":"min-h-[540px]")}>
+   <section className={"panel flex flex-col overflow-hidden min-w-0 "+(selected?"h-full min-h-0 rounded-2xl":"min-h-[540px]")}>
     {!selected?<div className="flex-1 grid place-items-center p-8 text-center text-slate-400"><div><MessageCircle size={38} className="mx-auto mb-3 opacity-40"/><b className="text-slate-600 block">اختر محادثة للبدء</b><p className="text-xs mt-1">ستظهر رسائل العملاء والردود هنا.</p></div></div>:<>
      <div className="shrink-0 p-3 border-b border-slate-100 flex items-center justify-between gap-3 bg-white">
       <div className="flex min-w-0 items-center gap-3">
