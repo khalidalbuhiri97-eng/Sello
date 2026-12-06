@@ -33,10 +33,9 @@ const fallbackColor = "#087F5B";
 const formatTime = (value: string) => new Intl.DateTimeFormat("ar", { hour: "2-digit", minute: "2-digit" }).format(new Date(value));
 
 export function TelegramMiniApp() {
-  const webApp = typeof window !== "undefined" ? window.Telegram?.WebApp : undefined;
   const params = useMemo(() => new URLSearchParams(window.location.search), []);
-  const [key] = useState(() => params.get("key") || webApp?.initDataUnsafe?.start_param || "");
-  const [initData, setInitData] = useState(() => webApp?.initData || "");
+  const [key] = useState(() => params.get("key") || window.Telegram?.WebApp?.initDataUnsafe?.start_param || "");
+  const [initData, setInitData] = useState("");
   const [payload, setPayload] = useState<Payload | null>(null);
   const [draft, setDraft] = useState("");
   const [loading, setLoading] = useState(true);
@@ -61,16 +60,23 @@ export function TelegramMiniApp() {
     let alive = true;
     const initialize = async () => {
       try {
-        if (webApp) {
-          webApp.ready();
-          webApp.expand();
-          webApp.disableClosingConfirmation?.();
-          setInitData(webApp.initData || "");
+        // Telegram's WebApp bridge can become available just after the page script.
+        // Wait briefly instead of incorrectly treating a valid Mini App launch as a browser visit.
+        let telegram = window.Telegram?.WebApp;
+        for (let attempt = 0; !telegram && attempt < 20; attempt++) {
+          await new Promise(resolve => window.setTimeout(resolve, 100));
+          telegram = window.Telegram?.WebApp;
         }
-        if (!window.Telegram?.WebApp?.initData) throw new Error("يجب فتح هذه الصفحة من داخل تطبيق تيليجرام، وليس من المتصفح.");
+        if (!telegram) throw new Error("لم يتم العثور على واجهة Telegram. افتح الرابط من زر البوت داخل تطبيق تيليجرام.");
+        telegram.ready();
+        telegram.expand();
+        telegram.disableClosingConfirmation?.();
+        const signedInitData = telegram.initData || "";
+        if (!signedInitData) throw new Error("لم تصل بيانات التحقق من تيليجرام. أغلق التطبيق المصغر وافتحه مجدداً من البوت.");
         if (!key) throw new Error("رابط الشركة غير مكتمل. افتح البوت واضغط زر تجربة الشركة.");
+        setInitData(signedInitData);
         const { data, error: invokeError } = await getSupabaseClient().functions.invoke("telegram-mini-app", {
-          body: { action: "bootstrap", init_data: window.Telegram.WebApp.initData, key },
+          body: { action: "bootstrap", init_data: signedInitData, key },
         });
         if (invokeError) throw new Error(invokeError.message || "تعذر تحميل تجربة الشركة.");
         if (data?.error) throw new Error(String(data.error));
@@ -83,7 +89,7 @@ export function TelegramMiniApp() {
     };
     void initialize();
     return () => { alive = false; };
-  }, [key, webApp]);
+  }, [key]);
 
   useEffect(() => {
     if (!payload) return;
