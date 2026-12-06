@@ -11,10 +11,15 @@ export function CatalogAndDynamicFieldsManager({supabase,tenantId,currencyCode="
   const [a,b,c]=await Promise.all([
    supabase.from("catalog_items").select("*").eq("tenant_id",tenantId).order("created_at",{ascending:false}),
    supabase.from("tenant_custom_field_definitions").select("*").eq("tenant_id",tenantId).eq("is_active",true).order("created_at"),
-   supabase.from("tenant_training_docs").select("id,title,document_type,created_at").eq("tenant_id",tenantId).eq("is_active",true).order("created_at",{ascending:false})
+   supabase.from("tenant_training_docs").select("id,title,document_type,created_at,storage_path,mime_type,file_name,extraction_status,metadata").eq("tenant_id",tenantId).eq("is_active",true).order("created_at",{ascending:false})
   ]);
   if(a.error||b.error||c.error)setError(a.error?.message||b.error?.message||c.error?.message||"تعذر تحميل البيانات");
   setItems(a.data||[]);setFields(b.data||[]);setDocs(c.data||[]);
+  // Automatically index already-uploaded PDFs once, including legacy catalog attachments.
+  const pendingCatalog=(a.data||[]).filter((item:any)=>item.metadata?.product_pdf_path&&!item.metadata?.pdf_extracted_at&&!["processing","failed"].includes(item.metadata?.pdf_extraction_status||"")).slice(0,3);
+  const pendingDocs=(c.data||[]).filter((doc:any)=>doc.storage_path&&(doc.mime_type==="application/pdf"||/\\.pdf$/i.test(doc.file_name||doc.metadata?.file_name||""))&&doc.extraction_status!=="completed"&&doc.extraction_status!=="processing"&&doc.extraction_status!=="failed").slice(0,3);
+  for(const item of pendingCatalog)void supabase.functions.invoke("process-tenant-document",{body:{tenant_id:tenantId,resource_type:"catalog_item",resource_id:item.id,storage_path:item.metadata.product_pdf_path,file_name:item.metadata.product_pdf_name||item.name+".pdf",mime_type:"application/pdf"}});
+  for(const doc of pendingDocs)void supabase.functions.invoke("process-tenant-document",{body:{tenant_id:tenantId,resource_type:"training_doc",resource_id:doc.id,storage_path:doc.storage_path,file_name:doc.file_name||doc.metadata?.file_name||doc.title+".pdf",mime_type:"application/pdf"}});
  };
  useEffect(()=>{void load();},[tenantId]);
  const addField=async(e:React.FormEvent)=>{e.preventDefault();setBusy(true);setError("");setNotice("");
