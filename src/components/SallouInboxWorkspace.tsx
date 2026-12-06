@@ -113,8 +113,12 @@ export function SallouInboxWorkspace({supabase,tenantId,tenantName,onOpenSidebar
      const activeId=selectedIdRef.current;
      if(activeId)void reloadMessages(activeId).catch(e=>setError(e.message||"تعذر تحميل الرسائل"));
      void reloadChannels().catch(e=>setError(e.message||"تعذر تحديث القنوات"));
-    }else if(status==="CHANNEL_ERROR"||status==="TIMED_OUT"||status==="CLOSED"){
-     setError(err?.message||"تعذر الاتصال بالتحديثات الفورية");
+    }else if(status==="CLOSED"||String(err?.message||"").includes("1006")){
+     // Mobile networks and browser backgrounding can close Realtime sockets abnormally.
+     // Do not surface the raw transport code; the polling fallback below keeps the inbox synchronized.
+     setError(current=>/socket closed|1006|تعذر الاتصال بالتحديثات الفورية/i.test(current)?"":current);
+    }else if(status==="CHANNEL_ERROR"||status==="TIMED_OUT"){
+     setError("انقطع الاتصال الفوري مؤقتاً؛ سيستمر صندوق المحادثات بالتحديث تلقائياً.");
     }
    });
   return()=>{alive=false;void supabase.removeChannel(realtime);};
