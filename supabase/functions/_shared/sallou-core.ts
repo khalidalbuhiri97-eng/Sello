@@ -332,12 +332,13 @@ export async function answerCustomer(db:any,channel:Channel,platform:string,reci
      const download=await db.storage.from("sello-training").download(selectedPdf.path);
      if(download.error)throw download.error;
      const bytes=new Uint8Array(await download.data.arrayBuffer());
+     if(bytes.length>12*1024*1024)throw new Error("PDF is too large for inline AI reading; it can still be delivered to the customer");
      let binary="";for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,Math.min(i+0x8000,bytes.length)));
      const base64=btoa(binary);
      const lastContent=contents[contents.length-1];
      if(lastContent?.role==="user")lastContent.parts.push({inline_data:{mime_type:"application/pdf",data:base64}});
      console.info("Attached tenant PDF to Gemini context for extraction",selectedPdf.name,bytes.length);
-    }catch(pdfReadError){console.error("Could not read tenant PDF for AI context",pdfReadError instanceof Error?pdfReadError.message:pdfReadError);selectedPdf=null;}
+    }catch(pdfReadError){console.error("Could not read tenant PDF for AI context",pdfReadError instanceof Error?pdfReadError.message:pdfReadError);}
    }
   }
   const companyProfile={
