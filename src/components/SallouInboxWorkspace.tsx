@@ -52,10 +52,10 @@ export function SallouInboxWorkspace({supabase,tenantId,tenantName}:{supabase:an
   const scoped=platform==="all"?base:base.eq("channel_type",platform);
   const result=await scoped.eq("status","open").order("last_message_at",{ascending:false,nullsFirst:false});
   if(result.error)throw result.error;
-  const rows=result.data||[];
+  const rows=(result.data||[]).filter((row:any)=>row.tenant_id===tenantId);
   setConversations(rows);
   setSelected((current:Conversation|null)=>{
-   if(current)return rows.find((x:any)=>x.id===current.id)||null;
+   if(current&&current.tenant_id===tenantId)return rows.find((x:any)=>x.id===current.id)||null;
    const savedId=localStorage.getItem(inboxStorageKey);
    return savedId?rows.find((x:any)=>x.id===savedId)||null:null;
   });
@@ -72,17 +72,32 @@ export function SallouInboxWorkspace({supabase,tenantId,tenantName}:{supabase:an
   let alive=true;
   const realtime=supabase.channel("sello-inbox:"+tenantId+":"+platform)
    .on("postgres_changes",{event:"*",schema:"public",table:"messages",filter:"tenant_id=eq."+tenantId},(payload:any)=>{
+    if(!alive)return;
     const row=payload.new||payload.old;
+    if(row?.tenant_id!==tenantId)return;
     if(row?.conversation_id===selected?.id){
      if(payload.eventType==="DELETE")setMessages(current=>current.filter(m=>m.id!==row.id));
-     else setMessages(current=>current.some(m=>m.id===row.id)?current.map(m=>m.id===row.id?{...m,...row}:m):[...current,row].sort((a,b)=>new Date(a.created_at).getTime()-new Date(b.created_at).getTime()));
+     else setMessages(current=>{
+      const withoutPending=row.direction==="outbound"&&row.sender_mode==="manual"
+       ?current.filter(m=>!(String(m.id).startsWith("pending-")&&m.body===row.body))
+       :current;
+      return withoutPending.some(m=>m.id===row.id)
+       ?withoutPending.map(m=>m.id===row.id?{...m,...row}:m)
+       :[...withoutPending,row].sort((a,b)=>new Date(a.created_at).getTime()-new Date(b.created_at).getTime());
+     });
     }
     void reloadConversations().catch(e=>setError(e.message||"تعذر تحديث المحادثات"));
    })
-   .on("postgres_changes",{event:"*",schema:"public",table:"conversations",filter:"tenant_id=eq."+tenantId},()=>{
+   .on("postgres_changes",{event:"*",schema:"public",table:"conversations",filter:"tenant_id=eq."+tenantId},(payload:any)=>{
+    if(!alive)return;
+    const row=payload.new||payload.old;
+    if(row?.tenant_id!==tenantId)return;
     void reloadConversations().catch(e=>setError(e.message||"تعذر تحديث المحادثات"));
    })
-   .on("postgres_changes",{event:"*",schema:"public",table:"tenant_channels",filter:"tenant_id=eq."+tenantId},()=>{
+   .on("postgres_changes",{event:"*",schema:"public",table:"tenant_channels",filter:"tenant_id=eq."+tenantId},(payload:any)=>{
+    if(!alive)return;
+    const row=payload.new||payload.old;
+    if(row?.tenant_id!==tenantId)return;
     void reloadChannels().catch(e=>setError(e.message||"تعذر تحديث القنوات"));
    })
    .subscribe((status:string)=>{
@@ -144,14 +159,23 @@ export function SallouInboxWorkspace({supabase,tenantId,tenantName}:{supabase:an
   finally{setBusy(false);}
  };
  const send=async(e:React.FormEvent)=>{
-  e.preventDefault();if(!selected||!draft.trim())return;setBusy(true);setError("");
+  e.preventDefault();
+  if(!selected||selected.tenant_id!==tenantId||!draft.trim())return;
+  const body=draft.trim();
+  const optimisticId="pending-"+(crypto.randomUUID?.()||Date.now().toString(36));
+  setBusy(true);setError("");setDraft("");
+  setMessages(current=>[...current,{id:optimisticId,body,direction:"outbound",sender_type:"human",sender_mode:"manual",created_at:new Date().toISOString(),status:"sending",billed_cost:0,currency_code:""}]);
   try{
-   const {data,error}=await supabase.functions.invoke("send-manual-reply",{body:{tenant_id:tenantId,conversation_id:selected.id,message:draft.trim()}});
+   const {data,error}=await supabase.functions.invoke("send-manual-reply",{body:{tenant_id:tenantId,conversation_id:selected.id,message:body}});
    if(error)throw new Error(await getFunctionErrorMessage(error,"تعذر إرسال الرسالة."));
    if(data?.error)throw new Error(data.error);
-   setDraft("");await reloadMessages(selected.id);await reloadConversations();
-  }catch(e){setError(e instanceof Error?e.message:"تعذر إرسال الرد.");}
-  finally{setBusy(false);}
+   setMessages(current=>current.filter(m=>m.id!==optimisticId));
+   await Promise.all([reloadMessages(selected.id),reloadConversations()]);
+  }catch(e){
+   setMessages(current=>current.filter(m=>m.id!==optimisticId));
+   setDraft(body);
+   setError(e instanceof Error?e.message:"تعذر إرسال الرد.");
+  }finally{setBusy(false);}
  };
  const createLead=async(e:React.FormEvent)=>{
   e.preventDefault();setBusy(true);setError("");setNotice("");
@@ -200,7 +224,7 @@ export function SallouInboxWorkspace({supabase,tenantId,tenantName}:{supabase:an
     <div><div className="text-xs text-slate-400">صندوق الوارد الموحد</div><h2 className="font-black text-lg">{tenantName}</h2></div>
     <button className="btn-secondary" onClick={()=>{void reloadChannels();void reloadConversations();}} title="تحديث"><RefreshCw size={16}/></button>
    </div>
-   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">{(["all","whatsapp","telegram","email"] as Platform[]).map(p=>{const m=p==="all"?{label:"الكل",icon:Inbox,color:"text-slate-700"}:channelMeta[p],Icon=m.icon,c=p==="all"?null:channels.find(x=>x.platform===p);return <button key={p} onClick={()=>choosePlatform(p)} className={"flex min-w-0 items-center justify-center gap-2 rounded-xl border px-2 py-3 transition "+(platform===p?"border-emerald-500 bg-emerald-50 text-emerald-800 shadow-sm":"border-slate-200 bg-white text-slate-600 hover:bg-slate-50")}><Icon size={18} strokeWidth={2.1} className={m.color}/><span className="truncate text-xs sm:text-sm font-bold">{m.label}</span>{p!=="all"&&<span className={"h-2 w-2 shrink-0 rounded-full "+(c?.is_active?"bg-emerald-500":"bg-slate-300")}/>}</button>;})}</div>
+   <div className="grid grid-cols-4 gap-1.5">{(["all","whatsapp","telegram","email"] as Platform[]).map(p=>{const m=p==="all"?{label:"الكل",icon:Inbox,color:"text-slate-700"}:channelMeta[p],Icon=m.icon,c=p==="all"?null:channels.find(x=>x.platform===p);return <button key={p} onClick={()=>choosePlatform(p)} aria-label={m.label} title={m.label} className={"relative flex min-w-0 items-center justify-center gap-1 rounded-lg border px-1 py-2 transition "+(platform===p?"border-emerald-500 bg-emerald-50 text-emerald-800":"border-slate-200 bg-white text-slate-600 hover:bg-slate-50")}><Icon size={16} strokeWidth={2.1} className={m.color}/><span className="truncate text-[10px] sm:text-xs font-bold">{m.label}</span>{p!=="all"&&<span className={"h-1.5 w-1.5 shrink-0 rounded-full "+(c?.is_active?"bg-emerald-500":"bg-slate-300")}/>}</button>;})}</div>
    <div className="mt-3 flex items-center justify-between gap-2">
     <span className="text-[11px] text-slate-500">الاتصال الفوري: <b className={realtimeStatus==="SUBSCRIBED"?"text-emerald-700":"text-amber-700"}>{realtimeStatus==="SUBSCRIBED"?"متصل":"جارٍ الاتصال"}</b></span>
     {platform!=="all"&&<button onClick={()=>setMode(mode==="setup"?"chat":"setup")} className="btn-secondary"><Settings size={15}/>{mode==="setup"?"العودة للمحادثات":"إعداد القناة"}</button>}
@@ -258,7 +282,7 @@ export function SallouInboxWorkspace({supabase,tenantId,tenantName}:{supabase:an
       </div>
      </div>}
      <div className={"flex-1 min-h-0 overflow-y-auto p-4 space-y-3 "+(selectedPlatform==="whatsapp"?"bg-[#efeae2]":"bg-slate-50/70")}>
-      {messages.map(m=><div key={m.id} className={"flex "+(m.direction==="outbound"?"justify-start":"justify-end")}><div className={"max-w-[88%] rounded-2xl p-3 shadow-sm "+(selectedPlatform==="whatsapp"?(m.direction==="outbound"?"bg-[#d9fdd3] text-slate-900 rounded-tr-md":"bg-white border border-slate-100 text-slate-900 rounded-tl-md"):(m.direction==="outbound"?"bg-white border border-slate-100":"bg-emerald-100 text-slate-900"))}><div className="flex items-center gap-2 text-[10px] opacity-60 mb-1">{m.direction==="outbound"?(m.sender_mode==="manual"?<Hand size={12}/>:<Bot size={12}/>):<UserRound size={12}/>}<span>{m.direction==="outbound"?(m.sender_mode==="manual"?"رد الموظف":m.sender_type==="ai"?"رد Gemini":"رد آلي"):"العميل"}</span><span>{new Date(m.created_at).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"})}</span></div><p className="text-sm whitespace-pre-wrap break-words">{m.body}</p>{m.direction==="outbound"&&Number(m.billed_cost)>0&&<div className="text-[10px] mt-2 opacity-60">التكلفة: {Number(m.billed_cost).toFixed(4)} {m.currency_code}</div>}</div></div>)}
+      {messages.map(m=><div key={m.id} className={"flex "+(m.direction==="outbound"?"justify-start":"justify-end")}><div className={"max-w-[88%] rounded-2xl p-3 shadow-sm "+(selectedPlatform==="whatsapp"?(m.direction==="outbound"?"bg-[#d9fdd3] text-slate-900 rounded-tr-md":"bg-white border border-slate-100 text-slate-900 rounded-tl-md"):(m.direction==="outbound"?"bg-white border border-slate-100":"bg-emerald-100 text-slate-900"))}><div className="flex items-center gap-2 text-[10px] opacity-60 mb-1">{m.direction==="outbound"?(m.sender_mode==="manual"?<Hand size={12}/>:<Bot size={12}/>):<UserRound size={12}/>}<span>{m.direction==="outbound"?(m.sender_mode==="manual"?"رد الموظف":m.sender_type==="ai"?"رد Gemini":"رد آلي"):"العميل"}</span><span>{m.status==="sending"?"جارٍ الإرسال":new Date(m.created_at).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"})}</span></div><p className="text-sm whitespace-pre-wrap break-words">{m.body}</p>{m.direction==="outbound"&&Number(m.billed_cost)>0&&<div className="text-[10px] mt-2 opacity-60">التكلفة: {Number(m.billed_cost).toFixed(4)} {m.currency_code}</div>}</div></div>)}
       {!messages.length&&<div className="text-center text-xs text-slate-400 pt-10">لا توجد رسائل في هذه المحادثة.</div>}
       <div ref={messagesEndRef}/>
      </div>
