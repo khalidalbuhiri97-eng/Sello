@@ -111,6 +111,8 @@ Deno.serve(async (req: Request) => {
       const { error } = await admin.from("tenant_training_docs").update({
         content: extractedText,
         metadata: { ...(existing.metadata || {}), file_name: fileName, mime_type: "application/pdf", ...extractionMeta },
+        file_name: fileName, mime_type: "application/pdf", file_size_bytes: bytes.length,
+        extraction_status: "completed", extracted_at: extractionMeta.pdf_extracted_at,
       }).eq("id", resourceId).eq("tenant_id", tenantId);
       if (error) throw error;
     }
@@ -120,7 +122,7 @@ Deno.serve(async (req: Request) => {
     if (resourceType === "catalog_item") {
       await admin.from("catalog_items").update({ metadata: { ...(existing.metadata || {}), pdf_extraction_status: "failed", pdf_extraction_error: message.slice(0, 500) } }).eq("id", resourceId).eq("tenant_id", tenantId);
     } else {
-      await admin.from("tenant_training_docs").update({ metadata: { ...(existing.metadata || {}), pdf_extraction_status: "failed", pdf_extraction_error: message.slice(0, 500) } }).eq("id", resourceId).eq("tenant_id", tenantId);
+      await admin.from("tenant_training_docs").update({ metadata: { ...(existing.metadata || {}), pdf_extraction_status: "failed", pdf_extraction_error: message.slice(0, 500) }, extraction_status: "failed" }).eq("id", resourceId).eq("tenant_id", tenantId);
     }
     return jsonResponse({ error: "PDF extraction failed: " + message }, 422);
   }
