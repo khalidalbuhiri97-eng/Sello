@@ -66,6 +66,12 @@ Deno.serve(async (req: Request) => {
     existing = data;
   }
 
+  if (resourceType === "catalog_item") {
+    await admin.from("catalog_items").update({ metadata: { ...(existing.metadata || {}), pdf_extraction_status: "processing" } }).eq("id", resourceId).eq("tenant_id", tenantId);
+  } else {
+    await admin.from("tenant_training_docs").update({ extraction_status: "processing" }).eq("id", resourceId).eq("tenant_id", tenantId);
+  }
+
   const { data: file, error: downloadError } = await admin.storage.from("sello-training").download(path);
   if (downloadError || !file) return jsonResponse({ error: "Could not read the uploaded PDF: " + (downloadError?.message || "not found") }, 404);
   if (file.size > 20 * 1024 * 1024) return jsonResponse({ error: "PDF exceeds the 20 MB limit." }, 413);
