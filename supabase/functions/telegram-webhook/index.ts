@@ -505,7 +505,7 @@ Deno.serve(async (req: Request) => {
       }
     }
     if (command) {
-      await handleCommand(db, channel.telegram_bot_token, chatId, command, channelState.data, tenant.name || "الشركة", tenant);
+      await handleCommand(db, channel.telegram_bot_token, chatId, command, channel, tenant.name || "الشركة", tenant);
       return telegramJson({ ok: true, command });
     }
 
