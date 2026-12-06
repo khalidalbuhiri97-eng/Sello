@@ -316,7 +316,7 @@ export async function answerCustomer(db:any,channel:Channel,platform:string,reci
    ...trainingRows.filter((item:any)=>/pdf/i.test(String(item.document_type||"")+" "+String(item.metadata?.mime_type||"")+" "+String(item.metadata?.file_name||""))).map((item:any)=>({kind:"training",row:item,path:String(item.storage_path||item.metadata?.storage_path),name:String(item.metadata?.file_name||item.title||"دليل الشركة")}))
   ].filter((item:any)=>item.path.startsWith(channel.tenant_id+"/"));
   const intentText=(text+" "+plannedQueries.join(" ")+" "+terms.join(" ")).toLowerCase();
-  const wantsDocument=/(pdf|ملف|مرفق|الدليل|دليل|كتالوج|بروشور|قائمة\\s*الأسعار|الاسعار|الأسعار|عرض\\s*السعر|عرض\\s*سعر|تفاصيل\\s*(?:الخدمة|المنتج)|المواصفات|التعريفية)/i.test(intentText);
+  const wantsDocument=/(pdf|ملف|مرفق|الدليل|دليل|كتالوج|بروشور|قائمة\\s*الأسعار|الاسعار|الأسعار|اسعار|السعر|عرض\\s*السعر|عرض\\s*سعر|تفاصيل\\s*(?:الخدمة|المنتج)|المواصفات|التعريفية)/i.test(intentText);
   const scoredPdfs=pdfRows.map((item:any)=>{
    const row=item.row;
    const hay=[item.name,row.name,row.title,row.category,row.description,row.content,...(Array.isArray(row.keywords)?row.keywords:[]),...Object.values(row.custom_attributes||{})].map((v:any)=>String(v||"").toLowerCase()).join(" ");
