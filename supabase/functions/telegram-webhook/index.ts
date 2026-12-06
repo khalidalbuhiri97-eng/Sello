@@ -69,7 +69,7 @@ async function telegramSendDocument(token: string, chatId: string, documentUrl: 
 
 function commandOf(message: TelegramMessage): string | null {
   const text = String(message.text || "").trim();
-  const match = text.match(/^\/(start|help|setup|inbox|catalog|invoices|quota|admin)(?:@[a-z0-9_]+)?(?:\s|$)/i);
+  const match = text.match(/^\/(start|mini|help|setup|inbox|catalog|invoices|quota|admin)(?:@[a-z0-9_]+)?(?:\s|$)/i);
   return match ? match[1].toLowerCase() : null;
 }
 
@@ -94,7 +94,7 @@ async function handleCommand(
   const rootLink = appUrl ? dashboardUrl(appUrl) : "";
   const sectionLink = (section: string) => appUrl ? dashboardUrl(appUrl, section) : "";
 
-  if (command === "start") {
+  if (command === "start" || command === "mini") {
     const companyGreeting = String(tenant.welcome_message || channel.telegram_welcome_message || "").trim();
     const botName = String(tenant.bot_display_name || tenant.bot_agent_name || tenant.assistant_name || tenantName).trim();
     const botConfig = channel.telegram_bot_config && typeof channel.telegram_bot_config === "object" ? channel.telegram_bot_config : {};
