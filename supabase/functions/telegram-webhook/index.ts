@@ -457,7 +457,7 @@ Deno.serve(async (req: Request) => {
       }
       let reply = "";
       if (action === "company_question") {
-        const questions = Array.isArray(channel.telegram_bot_config?.quick_questions) ? channel.telegram_bot_config.quick_questions : [];
+        const questions = Array.isArray(channel.telegram_bot_config?.quick_questions) && channel.telegram_bot_config.quick_questions.length ? channel.telegram_bot_config.quick_questions : ["ما الخدمات والمنتجات المتاحة؟", "كيف أحصل على عرض سعر؟", "أريد التحدث مع موظف"];
         const question = String(questions[Number(callbackParts[2])] || "").trim();
         if (question) {
           await answerTelegramCustomer(db, channel, chatId, question, conversation, lead, providerId + ":quick-question");
