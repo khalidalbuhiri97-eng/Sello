@@ -257,13 +257,12 @@ export function SallouInboxWorkspace({supabase,tenantId,tenantName,onOpenSidebar
  const windowOpen=selected?.last_inbound_at?Date.now()-new Date(selected.last_inbound_at).getTime()<24*60*60*1000:false;
  useEffect(()=>{if(selected?.id)localStorage.setItem(inboxStorageKey,selected.id);},[selected?.id,inboxStorageKey]);
  return <div className={selected?"flex h-full min-h-0 w-full flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white":"space-y-4"} dir="rtl">
-  {!selected&&<div className="rounded-2xl border border-slate-200 bg-white p-3 sm:p-4 shadow-sm">
-   <div className="flex items-center justify-between gap-3 mb-3">
+  {!selected&&<div className="rounded-2xl border border-slate-200 bg-white p-2 sm:p-3 shadow-sm">
+   <div className="flex items-center justify-between gap-3 mb-2">
     <div><div className="text-xs text-slate-400">صندوق الوارد الموحد</div><h2 className="font-black text-lg">{tenantName}</h2></div>
-    <button className="btn-secondary" onClick={()=>{void reloadChannels();void reloadConversations();}} title="تحديث"><RefreshCw size={16}/></button>
    </div>
-   <div className="grid grid-cols-4 gap-1.5">{(["all","whatsapp","telegram","email"] as Platform[]).map(p=>{const m=p==="all"?{label:"الكل",icon:Inbox,color:"text-slate-700"}:channelMeta[p],Icon=m.icon,c=p==="all"?null:channels.find(x=>x.platform===p);return <button key={p} onClick={()=>choosePlatform(p)} aria-label={m.label} title={m.label} className={"relative grid h-11 w-11 shrink-0 place-items-center rounded-xl border transition "+(platform===p?"border-emerald-300 bg-emerald-50 shadow-sm":"border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50")}><Icon size={21} strokeWidth={2.2} className={m.color}/>{p!=="all"&&<span className={"absolute -left-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border-2 border-white "+(c?.is_active?"bg-emerald-500":"bg-slate-300")}/>}<span className="sr-only">{m.label}</span></button>;})}</div>
-   <div className="mt-3 flex items-center justify-between gap-2">
+   <div className="grid grid-cols-4 gap-1">{(["all","whatsapp","telegram","email"] as Platform[]).map(p=>{const m=p==="all"?{label:"الكل",icon:Inbox,color:"text-slate-700"}:channelMeta[p],Icon=m.icon,c=p==="all"?null:channels.find(x=>x.platform===p);return <button key={p} onClick={()=>choosePlatform(p)} aria-label={m.label} title={m.label} className={"relative grid h-10 w-10 shrink-0 place-items-center rounded-xl border transition "+(platform===p?"border-emerald-300 bg-emerald-50 shadow-sm":"border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50")}><Icon size={21} strokeWidth={2.2} className={m.color}/>{p!=="all"&&<span className={"absolute -left-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border-2 border-white "+(c?.is_active?"bg-emerald-500":"bg-slate-300")}/>}<span className="sr-only">{m.label}</span></button>;})}</div>
+   <div className="mt-2 flex items-center justify-between gap-2">
     <span className="text-[11px] text-slate-500">الاتصال الفوري: <b className={realtimeStatus==="SUBSCRIBED"?"text-emerald-700":"text-amber-700"}>{realtimeStatus==="SUBSCRIBED"?"متصل":"جارٍ الاتصال"}</b></span>
 
    </div>
