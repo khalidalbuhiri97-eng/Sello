@@ -36,10 +36,13 @@ export async function getOrCreateLead(db:any,tenantId:string,platform:string,ext
  if(inserted.error)throw inserted.error;return inserted.data;
 }
 export async function getConversation(db:any,channel:Channel,platform:string,lead:any,externalId:string){
- const findExisting=()=>db.from("conversations")
-  .select("id,tenant_id,lead_id,channel_type,tenant_channel_id,customer_external_id,external_chat_id,status,is_human_takeover,auto_reply_enabled,last_inbound_at,last_message_at,customer_phone")
-  .eq("tenant_id",channel.tenant_id).eq("lead_id",lead.id).eq("channel_type",platform)
-  .is("tenant_channel_id",channel.channel_id||null).order("created_at",{ascending:true}).limit(1).maybeSingle();
+ const findExisting=()=>{
+  const query=db.from("conversations")
+   .select("id,tenant_id,lead_id,channel_type,tenant_channel_id,customer_external_id,external_chat_id,status,is_human_takeover,auto_reply_enabled,last_inbound_at,last_message_at,customer_phone")
+   .eq("tenant_id",channel.tenant_id).eq("lead_id",lead.id).eq("channel_type",platform);
+  const scoped=channel.channel_id?query.eq("tenant_channel_id",channel.channel_id):query.is("tenant_channel_id",null);
+  return scoped.order("created_at",{ascending:true}).limit(1).maybeSingle();
+ };
  let existing=await findExisting();
  if(existing.error)throw existing.error;
  if(!existing.data){
