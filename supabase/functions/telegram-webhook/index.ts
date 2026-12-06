@@ -90,7 +90,7 @@ async function handleCommand(
 ) {
   const appUrl = (Deno.env.get("SALLOU_APP_URL") || Deno.env.get("APP_URL") || "").trim();
   const adminUrl = (Deno.env.get("SALLOU_ADMIN_URL") || "").trim();
-  const miniAppBase = (Deno.env.get("SALLOU_MINI_APP_URL") || appUrl).trim();
+  const miniAppBase = (Deno.env.get("TELEGRAM_MINI_APP_URL") || Deno.env.get("SALLOU_MINI_APP_URL") || appUrl || "https://sello-pearl.vercel.app").trim();
   const rootLink = appUrl ? dashboardUrl(appUrl) : "";
   const sectionLink = (section: string) => appUrl ? dashboardUrl(appUrl, section) : "";
 
@@ -129,7 +129,21 @@ async function handleCommand(
         try {
           const miniUrl = new URL("/telegram-mini", miniAppBase);
           miniUrl.searchParams.set("key", String(miniChannel.telegram_start_key));
-          miniAppButton = { text: "🚀 افتح تجربة الشركة", web_app: { url: miniUrl.toString() } };
+          const miniUrlValue = miniUrl.toString();
+          miniAppButton = { text: "🚀 افتح تجربة الشركة", web_app: { url: miniUrlValue } };
+          // Keep a second, persistent entry point in Telegram's chat menu.
+          const menuResponse = await fetch(TELEGRAM_API + "/bot" + token + "/setChatMenuButton", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              chat_id: chatId,
+              menu_button: { type: "web_app", text: "فتح تطبيق Sello", web_app: { url: miniUrlValue } },
+            }),
+          });
+          const menuResult = await menuResponse.json().catch(() => ({}));
+          if (!menuResponse.ok || menuResult.ok !== true) {
+            console.warn("Telegram Mini App chat menu button setup failed", menuResult.description || menuResponse.status);
+          }
         } catch (error) { console.error("Invalid Telegram Mini App URL", error); }
       }
     }
