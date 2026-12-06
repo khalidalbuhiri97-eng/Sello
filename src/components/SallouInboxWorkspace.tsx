@@ -18,6 +18,8 @@ export function SallouInboxWorkspace({supabase,tenantId,tenantName}:{supabase:an
  const [mode,setMode]=useState<"chat"|"setup">("chat");
  const [settingsOpen,setSettingsOpen]=useState(false);
  const [realtimeStatus,setRealtimeStatus]=useState("CONNECTING");
+ const realtimeStatusRef=useRef(realtimeStatus);
+ useEffect(()=>{realtimeStatusRef.current=realtimeStatus;},[realtimeStatus]);
  const messagesEndRef=useRef<HTMLDivElement|null>(null);
  const [channels,setChannels]=useState<Channel[]>([]);
  const [conversations,setConversations]=useState<Conversation[]>([]);
@@ -111,12 +113,42 @@ export function SallouInboxWorkspace({supabase,tenantId,tenantName}:{supabase:an
      const activeId=selectedIdRef.current;
      if(activeId)void reloadMessages(activeId).catch(e=>setError(e.message||"تعذر تحميل الرسائل"));
      void reloadChannels().catch(e=>setError(e.message||"تعذر تحديث القنوات"));
-    }else if(status==="CHANNEL_ERROR"||status==="TIMED_OUT"){
+    }else if(status==="CHANNEL_ERROR"||status==="TIMED_OUT"||status==="CLOSED"){
      setError(err?.message||"تعذر الاتصال بالتحديثات الفورية");
     }
    });
   return()=>{alive=false;void supabase.removeChannel(realtime);};
  },[supabase,tenantId,platform,reloadConversations,reloadMessages,reloadChannels]);
+ // Keep the inbox usable when a mobile network drops the Realtime WebSocket (for example close code 1006).
+ // Realtime reconnects itself; this lightweight fallback catches missed events and refreshes on resume.
+ useEffect(()=>{
+  let active=true;
+  const syncVisible=async()=>{
+   if(!active||document.visibilityState==="hidden")return;
+   try{
+    await Promise.all([
+     reloadConversations(),
+     selectedIdRef.current?reloadMessages(selectedIdRef.current):Promise.resolve(),
+     reloadChannels()
+    ]);
+   }catch(e){
+    if(active)setError(e instanceof Error?e.message:"تعذرت مزامنة صندوق المحادثات.");
+   }
+  };
+  const onOnline=()=>{setRealtimeStatus("CONNECTING");void syncVisible();};
+  const onVisibility=()=>{if(document.visibilityState==="visible")void syncVisible();};
+  const fallback=window.setInterval(()=>{
+   if(realtimeStatusRef.current!=="SUBSCRIBED")void syncVisible();
+  },15000);
+  window.addEventListener("online",onOnline);
+  document.addEventListener("visibilitychange",onVisibility);
+  return()=>{
+   active=false;
+   window.clearInterval(fallback);
+   window.removeEventListener("online",onOnline);
+   document.removeEventListener("visibilitychange",onVisibility);
+  };
+ },[reloadConversations,reloadMessages,reloadChannels]);
  useEffect(()=>{messagesEndRef.current?.scrollIntoView({behavior:"smooth",block:"end"});},[messages]);
  useEffect(()=>{
   if(!channel)return;
