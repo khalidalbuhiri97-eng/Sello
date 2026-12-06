@@ -169,8 +169,11 @@ export function SallouInboxWorkspace({supabase,tenantId,tenantName}:{supabase:an
    const {data,error}=await supabase.functions.invoke("send-manual-reply",{body:{tenant_id:tenantId,conversation_id:selected.id,message:body}});
    if(error)throw new Error(await getFunctionErrorMessage(error,"تعذر إرسال الرسالة."));
    if(data?.error)throw new Error(data.error);
-   setMessages(current=>current.filter(m=>m.id!==optimisticId));
-   await Promise.all([reloadMessages(selected.id),reloadConversations()]);
+   setMessages(current=>current.map(m=>m.id===optimisticId?{...m,status:"sent"}:m));
+   // The provider has accepted the message. Release the composer immediately;
+   // the persisted row will replace this optimistic bubble through Realtime.
+   void reloadConversations().catch(e=>setError(e.message||"تعذر تحديث المحادثات"));
+   window.setTimeout(()=>{void reloadMessages(selected.id).catch(e=>setError(e.message||"تعذر تحديث الرسائل"));},250);
   }catch(e){
    setMessages(current=>current.filter(m=>m.id!==optimisticId));
    setDraft(body);
@@ -251,9 +254,9 @@ export function SallouInboxWorkspace({supabase,tenantId,tenantName}:{supabase:an
    </div>}
    {platform==="email"&&<div className="rounded-xl bg-slate-50 border border-slate-200 p-3 text-xs text-slate-600 space-y-2"><p>بعد حفظ العنوان، يضيف مدير المنصة مفتاح Resend وسر توقيع Webhook من لوحة الإدارة.</p><div className="font-bold">Inbound Webhook URL</div><code dir="ltr" className="block break-all">{SUPABASE_URL+"/functions/v1/email-webhook"}</code><p>في Resend اربط حدث <b>email.received</b> بهذا الرابط واحفظ سر التوقيع الذي يبدأ بـ <b dir="ltr">whsec_</b> لدى مدير المنصة.</p></div>}
   </section>:<div className="flex flex-1 min-h-0 overflow-hidden">
-   <section className={selected?"hidden":"panel min-h-0 flex-1 overflow-hidden rounded-none border-0"}>
+   <section className={selected?"hidden":"panel flex min-h-0 flex-1 flex-col overflow-hidden rounded-none border-0"}>
     <div className="p-3 border-b border-slate-100"><div className="font-bold">{platformMeta.label} · المحادثات</div><input className="field mt-2" placeholder="ابحث عن عميل..." value={search} onChange={e=>setSearch(e.target.value)}/></div>
-    <div className="h-full min-h-0 overflow-y-auto divide-y divide-slate-100">
+    <div className="min-h-0 flex-1 overflow-y-auto divide-y divide-slate-100">
      {filtered.map(c=>{const lead=c.lead||{};const rowPlatform=(c.channel_type||c.channel) as ChannelPlatform;const rowMeta=channelMeta[rowPlatform]||channelMeta.whatsapp;const RowIcon=rowMeta.icon;return <button key={c.id} onClick={()=>setSelected(c)} className={"w-full p-3 text-right flex gap-3 hover:bg-slate-50 "+(selected?.id===c.id?"bg-emerald-50":"")}><div className="w-10 h-10 rounded-full bg-slate-100 grid place-items-center shrink-0"><RowIcon size={18} className={rowMeta.color}/></div><div className="min-w-0 flex-1"><div className="flex justify-between gap-2"><b className="text-sm truncate">{lead.full_name||lead.email||lead.phone_e164||c.customer_external_id}</b><span className="text-[10px] text-slate-400">{c.last_message_at?new Date(c.last_message_at).toLocaleDateString():""}</span></div><div className="text-xs text-slate-500 truncate" dir="ltr">{lead.username?"@"+lead.username:lead.email||lead.phone_e164||c.customer_external_id}</div><div className="text-[10px] mt-1 text-slate-400 flex items-center gap-2"><span>{rowMeta.label}</span><span>·</span><span>{c.auto_reply_enabled===false?"رد يدوي":"رد آلي"}</span></div></div></button>;})}
      {!filtered.length&&<div className="p-8 text-center text-sm text-slate-400">لا توجد محادثات بعد في هذه القناة.</div>}
     </div>
