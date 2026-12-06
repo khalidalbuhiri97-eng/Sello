@@ -118,10 +118,10 @@ export async function sendOutboundDocument(db:any,channel:Channel,platform:strin
   provider=await response.json().catch(()=>({}));ok=response.ok&&provider.ok===true;
  }else if(platform==="whatsapp"){
   const version=Deno.env.get("WHATSAPP_GRAPH_API_VERSION")||"v22.0";
-  const response=await fetch("https://graph.facebook.com/"+version+"/"+channel.phone_number_id+"/messages",{method:"POST",headers:{Authorization:"Bearer "+channel.access_token,"Content-Type":"application/json"},body:JSON.stringify({messaging_product:"whatsapp",to:recipient.replace(/^\\+/,""),type:"document",document:{link:documentUrl,filename:fileName,caption}})});
+  const response=await fetch("https://graph.facebook.com/"+version+"/"+channel.phone_number_id+"/messages",{method:"POST",headers:{Authorization:"Bearer "+channel.access_token,"Content-Type":"application/json"},body:JSON.stringify({messaging_product:"whatsapp",to:recipient.replace(/^\+/,""),type:"document",document:{link:documentUrl,filename:fileName,caption}})});
   provider=await response.json().catch(()=>({}));ok=response.ok;
  }else{
-  return await sendOutbound(db,channel,platform,recipient,caption+"\\n\\nرابط الملف: "+documentUrl,conversation,lead,mode,"service",idempotencyKey);
+  return await sendOutbound(db,channel,platform,recipient,caption+"\n\nرابط الملف: "+documentUrl,conversation,lead,mode,"service",idempotencyKey);
  }
  if(!ok)throw new Error(provider?.description||provider?.error?.message||"Provider rejected document");
  const id=platform==="telegram"?String(provider?.result?.message_id||""):String(provider?.messages?.[0]?.id||"");
