@@ -26,6 +26,7 @@ type Payload = {
   messages: Message[];
   catalog: CatalogItem[];
   conversation_id?: string | null;
+  auth?: { provider: string; verified: boolean; display_name?: string; username?: string | null };
 };
 
 const fallbackColor = "#087F5B";
@@ -135,7 +136,7 @@ export function TelegramMiniApp() {
           <div className="flex items-center gap-1.5"><h1 className="truncate text-base font-black">{payload?.brand?.name || "الشركة"}</h1><BadgeCheck size={16} className="shrink-0 text-sky-200"/></div>
           <p className="mt-0.5 truncate text-[11px] text-white/75">{assistant} · متاح لمساعدتك</p>
         </div>
-        <span className="flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-2.5 py-1 text-[10px] font-bold"><span className="h-1.5 w-1.5 rounded-full bg-emerald-300"/>متصل</span>
+        <span className="flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-2.5 py-1 text-[10px] font-bold"><span className="h-1.5 w-1.5 rounded-full bg-emerald-300"/>{payload?.auth?.verified ? "تم التحقق من حسابك" : "متصل"}</span>
       </div>
     </header>
 
