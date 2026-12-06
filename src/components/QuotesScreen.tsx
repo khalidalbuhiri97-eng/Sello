@@ -39,7 +39,7 @@ export function QuotesScreen({ supabase, tenantId }: Props) {
     if (error) setNotice(error.message); else { setNotice("تم تحديث حالة العرض."); await refresh(); }
   };
   const statusLabel: Record<string, string> = { draft: "مسودة", sent: "مرسل", accepted: "مقبول", rejected: "مرفوض", expired: "منتهي", cancelled: "ملغي" };
-  const escapeHtml = (value: unknown) => String(value ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch] || ch));
+  const escapeHtml = (value: unknown) => String(value ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" } as Record<string, string>)[ch] || ch);
   const printQuotePdf = async (quote: Quote) => {
     const printWindow = window.open("", "_blank");
     if (!printWindow) { setNotice("اسمح بفتح النوافذ المنبثقة لحفظ عرض السعر PDF."); return; }
