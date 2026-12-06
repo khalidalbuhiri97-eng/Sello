@@ -51,7 +51,7 @@ function AuthScreen() {
   };
   return <div className="min-h-screen bg-[#f6f8f7] flex items-center justify-center p-4" dir="rtl">
     <div className="w-full max-w-md">
-      <div className="flex items-center justify-center gap-3 mb-8"><div className="w-12 h-12 rounded-2xl bg-emerald-700 text-white grid place-items-center"><MessageCircle/></div><div><div className="text-3xl font-black tracking-tight">Sello</div><div className="text-xs text-slate-500">منصة المبيعات الذكية</div></div></div>
+      <div className="flex items-center justify-center mb-8"><img src="/sello-brand.svg" alt="Sello — منصة المبيعات الذكية" className="w-40 h-40 object-contain" /></div>
       <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-7">
         <h1 className="text-2xl font-bold text-slate-900">{mode==='signin'?'مرحباً بعودتك':mode==='signup'?'أنشئ حسابك':'استعادة كلمة المرور'}</h1>
         <p className="text-sm text-slate-500 mt-2">{mode==='signin'?'سجّل الدخول لإدارة مبيعاتك وعملائك.':mode==='signup'?'ابدأ مساحة عملك وأضف فريقك ومنتجاتك.':'أدخل بريدك لإرسال رابط إعادة التعيين.'}</p>
