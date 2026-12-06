@@ -324,7 +324,7 @@ export function SallouInboxWorkspace({supabase,tenantId,tenantName}:{supabase:an
       {!messages.length&&<div className="text-center text-xs text-slate-400 pt-10">لا توجد رسائل في هذه المحادثة.</div>}
       <div ref={messagesEndRef}/>
      </div>
-     <form onSubmit={send} className="shrink-0 p-3 border-t border-slate-100 flex gap-2 bg-white pb-safe"><input className="field flex-1" value={draft} onChange={e=>setDraft(e.target.value)} placeholder="اكتب ردك للعميل..." maxLength={4000}/><button className="btn-primary" disabled={busy||!draft.trim()}><Send size={16}/><span className="hidden sm:inline">إرسال</span></button></form>
+     <form onSubmit={send} className="relative z-10 shrink-0 p-3 border-t border-slate-100 flex gap-2 bg-white pb-3"><input className="field flex-1" value={draft} onChange={e=>setDraft(e.target.value)} placeholder="اكتب ردك للعميل..." maxLength={4000}/><button className="btn-primary" disabled={busy||!draft.trim()}><Send size={16}/><span className="hidden sm:inline">إرسال</span></button></form>
     </>}
    </section>
   </div>}
