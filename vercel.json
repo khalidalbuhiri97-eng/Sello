@@ -1,0 +1,8 @@
+{
+  "rewrites": [
+    {
+      "source": "/telegram-mini",
+      "destination": "/index.html"
+    }
+  ]
+}
