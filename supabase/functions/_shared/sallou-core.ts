@@ -325,7 +325,7 @@ export async function answerCustomer(db:any,channel:Channel,platform:string,reci
    return {...item,score};
   }).sort((a:any,b:any)=>b.score-a.score);
   let selectedPdf:any=null;
-  if(wantsDocument&&scoredPdfs.length){
+  if(scoredPdfs.length&&(scoredPdfs[0].score>0||(wantsDocument&&scoredPdfs.length===1))){
    selectedPdf=scoredPdfs[0].score>0?scoredPdfs[0]:(scoredPdfs.length===1?scoredPdfs[0]:null);
    if(selectedPdf){
     try{
@@ -413,7 +413,7 @@ export async function answerCustomer(db:any,channel:Channel,platform:string,reci
   }
   const sent=await sendOutbound(db,channel,platform,recipient,decision.reply,conversation,lead,"automatic","service","auto:"+providerId);
   // Deliver the exact PDF that was selected and read for this answer. Use signed links for private storage.
-  if(selectedPdf){
+  if(selectedPdf&&wantsDocument){
    try{
     const signed=await db.storage.from("sello-training").createSignedUrl(selectedPdf.path,60*60);
     if(signed.error)throw signed.error;
