@@ -18,9 +18,11 @@ Deno.serve(async(req:Request)=>{
  const message=String(body.message||"").trim();
  if(!tenantId||!conversationId||!message||message.length>4000)return json({error:"tenant_id, conversation_id and a message up to 4000 characters are required"},400);
  const db=adminClient();
- const member=await db.from("tenant_members").select("role").eq("tenant_id",tenantId).eq("user_id",auth.data.user.id).maybeSingle();
+ const [member,conv]=await Promise.all([
+  db.from("tenant_members").select("role").eq("tenant_id",tenantId).eq("user_id",auth.data.user.id).maybeSingle(),
+  db.from("conversations").select("id,tenant_id,lead_id,channel_type,tenant_channel_id,customer_external_id,last_inbound_at").eq("id",conversationId).eq("tenant_id",tenantId).single()
+ ]);
  if(!member.data||!["owner","admin","manager","sales","agent"].includes(member.data.role))return json({error:"No permission for this tenant"},403);
- const conv=await db.from("conversations").select("id,tenant_id,lead_id,channel_type,tenant_channel_id,customer_external_id,last_inbound_at").eq("id",conversationId).eq("tenant_id",tenantId).single();
  if(conv.error)return json({error:"Conversation not found"},404);
  
  let channel:any;
@@ -28,6 +30,8 @@ Deno.serve(async(req:Request)=>{
   if(conv.data.channel_type!=="whatsapp")return json({error:"Conversation is not linked to a configured channel"},409);
   const phoneId=Deno.env.get("WHATSAPP_HUB_PHONE_NUMBER_ID")||"";
   const accessToken=Deno.env.get("WHATSAPP_HUB_ACCESS_TOKEN")||"";
+  const lead=await leadPromise;
+  if(lead.error)return json({error:"Lead not found"},404);
   if(!phoneId||!accessToken)return json({error:"Unified WhatsApp Hub is not configured"},409);
   channel={channel_id:null,tenant_id:tenantId,platform:"whatsapp",phone_number_id:phoneId,bot_username:null,
    display_name:"Sello Hub",onboarding_status:"active",is_active:true,telegram_bot_id:null,email_address:null,
@@ -35,7 +39,11 @@ Deno.serve(async(req:Request)=>{
    telegram_bot_token:null,telegram_webhook_secret:null,meta_base_cost:0,per_message_markup_amount:0,
    markup_percentage:0,telegram_message_cost:0};
  }else{
-  const channelRow=await db.from("tenant_channels").select("id,platform,phone_number_id,email_address,is_active,onboarding_status,telegram_message_cost").eq("id",conv.data.tenant_channel_id).eq("tenant_id",tenantId).single();
+  const [channelRow,lead]=await Promise.all([
+   db.from("tenant_channels").select("id,platform,phone_number_id,email_address,is_active,onboarding_status,telegram_message_cost").eq("id",conv.data.tenant_channel_id).eq("tenant_id",tenantId).single(),
+   leadPromise
+  ]);
+  if(lead.error)return json({error:"Lead not found"},404);
   if(channelRow.error||!channelRow.data.is_active)return json({error:"Channel is not active"},409);
   if(conv.data.channel_type==="telegram"){
   channel={
@@ -52,8 +60,7 @@ Deno.serve(async(req:Request)=>{
    if(!channel)return json({error:"Channel credentials unavailable"},404);
   }
  }
- const lead=await db.from("leads").select("id,phone_e164,external_customer_id,email").eq("id",conv.data.lead_id).eq("tenant_id",tenantId).single();
- if(lead.error)return json({error:"Lead not found"},404);
+ const leadPromise=db.from("leads").select("id,phone_e164,external_customer_id,email").eq("id",conv.data.lead_id).eq("tenant_id",tenantId).single();
  const recipient=conv.data.channel_type==="telegram"?String(conv.data.customer_external_id||lead.data.external_customer_id||""):conv.data.channel_type==="email"?String(lead.data.email||""):String(conv.data.customer_external_id||lead.data.phone_e164||"");
  if(!recipient)return json({error:"Customer destination is missing"},409);
  if(conv.data.channel_type==="whatsapp"){
