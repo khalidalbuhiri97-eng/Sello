@@ -266,7 +266,9 @@ export async function answerCustomer(db:any,channel:Channel,platform:string,reci
   const companyProfile={
    name:tenant.name,industry:tenant.industry,tone:tenant.tone,reply_style:tenant.reply_style,
    sales_persona:tenant.sales_persona,payment_terms:tenant.payment_terms,delivery_terms:tenant.delivery_terms,
-   currency_code:tenant.currency_code,custom_reply_instructions:tenant.custom_reply_instructions,assistant_name:tenant.bot_agent_name||tenant.assistant_name,bot_display_name:tenant.bot_display_name,bot_role:tenant.bot_role,welcome_message:tenant.welcome_message,brand_primary_color:tenant.theme_color||tenant.brand_primary_color,brand_background_color:tenant.brand_background_color,brand_voice_instructions:tenant.brand_voice||tenant.brand_voice_instructions,brand_icon:tenant.brand_icon,
+   currency_code:tenant.currency_code,max_discount_percent:Number(tenant.max_discount_percent||0),default_tax_percent:Number(tenant.default_tax_percent||0),
+   owner_phone:tenant.owner_phone,custom_reply_instructions:tenant.custom_reply_instructions,assistant_name:tenant.bot_agent_name||tenant.assistant_name,bot_display_name:tenant.bot_display_name,bot_role:tenant.bot_role,welcome_message:tenant.welcome_message,brand_primary_color:tenant.theme_color||tenant.brand_primary_color,brand_background_color:tenant.brand_background_color,brand_voice_instructions:tenant.brand_voice||tenant.brand_voice_instructions,brand_icon:tenant.brand_icon,
+   telegram_customer_experience:channel.telegram_bot_config||{},
   };
   const system=[
    "أنت ممثل/ة ذكي/ة من فريق "+String(tenant.name||"الشركة")+"؛ تتحدث باسم الشركة وبروحها وقيمها، لا كروبوت عام ولا كموظف استقبال رسمي. اجعل العميل يشعر أن هناك شخصاً منتبهاً له يفهم قصده ويتابع معه.",
