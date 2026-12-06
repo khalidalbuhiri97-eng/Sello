@@ -25,12 +25,12 @@ Deno.serve(async(req:Request)=>{
  if(!member.data||!["owner","admin","manager","sales","agent"].includes(member.data.role))return json({error:"No permission for this tenant"},403);
  if(conv.error)return json({error:"Conversation not found"},404);
  
- let channel:any;
+ let channel:any,lead:any;
  if(!conv.data.tenant_channel_id){
   if(conv.data.channel_type!=="whatsapp")return json({error:"Conversation is not linked to a configured channel"},409);
   const phoneId=Deno.env.get("WHATSAPP_HUB_PHONE_NUMBER_ID")||"";
   const accessToken=Deno.env.get("WHATSAPP_HUB_ACCESS_TOKEN")||"";
-  const lead=await leadPromise;
+  lead=await leadPromise;
   if(lead.error)return json({error:"Lead not found"},404);
   if(!phoneId||!accessToken)return json({error:"Unified WhatsApp Hub is not configured"},409);
   channel={channel_id:null,tenant_id:tenantId,platform:"whatsapp",phone_number_id:phoneId,bot_username:null,
@@ -39,10 +39,11 @@ Deno.serve(async(req:Request)=>{
    telegram_bot_token:null,telegram_webhook_secret:null,meta_base_cost:0,per_message_markup_amount:0,
    markup_percentage:0,telegram_message_cost:0};
  }else{
-  const [channelRow,lead]=await Promise.all([
+  const [channelRow,leadResult]=await Promise.all([
    db.from("tenant_channels").select("id,platform,phone_number_id,email_address,is_active,onboarding_status,telegram_message_cost").eq("id",conv.data.tenant_channel_id).eq("tenant_id",tenantId).single(),
    leadPromise
   ]);
+  lead=leadResult;
   if(lead.error)return json({error:"Lead not found"},404);
   if(channelRow.error||!channelRow.data.is_active)return json({error:"Channel is not active"},409);
   if(conv.data.channel_type==="telegram"){
