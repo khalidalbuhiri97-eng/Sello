@@ -324,7 +324,8 @@ export async function answerCustomer(db:any,channel:Channel,platform:string,reci
   const wantsDocument=explicitDocumentRequest;
   const scoredPdfs=pdfRows.map((item:any)=>{
    const row=item.row;
-   const hay=[item.name,row.name,row.title,row.category,row.description,row.content,...(Array.isArray(row.keywords)?row.keywords:[]),...Object.values(row.custom_attributes||{})].map((v:any)=>String(v||"").toLowerCase()).join(" ");
+   const pdfMeta=row.metadata||{};
+   const hay=[item.name,row.name,row.title,row.category,row.description,row.content,pdfMeta.pdf_summary,pdfMeta.pdf_extracted_text,pdfMeta.pdf_services,pdfMeta.pdf_products,pdfMeta.pdf_prices,pdfMeta.pdf_conditions,...(Array.isArray(row.keywords)?row.keywords:[]),...Object.values(row.custom_attributes||{})].map((v:any)=>typeof v==="string"?v:JSON.stringify(v||"")).join(" ").toLowerCase();
    const genericTerms=new Set(["سعر","اسعار","أسعار","price","prices","تفاصيل","detail","details","خدمة","الخدمة","خدمات","service","services","منتج","المنتج","منتجات","product","products","باقة","الباقة","باقات","package","packages","عرض","ملف","pdf","اريد","أريد","ممكن","ارسل","أرسل","ارسلوا","ارسلي","لي","عن","من","في","ما","كم","هل","مع","على","الى","إلى","الخاص","الخاصة","بخصوص","لديكم","عندكم"]);
    const words=Array.from(new Set(intentText.split(/[^a-z0-9\u0600-\u06ff]+/i).filter((v:string)=>v.length>=3&&!genericTerms.has(v))));
    const score=words.reduce((n:number,word:string)=>n+(hay.includes(word)?1:0),0);
