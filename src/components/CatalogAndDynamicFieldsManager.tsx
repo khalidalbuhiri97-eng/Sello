@@ -32,21 +32,36 @@ export function CatalogAndDynamicFieldsManager({supabase,tenantId,currencyCode="
   const itemId=editingId||crypto.randomUUID();
   let metadata:Record<string,any>={};
   if(editingId){const existing=items.find(x=>x.id===editingId);metadata={...(existing?.metadata||{})};}
+  let uploadedProductPdfPath:string|null=null;
   if(productPdf){
    const path=tenantId+"/catalog/"+itemId+"/"+crypto.randomUUID()+".pdf";
    const uploaded=await supabase.storage.from("sello-training").upload(path,productPdf,{contentType:"application/pdf",upsert:false});
    if(uploaded.error){setError("تعذر رفع ملف PDF: "+uploaded.error.message);setBusy(false);return;}
-   metadata={...metadata,product_pdf_path:path,product_pdf_name:productPdf.name,product_pdf_mime:"application/pdf"};
+   uploadedProductPdfPath=path;
+   metadata={...metadata,product_pdf_path:path,product_pdf_name:productPdf.name,product_pdf_mime:"application/pdf",pdf_extraction_status:"processing"};
   }
   const payload={id:itemId,tenant_id:tenantId,name:form.name,sku:form.sku||null,category:form.category,description:form.description,item_type:form.item_type,unit:"unit",unit_price:Number(form.unit_price),currency_code:currencyCode,is_available:true,keywords:form.keywords.split(",").map(x=>x.trim()).filter(Boolean),custom_attributes:attrs,metadata};
   const result=editingId?await supabase.from("catalog_items").update({...payload,id:undefined,tenant_id:undefined}).eq("id",editingId).eq("tenant_id",tenantId):await supabase.from("catalog_items").insert(payload);const error=result.error;
-  if(error)setError(error.message);else{setNotice("تم حفظ العنصر مع ملفه وحقوله الإضافية.");setForm({name:"",sku:"",category:"",description:"",item_type:"product",unit_price:"0",keywords:""});setValues({});setProductPdf(null);setEditingId(null);await load();}
+  if(error)setError(error.message);else{
+   if(uploadedProductPdfPath){
+    const processed=await supabase.functions.invoke("process-tenant-document",{body:{tenant_id:tenantId,resource_type:"catalog_item",resource_id:itemId,storage_path:uploadedProductPdfPath,file_name:productPdf?.name||"service.pdf",mime_type:"application/pdf"}});
+    if(processed.error)setNotice("تم حفظ العنصر ورفع PDF، لكن تعذر استخراج محتواه تلقائياً: "+processed.error.message);
+    else setNotice("تم حفظ العنصر واستخراج محتوى PDF وربطه بالمساعد الذكي.");
+   }else setNotice("تم حفظ العنصر مع الحقول الإضافية.");
+   setForm({name:"",sku:"",category:"",description:"",item_type:"product",unit_price:"0",keywords:""});setValues({});setProductPdf(null);setEditingId(null);await load();
+  }
   setBusy(false);
  };
  const saveDoc=async(e:React.FormEvent)=>{e.preventDefault();setBusy(true);setError("");let storage_path:string|null=null;let content=doc.content;let document_type=doc.document_type;
   if(trainingFile){document_type="file";const safeName=trainingFile.name.replace(/[^a-zA-Z0-9._-]/g,"_");storage_path=tenantId+"/"+crypto.randomUUID()+"-"+safeName;const upload=await supabase.storage.from("sello-training").upload(storage_path,trainingFile,{contentType:trainingFile.type||"application/octet-stream",upsert:false});if(upload.error){setError(upload.error.message);setBusy(false);return;}if(trainingFile.type.startsWith("text/")||/\.(txt|md|csv)$/i.test(trainingFile.name)){content=await trainingFile.text();}}
-  const {error}=await supabase.from("tenant_training_docs").insert({title:doc.title,document_type,content,storage_path,metadata:trainingFile?{file_name:trainingFile.name,mime_type:trainingFile.type,size:trainingFile.size}: {},tenant_id:tenantId,created_by:(await supabase.auth.getUser()).data.user?.id});
-  if(error)setError(error.message);else{setNotice("تم حفظ المستند في قاعدة معرفة الشركة.");setDoc({title:"",document_type:"text",content:""});setTrainingFile(null);await load();}setBusy(false);
+  const inserted=await supabase.from("tenant_training_docs").insert({title:doc.title,document_type,content,storage_path,metadata:trainingFile?{file_name:trainingFile.name,mime_type:trainingFile.type,size:trainingFile.size}: {},tenant_id:tenantId,created_by:(await supabase.auth.getUser()).data.user?.id}).select("id").single();
+  if(inserted.error)setError(inserted.error.message);else{
+   if(storage_path&&trainingFile?.type==="application/pdf"){
+    const processed=await supabase.functions.invoke("process-tenant-document",{body:{tenant_id:tenantId,resource_type:"training_doc",resource_id:inserted.data.id,storage_path,file_name:trainingFile.name,mime_type:"application/pdf"}});
+    setNotice(processed.error?"تم حفظ الملف، لكن تعذر استخراج النص: "+processed.error.message:"تم حفظ الملف واستخراج محتواه وربطه بتدريب المساعد.");
+   }else setNotice("تم حفظ المستند في قاعدة معرفة الشركة.");
+   setDoc({title:"",document_type:"text",content:""});setTrainingFile(null);await load();
+  }setBusy(false);
  };
  return <div className="space-y-5" dir="rtl">
   <section className="panel"><div className="panel-head"><div><h2 className="font-black flex items-center gap-2"><Boxes size={18}/>المنتجات والخدمات والحقول المخصصة</h2><p className="text-xs text-slate-400 mt-1">كل قيمة تحفظ ضمن tenant_id الخاص بشركتك.</p></div></div>
