@@ -36,18 +36,31 @@ export async function getOrCreateLead(db:any,tenantId:string,platform:string,ext
  if(inserted.error)throw inserted.error;return inserted.data;
 }
 export async function getConversation(db:any,channel:Channel,platform:string,lead:any,externalId:string){
- let {data}=await db.from("conversations").select("id,is_human_takeover,auto_reply_enabled,last_inbound_at,customer_phone")
- .eq("tenant_id",channel.tenant_id).eq("lead_id",lead.id).eq("channel_type",platform).is("tenant_channel_id",channel.channel_id||null).eq("status","open")
- .order("last_message_at",{ascending:false}).limit(1).maybeSingle();
- if(!data){
-  const created=await db.from("conversations").insert({tenant_id:channel.tenant_id,lead_id:lead.id,tenant_channel_id:channel.channel_id||null,channel_type:platform,customer_external_id:externalId,customer_phone:platform==="whatsapp"?(externalId.startsWith("+")?externalId:"+"+externalId):null,external_chat_id:externalId})
-  .select("id,is_human_takeover,auto_reply_enabled,last_inbound_at").single();
-  if(created.error) throw created.error; data=created.data;
- } else {
-  const touched=await db.from("conversations").update({external_chat_id:externalId,updated_at:new Date().toISOString()}).eq("id",data.id).eq("tenant_id",channel.tenant_id);
-  if(touched.error)throw touched.error;
+ const findExisting=()=>db.from("conversations")
+  .select("id,tenant_id,lead_id,channel_type,tenant_channel_id,customer_external_id,external_chat_id,status,is_human_takeover,auto_reply_enabled,last_inbound_at,last_message_at,customer_phone")
+  .eq("tenant_id",channel.tenant_id).eq("lead_id",lead.id).eq("channel_type",platform)
+  .is("tenant_channel_id",channel.channel_id||null).order("created_at",{ascending:true}).limit(1).maybeSingle();
+ let existing=await findExisting();
+ if(existing.error)throw existing.error;
+ if(!existing.data){
+  const created=await db.from("conversations").insert({
+   tenant_id:channel.tenant_id,lead_id:lead.id,tenant_channel_id:channel.channel_id||null,
+   channel_type:platform,customer_external_id:externalId,
+   customer_phone:platform==="whatsapp"?(externalId.startsWith("+")?externalId:"+"+externalId):null,
+   external_chat_id:externalId
+  }).select("id,tenant_id,lead_id,channel_type,tenant_channel_id,customer_external_id,external_chat_id,status,is_human_takeover,auto_reply_enabled,last_inbound_at,last_message_at,customer_phone").single();
+  if(created.error && created.error.code==="23505"){
+   existing=await findExisting();
+   if(existing.error||!existing.data)throw existing.error||created.error;
+  }else if(created.error)throw created.error;
+  else return created.data;
  }
- return data;
+ const patch:any={status:"open",external_chat_id:externalId,updated_at:new Date().toISOString()};
+ if(!existing.data.customer_external_id)patch.customer_external_id=externalId;
+ if(platform==="whatsapp")patch.customer_phone=externalId.startsWith("+")?externalId:"+"+externalId;
+ const touched=await db.from("conversations").update(patch).eq("id",existing.data.id).eq("tenant_id",channel.tenant_id);
+ if(touched.error)throw touched.error;
+ return {...existing.data,...patch};
 }
 export async function saveInbound(db:any,channel:Channel,platform:string,conversation:any,lead:any,externalId:string,text:string,providerId:string,payload:any,mediaUrl:string|null=null){
  const {error}=await db.from("messages").insert({tenant_id:channel.tenant_id,conversation_id:conversation.id,lead_id:lead.id,direction:"inbound",sender_type:"customer",body:text,provider_message_id:providerId,idempotency_key:"inbound:"+platform+":"+providerId,status:"received",payload,channel_type:platform,message_category:"inbound",sender_mode:"customer",provider_chat_id:externalId,media_url:mediaUrl});
@@ -62,6 +75,7 @@ export function messageCost(channel:Channel,platform:string,category:string){
  return {base,markup,total:base+markup};
 }
 export async function sendOutbound(db:any,channel:Channel,platform:string,recipient:string,body:string,conversation:any,lead:any,mode:"automatic"|"manual",category="service",idempotencyKey?:string){
+ const currencyPromise=db.from("tenants").select("currency_code").eq("id",channel.tenant_id).maybeSingle();
  let provider:any,ok=false;
  if(platform==="whatsapp"){
   if(category!=="service")throw new Error("Messages outside the 24-hour customer service window require an approved WhatsApp template.");
@@ -85,7 +99,7 @@ export async function sendOutbound(db:any,channel:Channel,platform:string,recipi
  if(!ok)throw new Error(provider?.error?.message||provider?.message||provider?.description||"Provider rejected outbound message");
  const id=platform==="whatsapp"?provider?.messages?.[0]?.id:platform==="telegram"?String(provider?.result?.message_id||""):String(provider?.id||"");
  const cost=messageCost(channel,platform,category);
- const tenantCurrency=await db.from("tenants").select("currency_code").eq("id",channel.tenant_id).maybeSingle();
+ const tenantCurrency=await currencyPromise;
  const {error}=await db.rpc("record_message_cost",{p_tenant_id:channel.tenant_id,p_conversation_id:conversation.id,p_lead_id:lead.id,p_direction:"outbound",p_sender_type:mode==="manual"?"human":"agent",p_body:body,p_platform:platform,p_category:category,p_sender_mode:mode,p_provider_message_id:id||null,p_provider_chat_id:recipient,p_meta_base_cost:cost.base,p_markup_amount:cost.markup,p_billed_cost:cost.total,p_currency_code:tenantCurrency.data?.currency_code||"USD",p_payload:provider,p_idempotency_key:idempotencyKey||null});
  if(error)console.error("Message cost ledger write failed",error.message);
  return {provider,id,cost};
