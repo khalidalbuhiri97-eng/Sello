@@ -129,6 +129,10 @@ export async function sendOutboundDocument(db:any,channel:Channel,platform:strin
  const currency=await db.from("tenants").select("currency_code").eq("id",channel.tenant_id).maybeSingle();
  const {error}=await db.rpc("record_message_cost",{p_tenant_id:channel.tenant_id,p_conversation_id:conversation.id,p_lead_id:lead.id,p_direction:"outbound",p_sender_type:mode==="manual"?"human":"agent",p_body:caption+" [PDF: "+fileName+"]",p_platform:platform,p_category:"service",p_sender_mode:mode,p_provider_message_id:id||null,p_provider_chat_id:recipient,p_meta_base_cost:cost.base,p_markup_amount:cost.markup,p_billed_cost:cost.total,p_currency_code:currency.data?.currency_code||"USD",p_payload:provider,p_idempotency_key:idempotencyKey||null});
  if(error)console.error("Document message ledger write failed",error.message);
+ if(id&&mode==="automatic"){
+  const labeled=await db.from("messages").update({sender_type:"ai"}).eq("tenant_id",channel.tenant_id).eq("provider_message_id",id);
+  if(labeled.error)console.error("Could not label AI document message",labeled.error.message);
+ }
  return {provider,id,cost};
 }
 export async function sendOutboundImage(db:any,channel:Channel,recipient:string,imageUrl:string,caption:string,conversation:any,lead:any,mode:"automatic"|"manual"="automatic",idempotencyKey?:string){
