@@ -324,7 +324,7 @@ function DashboardApp() {
   </div>;
 }
 function App() {
-  if (window.location.pathname === '/telegram-mini') return <TelegramMiniApp />;
+  if (window.location.pathname.replace(/\\/+$/, '') === '/telegram-mini') return <TelegramMiniApp />;
   return <DashboardApp />;
 }
 
