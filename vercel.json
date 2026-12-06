@@ -3,6 +3,10 @@
     {
       "source": "/telegram-mini",
       "destination": "/index.html"
+    },
+    {
+      "source": "/telegram-mini/:path*",
+      "destination": "/index.html"
     }
   ]
 }
