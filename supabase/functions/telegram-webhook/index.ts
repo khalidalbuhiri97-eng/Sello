@@ -477,26 +477,18 @@ Deno.serve(async (req: Request) => {
         reply = catalog.data?.length
           ? "📦 أنظمة وخدمات " + tenant.name + "\n\n" + catalog.data.map((item: any, index: number) => (index + 1) + ". " + item.title + "\n" + String(item.description || "").slice(0, 250) + (showPrices && item.price != null ? "\nالسعر المسجل: " + item.price + " " + String(item.currency_code || "") : "")).join("\n\n") + "\n\n" + (channel.telegram_bot_config?.demo_mode ? String(channel.telegram_bot_config?.demo_price_notice || "تنبيه: هذه أسعار تجريبية وليست أسعاراً معتمدة.") + "\n\n" : "") + "أي نظام تحب نتوسع في شرحه؟"
           : "أهلاً بك! أرسل لنا نوع نشاطك التجاري وسنساعدك في اختيار النظام المناسب.";
-      } else if (action === "company_quote") {
-        reply = "يسعدنا تجهيز عرض سعر مناسب لك 💚 ما نوع نشاطك التجاري، وكم عدد الفروع ونقاط البيع لديك؟";
-      } else if (action === "company_offers") {
-        reply = "🎁 يسعدنا تعريفك بعروض " + tenant.name + ". أخبرنا بالخدمة أو المنتج الذي يهمك وسنوضح لك العروض المتاحة حالياً.";
-      } else if (action === "company_support") {
-        const config = channel.telegram_bot_config || {};
-        reply = String(config.handoff_message || "أكيد! سأوصل محادثتك إلى أحد أعضاء فريقنا ليتابع معك مباشرة 💚");
-      } else if (action === "company_about") {
-        const config = channel.telegram_bot_config || {};
-        reply = "🏢 " + tenant.name + "\\n" + String(config.subtitle || "يسعدنا خدمتك والإجابة عن استفساراتك.") + (config.working_hours ? "\\nأوقات العمل: " + config.working_hours : "") + (config.website_url ? "\\nالموقع: " + config.website_url : "");
-      } else if (action === "company_contact") {
-        const config = channel.telegram_bot_config || {};
-        const digits = String(config.support_phone || tenant.owner_phone || "").replace(/\D/g, "");
-        const links = [digits.length >= 8 ? "واتساب: https://wa.me/" + digits : "", config.website_url ? "الموقع: " + config.website_url : "", config.instagram_url ? "إنستغرام: " + config.instagram_url : ""].filter(Boolean);
-        reply = links.length ? "تواصل مع " + tenant.name + ":\n" + links.join("\n") + (config.working_hours ? "\nأوقات العمل: " + config.working_hours : "") : "أرسل لنا رقمك وملخص طلبك، وسنرتب إحالتك إلى إدارة الشركة.";
       } else {
-        reply = "وصل اختيارك. كيف نقدر نساعدك؟";
+        const prompts: Record<string, string> = {
+          company_quote: "العميل ضغط زر طلب عرض سعر. ابدأ معه حواراً تفاعلياً لجمع المنتج أو الخدمة والكمية والخيارات المطلوبة. ابحث أولاً في كتالوج الشركة عن المنتج وسعره وشروطه، والتزم بحد الخصم والضريبة وشروط الدفع والتسليم المسجلة. لا تعده بخصم أو سعر غير معتمد، ولا تدّع إنشاء PDF أو عرض رسمي قبل وجود سجل عرض سعر معتمد. اسأل سؤالاً واحداً في كل مرة.",
+          company_offers: "العميل يريد معرفة العروض والباقات الحالية. ابحث في كتالوج الشركة ووثائقها النشطة عن العروض والخصومات وشروطها وتواريخها، واعرض الموجود فقط. إذا لم توجد عروض مسجلة فقل ذلك بوضوح.",
+          company_support: "العميل يطلب التحدث مع موظف. تعامل مع طلبه كطلب تحويل بشري، استخدم إجراء التحويل المعتمد وأبلغه برسالة الشركة، ولا تدّع أن موظفاً متاح الآن ما لم يؤكد النظام ذلك.",
+          company_about: "العميل اختار معرفة الشركة. أجب من ملف الشركة ومعلوماتها المحفوظة فقط: النشاط والنبذة والخدمات والعنوان وأوقات العمل. لا تخترع بيانات ناقصة.",
+          company_contact: "العميل يريد التواصل مع الشركة. استخرج وسائل التواصل الرسمية وأوقات العمل من ملف الشركة وإعدادات البوت، واعرض الروابط المسجلة فقط. إذا كانت وسيلة غير موجودة فلا تخترعها."
+        };
+        const prompt = prompts[action] || "العميل اختار أحد خيارات الشركة. ساعده باستخدام معلومات الشركة المسجلة.";
+        await answerTelegramCustomer(db, channel, chatId, prompt, conversation, lead, providerId + ":menu:" + action);
+        return telegramJson({ ok: true, callback: action, routed_to_ai: true });
       }
-      await sendOutbound(db, channel, "telegram", chatId, reply, conversation, lead, "automatic", "service", "telegram-button:" + providerId);
-      return telegramJson({ ok: true, callback: action });
     }
     if (command) {
       await handleCommand(db, channel.telegram_bot_token, chatId, command, channelState.data, tenant.name || "الشركة", tenant);
