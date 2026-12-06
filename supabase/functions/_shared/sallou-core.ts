@@ -107,6 +107,30 @@ export async function sendOutbound(db:any,channel:Channel,platform:string,recipi
  if(error)console.error("Message cost ledger write failed",error.message);
  return {provider,id,cost};
 }
+export async function sendOutboundDocument(db:any,channel:Channel,platform:string,recipient:string,documentUrl:string,fileName:string,caption:string,conversation:any,lead:any,mode:"automatic"|"manual"="automatic",idempotencyKey?:string){
+ let provider:any,ok=false;
+ if(platform==="telegram"){
+  const central=await db.rpc("admin_get_central_telegram_credentials");
+  if(central.error)throw central.error;
+  const botToken=String(central.data?.bot_token||"");
+  if(!botToken)throw new Error("Central Sello Telegram bot is not configured");
+  const response=await fetch("https://api.telegram.org/bot"+botToken+"/sendDocument",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({chat_id:recipient,document:documentUrl,caption:caption.slice(0,900),disable_content_type_detection:false})});
+  provider=await response.json().catch(()=>({}));ok=response.ok&&provider.ok===true;
+ }else if(platform==="whatsapp"){
+  const version=Deno.env.get("WHATSAPP_GRAPH_API_VERSION")||"v22.0";
+  const response=await fetch("https://graph.facebook.com/"+version+"/"+channel.phone_number_id+"/messages",{method:"POST",headers:{Authorization:"Bearer "+channel.access_token,"Content-Type":"application/json"},body:JSON.stringify({messaging_product:"whatsapp",to:recipient.replace(/^\\+/,""),type:"document",document:{link:documentUrl,filename:fileName,caption}})});
+  provider=await response.json().catch(()=>({}));ok=response.ok;
+ }else{
+  return await sendOutbound(db,channel,platform,recipient,caption+"\\n\\nرابط الملف: "+documentUrl,conversation,lead,mode,"service",idempotencyKey);
+ }
+ if(!ok)throw new Error(provider?.description||provider?.error?.message||"Provider rejected document");
+ const id=platform==="telegram"?String(provider?.result?.message_id||""):String(provider?.messages?.[0]?.id||"");
+ const cost=messageCost(channel,platform,"service");
+ const currency=await db.from("tenants").select("currency_code").eq("id",channel.tenant_id).maybeSingle();
+ const {error}=await db.rpc("record_message_cost",{p_tenant_id:channel.tenant_id,p_conversation_id:conversation.id,p_lead_id:lead.id,p_direction:"outbound",p_sender_type:mode==="manual"?"human":"agent",p_body:caption+" [PDF: "+fileName+"]",p_platform:platform,p_category:"service",p_sender_mode:mode,p_provider_message_id:id||null,p_provider_chat_id:recipient,p_meta_base_cost:cost.base,p_markup_amount:cost.markup,p_billed_cost:cost.total,p_currency_code:currency.data?.currency_code||"USD",p_payload:provider,p_idempotency_key:idempotencyKey||null});
+ if(error)console.error("Document message ledger write failed",error.message);
+ return {provider,id,cost};
+}
 export async function sendOutboundImage(db:any,channel:Channel,recipient:string,imageUrl:string,caption:string,conversation:any,lead:any,mode:"automatic"|"manual"="automatic",idempotencyKey?:string){
  if(!channel.phone_number_id||!channel.access_token)throw new Error("Meta WhatsApp hub credentials are not configured");
  const version=Deno.env.get("WHATSAPP_GRAPH_API_VERSION")||"v26.0";
@@ -352,6 +376,27 @@ export async function answerCustomer(db:any,channel:Channel,platform:string,reci
    decision.reply += String.fromCharCode(10,10)+"لإتمام طلبك مباشرة مع إدارة المتجر، تقدر تراسلهم من هنا: "+handoffUrl;
   }
   const sent=await sendOutbound(db,channel,platform,recipient,decision.reply,conversation,lead,"automatic","service","auto:"+providerId);
+  // Attach a tenant-owned catalogue PDF only when the customer's request clearly matches that item.
+  try{
+   const catalogueRows=[...(knowledge.legacy_catalog||[]),...(knowledge.catalog||[])];
+   const normalizedRequest=(text+" "+history.filter((x:any)=>x.role==="user").slice(-3).map((x:any)=>x.body).join(" ")).toLowerCase();
+   const pdfCandidates=catalogueRows.filter((item:any)=>item?.metadata?.product_pdf_path&&String(item?.metadata?.product_pdf_path).startsWith(channel.tenant_id+"/"));
+   const matched=pdfCandidates.find((item:any)=>{
+    const terms=[item.name,item.title,item.category,...(Array.isArray(item.keywords)?item.keywords:[])].map((v:any)=>String(v||"").trim().toLowerCase()).filter((v:string)=>v.length>=3);
+    return terms.some((term:string)=>normalizedRequest.includes(term));
+   });
+   const asksForFile=/(pdf|ملف|كتالوج|كتالوجات|قائمة\\s*الأسعار|الاسعار|الأسعار|تفاصيل\\s*(?:الخدمة|المنتج)|بروشور|عرض\\s*الأسعار)/i.test(text);
+   if(matched&&asksForFile){
+    const path=String(matched.metadata.product_pdf_path);
+    const signed=await db.storage.from("sello-training").createSignedUrl(path,60*60);
+    if(signed.error)throw signed.error;
+    if(signed.data?.signedUrl){
+     const title=String(matched.name||matched.title||"الملف");
+     await sendOutboundDocument(db,channel,platform,recipient,signed.data.signedUrl,String(matched.metadata.product_pdf_name||title+".pdf"),"أرفقت لك ملف "+title+" المطلوب 📎",conversation,lead,"automatic","catalog-pdf:"+providerId+":"+matched.id);
+    }
+   }
+  }catch(documentError){console.error("Catalogue PDF delivery failed",documentError instanceof Error?documentError.message:documentError);}
+
   if(sent.id){
    const labeled=await db.from("messages").update({sender_type:"ai"})
     .eq("tenant_id",channel.tenant_id).eq("provider_message_id",sent.id);
