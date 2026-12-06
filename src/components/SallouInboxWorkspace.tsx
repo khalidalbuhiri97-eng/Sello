@@ -221,8 +221,8 @@ export function SallouInboxWorkspace({supabase,tenantId,tenantName}:{supabase:an
  };
  const windowOpen=selected?.last_inbound_at?Date.now()-new Date(selected.last_inbound_at).getTime()<24*60*60*1000:false;
  useEffect(()=>{if(selected?.id)localStorage.setItem(inboxStorageKey,selected.id);},[selected?.id,inboxStorageKey]);
- return <div className="flex h-full min-h-0 w-full flex-col overflow-hidden bg-white" dir="rtl">
-  <header className="shrink-0 border-b border-slate-200 bg-white px-3 py-2">
+ return <div className={(selected&&mode==="chat"?"fixed inset-0 z-[100] h-[100dvh] w-screen":"flex h-full w-full")+" flex min-h-0 flex-col overflow-hidden bg-white overscroll-none"} style={selected&&mode==="chat"?{paddingTop:"env(safe-area-inset-top)"}:undefined} dir="rtl">
+  {!selected&&<header className="shrink-0 border-b border-slate-200 bg-white px-3 py-2">
    <div className="flex items-center justify-between gap-3">
     <div className="min-w-0"><div className="text-[10px] text-slate-400">صندوق الوارد الموحد</div><h2 className="truncate text-sm font-black">{tenantName}</h2></div>
     <div className="flex shrink-0 items-center gap-1 rounded-2xl bg-slate-50 p-1">
@@ -234,7 +234,7 @@ export function SallouInboxWorkspace({supabase,tenantId,tenantName}:{supabase:an
     <span className="text-[10px] text-slate-500">الاتصال الفوري: <b className={realtimeStatus==="SUBSCRIBED"?"text-emerald-700":"text-amber-700"}>{realtimeStatus==="SUBSCRIBED"?"متصل":"جارٍ الاتصال"}</b></span>
     {platform!=="all"&&<button onClick={()=>setMode(mode==="setup"?"chat":"setup")} className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-bold text-slate-600 hover:bg-slate-100"><Settings size={13}/>{mode==="setup"?"العودة للمحادثات":"إعداد القناة"}</button>}
    </div>
-  </header>
+  </header>}
   {notice&&<div className={"rounded-xl bg-emerald-50 border border-emerald-100 text-emerald-800 p-3 text-sm flex gap-2 "+(selected?"mx-3 mt-2":"")}><CheckCircle2 size={17}/>{notice}</div>}
   {error&&<div className={"rounded-xl bg-red-50 border border-red-100 text-red-700 p-3 text-sm flex gap-2 "+(selected?"mx-3 mt-2":"")}><AlertCircle size={17}/>{error}</div>}
   {mode==="setup"?<section className="panel p-4 sm:p-6 space-y-4">
@@ -261,8 +261,8 @@ export function SallouInboxWorkspace({supabase,tenantId,tenantName}:{supabase:an
      {!filtered.length&&<div className="p-8 text-center text-sm text-slate-400">لا توجد محادثات بعد في هذه القناة.</div>}
     </div>
    </section>
-   {selected&&<section className="panel flex min-h-0 flex-1 flex-col overflow-hidden rounded-none border-0">
-     <div className="shrink-0 p-3 border-b border-slate-100 flex items-center justify-between gap-3 bg-white">
+   {selected&&<section className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-none border-0 bg-white">
+     <div className="shrink-0 p-3 border-b border-slate-100 flex items-center justify-between gap-3 bg-white shadow-sm">
       <div className="flex min-w-0 items-center gap-3">
        <button onClick={()=>{setSelected(null);setMessages([]);setSettingsOpen(false);localStorage.removeItem(inboxStorageKey);}} className="grid h-10 w-10 shrink-0 place-items-center rounded-full hover:bg-slate-100 text-slate-700" aria-label="رجوع إلى المحادثات"><ArrowLeft size={21}/></button>
        <div className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-emerald-50 text-emerald-700"><UserRound size={19}/></div>
@@ -285,12 +285,12 @@ export function SallouInboxWorkspace({supabase,tenantId,tenantName}:{supabase:an
        <button onClick={()=>void closeConversation()} className="btn-secondary text-red-700" disabled={busy}><X size={15}/>إغلاق المحادثة</button>
       </div>
      </div>}
-     <div className={"flex-1 min-h-0 overflow-y-auto p-4 space-y-3 "+(selectedPlatform==="whatsapp"?"bg-[#efeae2]":"bg-slate-50/70")}>
+     <div className={"flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 space-y-3 "+(selectedPlatform==="whatsapp"?"bg-[#efeae2]":"bg-[#f5f7f8]")}>
       {messages.map(m=><div key={m.id} className={"flex "+(m.direction==="outbound"?"justify-start":"justify-end")}><div className={"max-w-[88%] rounded-2xl p-3 shadow-sm "+(selectedPlatform==="whatsapp"?(m.direction==="outbound"?"bg-[#d9fdd3] text-slate-900 rounded-tr-md":"bg-white border border-slate-100 text-slate-900 rounded-tl-md"):(m.direction==="outbound"?"bg-white border border-slate-100":"bg-emerald-100 text-slate-900"))}><div className="flex items-center gap-2 text-[10px] opacity-60 mb-1">{m.direction==="outbound"?(m.sender_mode==="manual"?<Hand size={12}/>:<Bot size={12}/>):<UserRound size={12}/>}<span>{m.direction==="outbound"?(m.sender_mode==="manual"?"رد الموظف":m.sender_type==="ai"?"رد Gemini":"رد آلي"):"العميل"}</span><span>{m.status==="sending"?"جارٍ الإرسال":new Date(m.created_at).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"})}</span></div><p className="text-sm whitespace-pre-wrap break-words">{m.body}</p>{m.direction==="outbound"&&Number(m.billed_cost)>0&&<div className="text-[10px] mt-2 opacity-60">التكلفة: {Number(m.billed_cost).toFixed(4)} {m.currency_code}</div>}</div></div>)}
       {!messages.length&&<div className="text-center text-xs text-slate-400 pt-10">لا توجد رسائل في هذه المحادثة.</div>}
       <div ref={messagesEndRef}/>
      </div>
-     <form onSubmit={send} className="shrink-0 p-3 border-t border-slate-100 flex gap-2 bg-white pb-safe"><input className="field flex-1" value={draft} onChange={e=>setDraft(e.target.value)} placeholder="اكتب ردك للعميل..." maxLength={4000}/><button className="btn-primary" disabled={busy||!draft.trim()}><Send size={16}/><span className="hidden sm:inline">إرسال</span></button></form>
+     <form onSubmit={send} className="shrink-0 p-3 border-t border-slate-100 flex gap-2 bg-white pb-[calc(0.75rem+env(safe-area-inset-bottom))]"><input className="field flex-1" value={draft} onChange={e=>setDraft(e.target.value)} placeholder="اكتب ردك للعميل..." maxLength={4000}/><button className="btn-primary" disabled={busy||!draft.trim()}><Send size={16}/><span className="hidden sm:inline">إرسال</span></button></form>
    </section>}
   </div>}
   {!selected&&<button type="button" onClick={()=>setAddLeadOpen(true)} className="fixed bottom-[calc(6rem+env(safe-area-inset-bottom))] right-5 z-30 grid h-14 w-14 place-items-center rounded-full bg-emerald-700 text-white shadow-xl shadow-emerald-900/20 transition hover:scale-105 hover:bg-emerald-800" title="إضافة عميل" aria-label="إضافة عميل"><UserPlus size={22}/></button>}
