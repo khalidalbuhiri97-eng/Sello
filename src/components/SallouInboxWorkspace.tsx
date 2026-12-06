@@ -1,6 +1,6 @@
 import React,{useCallback,useEffect,useMemo,useRef,useState} from "react";
 import {getFunctionErrorMessage} from "../lib/functionError";
-import {Mail,MessageCircle,Send,Settings,ArrowLeft,CheckCircle2,Clock3,ShieldCheck,Paperclip,RefreshCw,UserRound,Bot,Hand,Power,Save,AlertCircle,ExternalLink,UserPlus,X,Inbox} from "lucide-react";
+import {Mail,MessageCircle,Send,Settings,ArrowLeft,CheckCircle2,Clock3,ShieldCheck,Paperclip,RefreshCw,Menu,UserRound,Bot,Hand,Power,Save,AlertCircle,ExternalLink,UserPlus,X,Inbox} from "lucide-react";
 
 type ChannelPlatform="whatsapp"|"telegram"|"email";
 type Platform="all"|ChannelPlatform;
@@ -13,7 +13,7 @@ const channelMeta:Record<ChannelPlatform,{label:string;icon:any;color:string}>={
 };
 const SUPABASE_URL=String(import.meta.env.VITE_SUPABASE_URL||"").replace(/\/$/,"");
 
-export function SallouInboxWorkspace({supabase,tenantId,tenantName}:{supabase:any;tenantId:string;tenantName:string}){
+export function SallouInboxWorkspace({supabase,tenantId,tenantName,onOpenSidebar}:{supabase:any;tenantId:string;tenantName:string;onOpenSidebar?:()=>void}){
  const [platform,setPlatform]=useState<Platform>(()=>{try{return (localStorage.getItem("sello-inbox-filter:"+tenantId) as Platform)||"all";}catch{return "all";}});
  const [mode,setMode]=useState<"chat"|"setup">("chat");
  const [settingsOpen,setSettingsOpen]=useState(false);
@@ -297,7 +297,8 @@ export function SallouInboxWorkspace({supabase,tenantId,tenantName}:{supabase:an
    <section className={"panel flex flex-col overflow-hidden min-w-0 "+(selected?"h-full min-h-0 rounded-2xl":"min-h-[540px]")}>
     {!selected?<div className="flex-1 grid place-items-center p-8 text-center text-slate-400"><div><MessageCircle size={38} className="mx-auto mb-3 opacity-40"/><b className="text-slate-600 block">اختر محادثة للبدء</b><p className="text-xs mt-1">ستظهر رسائل العملاء والردود هنا.</p></div></div>:<>
      <div className="shrink-0 p-3 border-b border-slate-100 flex items-center justify-between gap-3 bg-white">
-      <div className="flex min-w-0 items-center gap-3">
+      <div className="flex min-w-0 items-center gap-2">
+       <button type="button" onClick={()=>onOpenSidebar?.()} className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-slate-200 bg-white text-slate-700 hover:bg-emerald-50" aria-label="فتح القائمة الجانبية"><Menu size={20}/></button>
        <button onClick={()=>{setSelected(null);setMessages([]);setSettingsOpen(false);localStorage.removeItem(inboxStorageKey);}} className="grid h-10 w-10 shrink-0 place-items-center rounded-full hover:bg-slate-100 text-slate-700" aria-label="رجوع إلى المحادثات"><ArrowLeft size={21}/></button>
        <div className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-emerald-50 text-emerald-700"><UserRound size={19}/></div>
        <div className="min-w-0"><b className="block truncate">{selected.lead?.full_name||selected.lead?.email||selected.customer_external_id}</b><span className="text-xs text-slate-400" dir="ltr">{selected.lead?.email||selected.lead?.phone_e164||selected.customer_external_id}</span></div>
