@@ -73,10 +73,13 @@ Deno.serve(async (req: Request) => {
   }
 
   const { data: file, error: downloadError } = await admin.storage.from("sello-training").download(path);
-  if (downloadError || !file) return jsonResponse({ error: "Could not read the uploaded PDF: " + (downloadError?.message || "not found") }, 404);
-  if (file.size > 20 * 1024 * 1024) return jsonResponse({ error: "PDF exceeds the 20 MB limit." }, 413);
+  if (downloadError || !file || file.size > 20 * 1024 * 1024 || (file.type && file.type !== "application/pdf")) {
+    const reason = downloadError?.message || (!file ? "File not found" : file.size > 20 * 1024 * 1024 ? "PDF exceeds 20 MB" : "Only PDF files can be extracted");
+    if (resourceType === "catalog_item") await admin.from("catalog_items").update({ metadata: { ...(existing.metadata || {}), pdf_extraction_status: "failed", pdf_extraction_error: reason } }).eq("id", resourceId).eq("tenant_id", tenantId);
+    else await admin.from("tenant_training_docs").update({ extraction_status: "failed" }).eq("id", resourceId).eq("tenant_id", tenantId);
+    return jsonResponse({ error: reason }, downloadError || !file ? 404 : file.size > 20 * 1024 * 1024 ? 413 : 415);
+  }
   const mime = file.type || "application/pdf";
-  if (mime !== "application/pdf") return jsonResponse({ error: "Only PDF files can be extracted." }, 415);
 
   try {
     const bytes = new Uint8Array(await file.arrayBuffer());
