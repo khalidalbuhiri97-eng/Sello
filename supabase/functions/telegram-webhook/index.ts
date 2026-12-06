@@ -382,6 +382,12 @@ Deno.serve(async (req: Request) => {
           "رابط الشركة غير صالح أو لم يعد مفعلاً. اطلب من الشركة رابط Sello الصحيح.");
         return telegramJson({ ok: true, invalid_start_key: true });
       }
+    } else if (/^\/start(?:@[a-z0-9_]+)?(?:\s|$)/i.test(messageText)) {
+      // A fresh /start must always come through a company-specific deep link.
+      // Never expose a company directory or silently select a previously used tenant.
+      await telegramSend(String(central.bot_token), chatId,
+        "مرحباً بك في Sello 🌿\nللتواصل مع شركة محددة، افتح رابط Telegram الخاص بهذه الشركة مباشرة. لكل شركة رابط مستقل.");
+      return telegramJson({ ok: true, awaiting_company_link: true });
     } else {
       const existingRoute = await db.rpc("telegram_get_chat_route", {
         p_telegram_chat_id: chatId,
