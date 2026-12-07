@@ -32,9 +32,9 @@ Deno.serve(async (req: Request) => {
   const { data: isAdmin, error: adminError } = await userClient.rpc("current_user_is_platform_admin");
   if (adminError || isAdmin !== true) return json({ error: "not_authorized" }, 403);
   if (body.action === "list") {
-   const { data, error } = await admin.rpc("admin_list_integration_developers");
+   const { data, error } = await admin.from("integration_developer_accounts").select("id,partner_id,provider_system_id,full_name,email,job_title,status,permissions,invited_at,email_verified_at,last_login_at").order("created_at", { ascending: false });
    if (error) throw error;
-   const developers = data || [];
+   const developers = (data || []).map((row: any) => ({ ...row, developer_id: row.id }));
    for (const developer of developers) {
     if (developer.status === "invited" && !developer.email_verified_at) {
      const { data: account } = await admin.from("integration_developer_accounts").select("auth_user_id").eq("id", developer.developer_id).maybeSingle();
