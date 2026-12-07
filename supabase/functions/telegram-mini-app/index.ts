@@ -3,13 +3,19 @@ import {
   adminClient, getTenant, getOrCreateLead, getConversation, saveInbound, answerCustomer, sendOutbound,
 } from "../_shared/sallou-core.ts";
 
-const cors = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info, x-application-name, x-supabase-api-version, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
-const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
-  status, headers: { ...cors, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
+const allowedHeaders = "authorization, apikey, content-type, x-client-info, x-application-name, x-supabase-api-version, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version";
+function corsHeaders(req: Request) {
+  const requested = req.headers.get("Access-Control-Request-Headers");
+  return {
+    "Access-Control-Allow-Origin": req.headers.get("Origin") || "*",
+    "Access-Control-Allow-Headers": requested || allowedHeaders,
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Access-Control-Max-Age": "86400",
+    "Vary": "Origin, Access-Control-Request-Headers",
+  };
+}
+const json = (req: Request, body: unknown, status = 200) => new Response(JSON.stringify(body), {
+  status, headers: { ...corsHeaders(req), "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
 });
 const encoder = new TextEncoder();
 
@@ -120,36 +126,36 @@ async function buildResponse(db: any, tenant: any, channel: any, user: any) {
   };
 }
 Deno.serve(async (req: Request) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
-  if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
+  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders(req) });
+  if (req.method !== "POST") return json(req, { error: "Method not allowed" }, 405);
   try {
     const body = await req.json().catch(() => null);
     const action = String(body?.action || "bootstrap");
-    if (!["bootstrap", "refresh", "send"].includes(action)) return json({ error: "Unsupported action." }, 400);
+    if (!["bootstrap", "refresh", "send"].includes(action)) return json(req, { error: "Unsupported action." }, 400);
     const key = String(body?.key || "").trim();
-    if (!key || key.length > 180) return json({ error: "رابط الشركة غير صالح." }, 400);
+    if (!key || key.length > 180) return json(req, { error: "رابط الشركة غير صالح." }, 400);
 
     const db = adminClient();
     const { data: central, error: centralError } = await db.rpc("admin_get_central_telegram_credentials");
     if (centralError) throw centralError;
     const botToken = String(central?.bot_token || "");
-    if (!botToken) return json({ error: "لم يتم إعداد بوت Telegram المركزي بعد." }, 503);
+    if (!botToken) return json(req, { error: "لم يتم إعداد بوت Telegram المركزي بعد." }, 503);
 
     const identity = await verifyTelegramInitData(String(body?.init_data || ""), botToken);
     const user = identity.user;
     const { data: channel, error: channelError } = await db.from("tenant_channels").select("*")
       .eq("platform", "telegram").eq("telegram_start_key", key).eq("is_active", true).eq("connection_status", "connected").maybeSingle();
     if (channelError) throw channelError;
-    if (!channel) return json({ error: "رابط الشركة غير نشط أو لم يعد صالحاً." }, 404);
+    if (!channel) return json(req, { error: "رابط الشركة غير نشط أو لم يعد صالحاً." }, 404);
     const tenant = await getTenant(db, channel.tenant_id);
     const { data: tenantState, error: tenantStateError } = await db.from("tenants").select("is_active").eq("id", channel.tenant_id).maybeSingle();
     if (tenantStateError) throw tenantStateError;
-    if (!tenantState?.is_active) return json({ error: "هذه الشركة غير متاحة حالياً." }, 404);
+    if (!tenantState?.is_active) return json(req, { error: "هذه الشركة غير متاحة حالياً." }, 404);
 
     const userId = String(user.id);
     if (action === "send") {
       const message = String(body?.message || "").trim();
-      if (!message || message.length > 4000) return json({ error: "اكتب رسالة لا تتجاوز 4000 حرف." }, 400);
+      if (!message || message.length > 4000) return json(req, { error: "اكتب رسالة لا تتجاوز 4000 حرف." }, 400);
       const channelContext = {
         ...channel, channel_id: channel.id, tenant_id: channel.tenant_id, platform: "telegram",
         telegram_bot_token: null, telegram_webhook_secret: null, access_token: null, verify_token: null,
@@ -171,9 +177,9 @@ Deno.serve(async (req: Request) => {
           conversation, lead, "automatic", "service", "miniapp-fallback:" + providerId);
       }
     }
-    return json(await buildResponse(db, tenant, channel, user));
+    return json(req, await buildResponse(db, tenant, channel, user));
   } catch (error) {
     console.error("telegram-mini-app error", error instanceof Error ? error.message : error);
-    return json({ error: error instanceof Error ? error.message : "تعذر معالجة الطلب." }, 400);
+    return json(req, { error: error instanceof Error ? error.message : "تعذر معالجة الطلب." }, 400);
   }
 });
