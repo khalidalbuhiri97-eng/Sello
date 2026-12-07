@@ -1,6 +1,6 @@
 import React,{useCallback,useEffect,useMemo,useRef,useState} from "react";
 import {getFunctionErrorMessage} from "../lib/functionError";
-import {Mail,MessageCircle,Send,Settings,ArrowLeft,CheckCircle2,Clock3,ShieldCheck,Paperclip,RefreshCw,Menu,UserRound,Bot,Hand,Power,Save,AlertCircle,ExternalLink,UserPlus,X,Inbox} from "lucide-react";
+import {Mail,MessageCircle,Send,Settings,ArrowLeft,CheckCircle2,Clock3,ShieldCheck,Paperclip,RefreshCw,Menu,UserRound,Bot,Hand,Power,Save,AlertCircle,ExternalLink,UserPlus,X,Inbox,Trash2} from "lucide-react";
 
 type ChannelPlatform="whatsapp"|"telegram"|"email";
 type Platform="all"|ChannelPlatform;
@@ -258,6 +258,34 @@ export function SallouInboxWorkspace({supabase,tenantId,tenantName}:{supabase:an
   if(error)setError(error.message);else{setNotice("تم إغلاق المحادثة وحفظ سجلها.");setSelected(null);setMessages([]);setSettingsOpen(false);localStorage.removeItem(inboxStorageKey);await reloadConversations();}
   setBusy(false);
  };
+ const deleteConversation=async()=>{
+  if(!selected||selected.tenant_id!==tenantId)return;
+  if(!window.confirm("هل تريد حذف هذه المحادثة نهائياً؟ سيتم حذف جميع رسائلها، مع الاحتفاظ ببيانات العميل."))return;
+  setBusy(true);setError("");setNotice("");
+  const conversationId=selected.id;
+  const {error}=await supabase.from("conversations").delete().eq("id",conversationId).eq("tenant_id",tenantId);
+  if(error)setError(error.message);
+  else{
+   setNotice("تم حذف المحادثة ورسائلها نهائياً، مع الاحتفاظ ببيانات العميل.");
+   setSelected(null);setMessages([]);setSettingsOpen(false);localStorage.removeItem(inboxStorageKey);
+   await reloadConversations();
+  }
+  setBusy(false);
+ };
+ const deleteCustomer=async()=>{
+  if(!selected||selected.tenant_id!==tenantId||!selected.lead?.id)return;
+  if(!window.confirm("تحذير: حذف العميل نهائياً سيحذف جميع محادثاته ورسائله وعروض الأسعار المرتبطة به من هذه الشركة. لا يمكن التراجع. هل تريد المتابعة؟"))return;
+  setBusy(true);setError("");setNotice("");
+  const leadId=selected.lead.id;
+  const {error}=await supabase.from("leads").delete().eq("id",leadId).eq("tenant_id",tenantId);
+  if(error)setError(error.message);
+  else{
+   setNotice("تم حذف العميل وجميع محادثاته ورسائله وعروض الأسعار المرتبطة به.");
+   setSelected(null);setMessages([]);setSettingsOpen(false);localStorage.removeItem(inboxStorageKey);
+   await reloadConversations();
+  }
+  setBusy(false);
+ };
  const windowOpen=selected?.last_inbound_at?Date.now()-new Date(selected.last_inbound_at).getTime()<24*60*60*1000:false;
  useEffect(()=>{if(selected?.id)localStorage.setItem(inboxStorageKey,selected.id);},[selected?.id,inboxStorageKey]);
  return <div className={selected?"flex h-full min-h-0 w-full flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white":"space-y-4"} dir="rtl">
@@ -319,7 +347,9 @@ export function SallouInboxWorkspace({supabase,tenantId,tenantName}:{supabase:an
       <div className="flex items-center justify-between gap-3"><div><b className="text-sm">إعدادات المحادثة</b><p className="text-xs text-slate-500 mt-1">Gemini يقرأ رسائل العميل وردود الموظف ويواصل المحادثة تلقائياً. مشاركة الموظف لا توقف الذكاء الاصطناعي.</p></div><button onClick={()=>setSettingsOpen(false)} className="grid h-8 w-8 place-items-center rounded-lg hover:bg-slate-200" aria-label="إخفاء الإعدادات"><X size={17}/></button></div>
       <div className="flex flex-wrap gap-2">
        <button onClick={()=>void toggleAuto()} className="btn-secondary" disabled={busy}><Power size={15}/>{selected.auto_reply_enabled===false?"تشغيل Gemini":"إيقاف Gemini"}</button>
-       <button onClick={()=>void closeConversation()} className="btn-secondary text-red-700" disabled={busy}><X size={15}/>إغلاق المحادثة</button>
+       <button onClick={()=>void closeConversation()} className="btn-secondary" disabled={busy}><X size={15}/>إغلاق المحادثة</button>
+       <button onClick={()=>void deleteConversation()} className="btn-secondary text-red-700 border-red-200" disabled={busy}><Trash2 size={15}/>حذف المحادثة</button>
+       {selected.lead?.id&&<button onClick={()=>void deleteCustomer()} className="btn-secondary text-red-700 border-red-300" disabled={busy}><UserRound size={15}/>حذف العميل نهائياً</button>}
       </div>
      </div>}
      <div className={"flex-1 min-h-0 overflow-y-auto p-4 space-y-3 "+(selectedPlatform==="whatsapp"?"bg-[#efeae2]":"bg-slate-50/70")}>
