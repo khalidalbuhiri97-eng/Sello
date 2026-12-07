@@ -48,14 +48,8 @@ Deno.serve(async(req:Request)=>{
   if(lead.error)return json({error:"Lead not found"},404);
   if(channelRow.error||!channelRow.data.is_active)return json({error:"Channel is not active"},409);
   if(conv.data.channel_type==="telegram"){
-  channel={
-   channel_id:channelRow.data.id,tenant_id:tenantId,platform:"telegram",
-   phone_number_id:null,bot_username:null,display_name:null,onboarding_status:"active",is_active:true,
-   telegram_bot_id:null,email_address:null,smtp_or_api_key:null,email_webhook_secret:null,waba_id:null,
-   access_token:null,verify_token:null,telegram_bot_token:null,telegram_webhook_secret:null,
-   meta_base_cost:0,per_message_markup_amount:0,markup_percentage:0,
-   telegram_message_cost:Number((await db.from("tenant_channels").select("telegram_message_cost").eq("id",channelRow.data.id).single()).data?.telegram_message_cost||0)
-  };
+   channel=await findChannel(db,"telegram",channelRow.data.id);
+   if(!channel)return json({error:"Telegram bot credentials unavailable"},404);
   }else{
    const lookup=conv.data.channel_type==="whatsapp"?String(channelRow.data.phone_number_id||""):String(channelRow.data.email_address||"");
    channel=await findChannel(db,conv.data.channel_type,lookup);
