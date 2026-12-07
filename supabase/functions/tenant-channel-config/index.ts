@@ -63,8 +63,15 @@ Deno.serve(async(req:Request)=>{
    const address=String(body.email_address||"").trim().toLowerCase();
    const apiKey=String(body.api_key||"").trim();
    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)||!apiKey)return json({error:"أدخل بريداً صحيحاً ومفتاح Brevo API."},400);
-   const verify=await fetch("https://api.brevo.com/v3/account",{headers:{"api-key":apiKey,accept:"application/json"}});
+   const headers={"api-key":apiKey,accept:"application/json"};
+   const verify=await fetch("https://api.brevo.com/v3/account",{headers});
    if(!verify.ok)return json({error:"تعذر التحقق من مفتاح Brevo API."},400);
+   const senderCheck=await fetch("https://api.brevo.com/v3/senders",{headers});
+   const senderData=await senderCheck.json().catch(()=>({}));
+   if(!senderCheck.ok)return json({error:"تم التحقق من المفتاح، لكن تعذر قراءة قائمة عناوين الإرسال في Brevo."},400);
+   const senders=Array.isArray(senderData.senders)?senderData.senders:[];
+   const verifiedSender=senders.find((item:any)=>String(item.email||"").toLowerCase()===address&&item.active===true);
+   if(!verifiedSender)return json({error:"عنوان البريد غير موجود ضمن عناوين Brevo المفعّلة. أضف العنوان وتحقق منه في Brevo أولاً، ثم أعد الربط."},400);
    const channelResult=await db.from("tenant_channels").upsert({
     tenant_id:tenantId,platform:"email",display_name:String(body.display_name||tenant.data.name||"Email"),
     email_address:address,connection_mode:"private",email_provider:"brevo",
