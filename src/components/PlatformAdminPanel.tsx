@@ -6,7 +6,7 @@ import {
  Mail,BarChart3,Search,Activity,Globe2,Settings,Smartphone,PlugZap,Menu,X
 } from "lucide-react";
 
-type Section = "overview"|"companies"|"analytics"|"channels"|"whatsapp"|"email"|"telegram"|"admins";
+type Section = "overview"|"companies"|"analytics"|"channels"|"whatsapp"|"email"|"telegram"|"integrations"|"admins";
 type Channel = {id:string;tenant_id:string;platform:string;display_name?:string;pending_phone?:string;display_phone?:string;phone_number_id?:string;waba_id?:string;email_address?:string;telegram_bot_username?:string;telegram_start_key?:string;is_active?:boolean;connection_status?:string;onboarding_status?:string;tenants?:{name?:string;slug?:string}};
 const permissionOptions=[
  {id:"view_companies",label:"عرض الشركات",description:"عرض مساحات العمل ومؤشرات المنصة"},
@@ -20,6 +20,7 @@ export function PlatformAdminPanel({supabase,permissions=[],isSuperAdmin=false}:
  const [section,setSection]=useState<Section>("overview");
  const [mobileMenuOpen,setMobileMenuOpen]=useState(false);
  const [channels,setChannels]=useState<Channel[]>([]);
+ const [integrations,setIntegrations]=useState<any[]>([]);
  const [analyticsData,setAnalyticsData]=useState<any>(null);
  const [analyticsDays,setAnalyticsDays]=useState(30);
  const [companies,setCompanies]=useState<any[]>([]);
@@ -45,13 +46,14 @@ export function PlatformAdminPanel({supabase,permissions=[],isSuperAdmin=false}:
   {id:"whatsapp" as Section,label:"WhatsApp",icon:MessageCircle,show:canChannels,group:"القنوات والتكاملات"},
   {id:"email" as Section,label:"البريد الإلكتروني",icon:Mail,show:canChannels,group:"القنوات والتكاملات"},
   {id:"telegram" as Section,label:"Telegram",icon:Send,show:canIntegrations||canChannels,group:"القنوات والتكاملات"},
+  {id:"integrations" as Section,label:"مركز التكامل",icon:PlugZap,show:isSuperAdmin,group:"إدارة المنصة"},
   {id:"admins" as Section,label:"المديرون والصلاحيات",icon:Users,show:isSuperAdmin,group:"الأمان"}
  ].filter(x=>x.show),[canCompanies,canChannels,canIntegrations,isSuperAdmin]);
 
  const load=useCallback(async()=>{
   setBusy(true);setError("");
   try{
-   const [channelResult,companyResult,centralResult,delegateResult,analyticsResult]=await Promise.all([
+   const [channelResult,companyResult,centralResult,delegateResult,analyticsResult,integrationResult]=await Promise.all([
     canChannels?supabase.functions.invoke("admin-meta-otp",{body:{action:"list_channels"}}):Promise.resolve({data:{channels:[]},error:null}),
     canCompanies?supabase.rpc("admin_list_tenants"):Promise.resolve({data:[],error:null}),
     canIntegrations?supabase.functions.invoke("admin-meta-otp",{body:{action:"central_telegram_status"}}):Promise.resolve({data:null,error:null}),
@@ -64,9 +66,9 @@ export function PlatformAdminPanel({supabase,permissions=[],isSuperAdmin=false}:
    if(centralResult.error)throw new Error(await getFunctionErrorMessage(centralResult.error,"تعذر قراءة حالة البوت المركزي."));
    if(centralResult.data?.error)throw new Error(centralResult.data.error);
    if(delegateResult.error)throw delegateResult.error;
-   if(analyticsResult.error)throw analyticsResult.error;
+   if(analyticsResult.error)throw analyticsResult.error;\n   if(integrationResult.error)throw integrationResult.error;
    setAnalyticsData(analyticsResult.data||null);
-   setChannels(channelResult.data?.channels||[]);
+   setChannels(channelResult.data?.channels||[]);\n   setIntegrations(integrationResult.data||[]);
    setCompanies(companyResult.data||[]);
    setCentralStatus(centralResult.data||null);
    setDelegates(delegateResult.data||[]);
@@ -237,6 +239,13 @@ export function PlatformAdminPanel({supabase,permissions=[],isSuperAdmin=false}:
      <div className="rounded-2xl border border-sky-100 bg-sky-50/70 p-4 text-xs leading-6 text-sky-900"><b>معلومة مهمة:</b> Telegram يعمل ببوت مركزي واحد للمنصة، وتُوجّه كل شركة عبر رابطها الخاص. لا تُستخدم هوية حساب Telegram الشخصي للشركة كهوية مرسل.</div>
     </section>}
 
+    {section==="integrations"&&isSuperAdmin&&<section className="space-y-4">
+     <div className="rounded-3xl bg-gradient-to-l from-slate-950 via-slate-900 to-indigo-950 p-5 text-white sm:p-7"><div className="flex items-center gap-3"><span className="grid h-12 w-12 place-items-center rounded-2xl bg-white/10"><PlugZap size={24}/></span><div><h2 className="text-xl font-black">مركز تكامل Sello</h2><p className="mt-1 text-xs leading-6 text-slate-300">إشراف مدير النظام الأعلى على تكاملات الأنظمة المحاسبية المرتبطة بالشركات، دون عرض مفاتيح API أو بيانات الدخول السرية.</p></div></div><div className="mt-5 grid grid-cols-2 gap-3"><div className="rounded-2xl bg-white/10 p-3"><div className="text-xs text-slate-300">إجمالي التكاملات</div><div className="mt-1 text-2xl font-black">{integrations.length}</div></div><div className="rounded-2xl bg-white/10 p-3"><div className="text-xs text-slate-300">اتصالات نشطة</div><div className="mt-1 text-2xl font-black">{integrations.filter(x=>x.status==="active"||x.status==="connected").length}</div></div></div></div>
+     <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5"><div className="mb-4 flex items-center justify-between gap-3"><div><h3 className="font-black">تكاملات الشركات</h3><p className="mt-1 text-xs text-slate-500">بيانات تعريفية وحالة الربط فقط، دون الاطلاع على مفاتيح أو أسرار الشركات</p></div><button onClick={()=>void load()} disabled={busy} className="btn-secondary"><RefreshCw size={15}/>تحديث</button></div>
+     {integrations.length?<div className="overflow-x-auto"><table className="w-full min-w-[680px] text-right text-sm"><thead><tr className="border-b border-slate-100 text-xs text-slate-400"><th className="px-3 py-3">الشركة</th><th className="px-3 py-3">النظام</th><th className="px-3 py-3">رابط الخدمة</th><th className="px-3 py-3">الصلاحية</th><th className="px-3 py-3">الحالة</th><th className="px-3 py-3">آخر اختبار</th></tr></thead><tbody>{integrations.map(x=><tr key={x.integration_id} className="border-b border-slate-50 last:border-0"><td className="px-3 py-3 font-bold">{x.company_name||"شركة"}</td><td className="px-3 py-3">{x.provider_name}</td><td className="px-3 py-3 text-xs" dir="ltr">{x.base_url}</td><td className="px-3 py-3">{x.read_only?"قراءة فقط":"مراجعة مطلوبة"}</td><td className="px-3 py-3"><StatusPill active={x.status==="active"||x.status==="connected"} label={x.status||"غير محدد"}/>{x.last_error&&<div className="mt-1 max-w-[220px] text-[10px] text-red-600">{x.last_error}</div>}</td><td className="px-3 py-3 text-xs text-slate-500">{x.last_tested_at?new Date(x.last_tested_at).toLocaleString("ar"):"لم يختبر بعد"}</td></tr>)}</tbody></table></div>:<div className="empty">لا توجد شركات ربطت نظاماً محاسبياً حتى الآن.</div>}</div>
+     <div className="rounded-2xl border border-amber-100 bg-amber-50 p-4 text-xs leading-6 text-amber-900"><b>حدود الخصوصية:</b> مركز مدير النظام يعرض حالة التكاملات ومعلوماتها التشغيلية فقط. بيانات المبيعات والأرباح ومفاتيح الربط والبيانات المحاسبية التفصيلية تبقى ضمن صلاحيات الشركة نفسها.</div>
+    </section>}
+    
     {section==="whatsapp"&&<div className="space-y-4"><section className="rounded-3xl bg-gradient-to-l from-emerald-950 to-emerald-800 p-5 text-white"><div className="flex items-center gap-3"><MessageCircle size={25}/><div><h2 className="text-xl font-black">إدارة WhatsApp</h2><p className="mt-1 text-xs text-emerald-100">مراجعة قنوات الشركات واعتماد بيانات Meta من مركز المنصة.</p></div></div><div className="mt-4 flex gap-5 text-sm"><span>{whatsappChannels.length} قناة</span><span>{whatsappChannels.filter(c=>c.is_active).length} متصلة</span></div></section>{whatsappChannels.length?whatsappChannels.map(c=>channelCard(c,"whatsapp")):<div className="empty rounded-3xl border border-dashed border-slate-300 bg-white">لا توجد قنوات WhatsApp مسجلة حتى الآن.</div>}</div>}
 
     {section==="email"&&<div className="space-y-4"><section className="rounded-3xl bg-gradient-to-l from-violet-950 to-violet-800 p-5 text-white"><div className="flex items-center gap-3"><Mail size={25}/><div><h2 className="text-xl font-black">إدارة البريد الإلكتروني</h2><p className="mt-1 text-xs text-violet-100">اعتماد عنوان المرسل وربط Resend لكل شركة مع حفظ الأسرار في الخادم.</p></div></div><div className="mt-4 flex gap-5 text-sm"><span>{emailChannels.length} قناة</span><span>{emailChannels.filter(c=>c.is_active).length} متصلة</span></div></section>{emailChannels.length?emailChannels.map(c=>channelCard(c,"email")):<div className="empty rounded-3xl border border-dashed border-slate-300 bg-white">لا توجد قنوات بريد مسجلة حتى الآن.</div>}</div>}
