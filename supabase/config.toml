@@ -47,3 +47,4 @@ verify_jwt = true
 
 [functions.refine-bot-persona]
 verify_jwt = true
+\n[functions.developer-portal-admin]\nverify_jwt = true\n
