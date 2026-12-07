@@ -22,11 +22,16 @@ export function TenantChannelsHub({supabase,tenantId}:{supabase:any;tenantId:str
  const [notice,setNotice]=useState("");
  const [error,setError]=useState("");
  const [hubReady,setHubReady]=useState(false);
+ const [telegramMode,setTelegramMode]=useState<"central"|"private">("central");
+ const [telegramToken,setTelegramToken]=useState("");
+ const [emailAddress,setEmailAddress]=useState("");
+ const [emailApiKey,setEmailApiKey]=useState("");
+ const [emailBusy,setEmailBusy]=useState(false);
 
  const load=async()=>{
   setLoading(true);
   const {data,error}=await supabase.from("tenant_channels")
-   .select("id,tenant_id,platform,display_name,avatar_url,telegram_start_key,telegram_deep_link,telegram_bot_username,telegram_welcome_message,connection_status,is_active,email_address,display_phone,created_at")
+   .select("id,tenant_id,platform,display_name,avatar_url,telegram_start_key,telegram_deep_link,telegram_bot_username,telegram_welcome_message,connection_status,is_active,email_address,display_phone,connection_mode,created_at")
    .eq("tenant_id",tenantId).order("created_at",{ascending:true});
   if(error)setError(error.message);else setChannels(data||[]);
   setLoading(false);
@@ -37,6 +42,7 @@ export function TenantChannelsHub({supabase,tenantId}:{supabase:any;tenantId:str
   setDisplayName(current?.display_name||"");
   setAvatarUrl(current?.avatar_url||"");
   setWelcome(current?.telegram_welcome_message||"");
+  setTelegramMode(current?.connection_mode==="private"?"private":"central");
  },[current?.id,current?.display_name,current?.avatar_url,current?.telegram_welcome_message,platform]);
  const telegramUrl=String(current?.telegram_deep_link||
   (current?.telegram_bot_username&&current?.telegram_start_key
@@ -53,11 +59,26 @@ export function TenantChannelsHub({supabase,tenantId}:{supabase:any;tenantId:str
     const {data:publicData}=supabase.storage.from("tenant-logos").getPublicUrl(objectPath);
     finalAvatarUrl=publicData.publicUrl;
    }
-   const {error}=await supabase.rpc("upsert_tenant_telegram_channel",{
-    p_tenant_id:tenantId,p_display_name:displayName.trim()||"Telegram",
-    p_welcome_message:welcome.trim()||null,p_avatar_url:finalAvatarUrl
-   });
-   if(error)throw error;
+   if(telegramMode==="private"){
+    if(!telegramToken.trim()&&!current?.telegram_bot_username)throw new Error("أدخل توكن البوت الخاص الذي أنشأته من BotFather.");
+    if(telegramToken.trim()){
+     const {data,error}=await supabase.functions.invoke("tenant-channel-config",{body:{action:"telegram",tenant_id:tenantId,bot_token:telegramToken.trim(),display_name:displayName.trim()||"Telegram"}});
+     if(error)throw error;
+     if(data?.error)throw new Error(data.error);
+    }
+    const {error}=await supabase.from("tenant_channels").update({
+     display_name:displayName.trim()||"Telegram",avatar_url:finalAvatarUrl,
+     telegram_welcome_message:welcome.trim()||null
+    }).eq("tenant_id",tenantId).eq("platform","telegram");
+    if(error)throw error;
+    setTelegramToken("");
+   }else{
+    const {error}=await supabase.rpc("upsert_tenant_telegram_channel",{
+     p_tenant_id:tenantId,p_display_name:displayName.trim()||"Telegram",
+     p_welcome_message:welcome.trim()||null,p_avatar_url:finalAvatarUrl
+    });
+    if(error)throw error;
+   }
    setAvatarUrl(finalAvatarUrl||"");setLogoFile(null);
    await load();
    setNotice("تم حفظ شعار الشركة وهوية القناة ورسالة الترحيب.");
@@ -94,6 +115,14 @@ export function TenantChannelsHub({supabase,tenantId}:{supabase:any;tenantId:str
    <div className="grid gap-5 p-4 sm:p-6 lg:grid-cols-[minmax(0,1fr)_330px]">
     <form onSubmit={saveTelegram} className="space-y-4">
      <div className="flex items-center gap-3 border-b border-slate-100 pb-4"><span className="grid h-9 w-9 place-items-center rounded-xl bg-sky-50 text-sky-700"><Send size={18}/></span><div><h3 className="font-black">هوية قناة Telegram</h3><p className="mt-1 text-xs text-slate-500">خصص الاسم والشعار ورسالة الترحيب التي تمثل شركتك داخل المحادثة</p></div></div>
+     <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-3">
+      <label className="block text-sm font-bold text-slate-800">طريقة تشغيل بوت Telegram</label>
+      <select className="field" value={telegramMode} onChange={e=>setTelegramMode(e.target.value as "central"|"private")}>
+       <option value="central">بوت Sello المركزي — رابط مستقل لشركتي</option>
+       <option value="private">بوت خاص بشركتي — توكن من BotFather</option>
+      </select>
+      {telegramMode==="private"&&<label className="block text-sm font-semibold text-slate-700">توكن البوت الخاص<input type="password" autoComplete="new-password" dir="ltr" className="field mt-1" value={telegramToken} onChange={e=>setTelegramToken(e.target.value)} placeholder="123456:ABC..."/><span className="mt-1 block text-xs font-normal text-slate-500">يُحفظ في مخزن الأسرار الخاص ولا يظهر مرة أخرى. سيتحقق Sello من البوت ويضبط Webhook تلقائياً.</span></label>}
+     </div>
      <div><label className="mb-1.5 block text-sm font-semibold text-slate-700">اسم الشركة الظاهر للعميل</label><input className="field" maxLength={100} value={displayName} onChange={e=>setDisplayName(e.target.value)} placeholder="مثال: خدمة عملاء شركة النور"/></div>
      <div><label className="mb-1.5 block text-sm font-semibold text-slate-700">شعار الشركة</label><label className="flex cursor-pointer items-center gap-3 rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4 transition hover:border-sky-400 hover:bg-sky-50"><span className="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-xl bg-white text-sky-700">{logoFile?<ImageIcon size={20}/>:avatarUrl?<img src={avatarUrl} alt="الشعار الحالي" className="h-full w-full object-cover"/>:<Upload size={20}/>}</span><span className="min-w-0 flex-1"><span className="block text-sm font-semibold text-slate-800">{logoFile?logoFile.name:avatarUrl?"تغيير شعار الشركة":"اضغط لرفع شعار الشركة"}</span><span className="mt-1 block text-xs text-slate-500">PNG أو JPG أو WebP — بحد أقصى 2 ميجابايت</span></span><input className="sr-only" type="file" accept="image/png,image/jpeg,image/webp" onChange={e=>{const file=e.target.files?.[0]||null;if(file&&(file.size>2*1024*1024||!["image/png","image/jpeg","image/webp"].includes(file.type))){setError("اختر صورة PNG أو JPG أو WebP بحجم لا يتجاوز 2 ميجابايت.");e.currentTarget.value="";return;}setError("");setLogoFile(file);}}/></label></div>
      <div><label className="mb-1.5 block text-sm font-semibold text-slate-700">رسالة الترحيب</label><textarea className="field min-h-28" maxLength={1200} value={welcome} onChange={e=>setWelcome(e.target.value)} placeholder="مرحباً بك، يسعدنا خدمتك. كيف يمكننا مساعدتك؟"/></div>
@@ -111,7 +140,14 @@ export function TenantChannelsHub({supabase,tenantId}:{supabase:any;tenantId:str
   {platform!=="telegram"&&<section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
    <div className="flex items-center gap-3"><span className={"grid h-10 w-10 place-items-center rounded-xl "+(platform==="whatsapp"?"bg-emerald-50 text-emerald-700":"bg-violet-50 text-violet-700")}>{platform==="whatsapp"?<MessageCircle size={20}/>:<Mail size={20}/>}</span><div><h3 className="font-black">{channelMeta[platform].label}</h3><p className="mt-1 text-xs text-slate-500">{channelMeta[platform].description}</p></div></div>
    <div className="mt-5 rounded-xl border border-slate-100 bg-slate-50 p-4"><div className="flex items-center justify-between gap-3"><span className="text-sm font-semibold text-slate-700">حالة القناة</span><span className={"rounded-full px-3 py-1 text-xs font-bold "+status(current).className}>{status(current).label}</span></div><p className="mt-3 text-sm leading-6 text-slate-500">{current?(platform==="whatsapp"?(current.display_phone||"تم إنشاء سجل القناة. يحتاج إعداد اتصال Meta واعتماده من مدير المنصة."):(current.email_address||"تم إنشاء سجل البريد. يحتاج اعتماد عنوان المرسل وإعداد مزود البريد من مدير المنصة.")):"لم يتم إنشاء قناة لهذه الشركة بعد. يتولى مدير المنصة إعداد بيانات الربط والتحقق من المزود."}</p></div>
-   {platform==="whatsapp"?<><WhatsAppHubSettings supabase={supabase} tenantId={tenantId} onConfiguredChange={setHubReady}/><div className="mt-5 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5"><div className="flex items-start gap-3"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-slate-100 text-slate-700"><ShieldCheck size={19}/></span><div><h4 className="font-black text-slate-900">ربط رقم واتساب مستقل عبر Meta (اختياري)</h4><p className="mt-1 text-sm leading-6 text-slate-500">إذا كان لدى شركتك رقم WhatsApp Business خاص بها، يمكنك ربطه بشكل مستقل. سيبقى رقم البوابة الموحدة متاحاً أيضاً.</p></div></div><div className="mt-4"><WhatsAppEmbeddedSignup supabase={supabase} tenantId={tenantId} onConnected={()=>{void load();setNotice("تم ربط حساب WhatsApp Business والتحقق من الرقم عبر Meta.");}}/></div></div><div className="mt-4 flex items-start gap-3 rounded-xl border border-sky-100 bg-sky-50 p-4 text-sm leading-6 text-sky-900"><ShieldCheck size={18} className="mt-0.5 shrink-0"/><p>تُدار مفاتيح Meta السرية من خادم Sello ولا تظهر في واجهة المتجر. هوية المرسل في البوابة الموحدة هي رقم Sello المركزي، بينما يحتفظ الرقم المستقل بهوية WhatsApp Business الخاصة بالشركة.</p></div></>:<div className="mt-4 flex items-start gap-3 rounded-xl border border-sky-100 bg-sky-50 p-4 text-sm leading-6 text-sky-900"><ShieldCheck size={18} className="mt-0.5 shrink-0"/><p>لحماية حساب شركتك، لا نطلب منك إدخال مفاتيح API أو بيانات سرية في إعدادات مساحة العمل. تتم إدارة بيانات الربط السرية من خادم Sello.</p></div>}
+   {platform==="email"?<div className="mt-5 rounded-2xl border border-violet-200 bg-violet-50/40 p-4 space-y-3">
+    <div><h4 className="font-black text-slate-900">إعداد بريد خاص بالشركة</h4><p className="mt-1 text-sm leading-6 text-slate-600">اربط حساب Brevo الخاص بشركتك. سيتحقق Sello من المفتاح ويستخدمه لإرسال الردود من بريدك.</p></div>
+    <label className="block text-sm font-semibold">عنوان البريد المرسل<input type="email" dir="ltr" className="field mt-1" value={emailAddress||current?.email_address||""} onChange={e=>setEmailAddress(e.target.value)} placeholder="support@company.com"/></label>
+    <label className="block text-sm font-semibold">مفتاح Brevo API<input type="password" dir="ltr" autoComplete="new-password" className="field mt-1" value={emailApiKey} onChange={e=>setEmailApiKey(e.target.value)} placeholder="xkeysib-..."/><span className="mt-1 block text-xs font-normal text-slate-500">يُحفظ في مخزن الأسرار الخاص. لا تضع كلمة مرور بريدك هنا.</span></label>
+    <button type="button" disabled={emailBusy||!emailAddress.trim()||!emailApiKey.trim()} onClick={async()=>{setEmailBusy(true);setError("");setNotice("");try{const {data,error}=await supabase.functions.invoke("tenant-channel-config",{body:{action:"email",tenant_id:tenantId,email_address:emailAddress.trim(),api_key:emailApiKey.trim()}});if(error)throw error;if(data?.error)throw new Error(data.error);setEmailApiKey("");setNotice("تم ربط البريد. أضف رابط استقبال الرسائل في إعدادات Brevo: "+data.inbound_webhook_url);await load();}catch(e){setError(e instanceof Error?e.message:"تعذر ربط البريد.");}finally{setEmailBusy(false);}}} className="btn-primary w-full">{emailBusy?"جارٍ التحقق والربط…":"التحقق وربط البريد الخاص"}</button>
+    <p className="text-xs leading-5 text-slate-500">يدعم هذا المسار Brevo حالياً. يجب أيضاً ضبط Inbound webhook لدى Brevo باستخدام الرابط الذي يظهر بعد نجاح الربط.</p>
+   </div>:null}
+  {platform==="whatsapp"?<><WhatsAppHubSettings supabase={supabase} tenantId={tenantId} onConfiguredChange={setHubReady}/><div className="mt-5 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5"><div className="flex items-start gap-3"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-slate-100 text-slate-700"><ShieldCheck size={19}/></span><div><h4 className="font-black text-slate-900">ربط رقم واتساب مستقل عبر Meta (اختياري)</h4><p className="mt-1 text-sm leading-6 text-slate-500">إذا كان لدى شركتك رقم WhatsApp Business خاص بها، يمكنك ربطه بشكل مستقل. سيبقى رقم البوابة الموحدة متاحاً أيضاً.</p></div></div><div className="mt-4"><WhatsAppEmbeddedSignup supabase={supabase} tenantId={tenantId} onConnected={()=>{void load();setNotice("تم ربط حساب WhatsApp Business والتحقق من الرقم عبر Meta.");}}/></div></div><div className="mt-4 flex items-start gap-3 rounded-xl border border-sky-100 bg-sky-50 p-4 text-sm leading-6 text-sky-900"><ShieldCheck size={18} className="mt-0.5 shrink-0"/><p>تُدار مفاتيح Meta السرية من خادم Sello ولا تظهر في واجهة المتجر. هوية المرسل في البوابة الموحدة هي رقم Sello المركزي، بينما يحتفظ الرقم المستقل بهوية WhatsApp Business الخاصة بالشركة.</p></div></>:<div className="mt-4 flex items-start gap-3 rounded-xl border border-sky-100 bg-sky-50 p-4 text-sm leading-6 text-sky-900"><ShieldCheck size={18} className="mt-0.5 shrink-0"/><p>لحماية حساب شركتك، لا نطلب منك إدخال مفاتيح API أو بيانات سرية في إعدادات مساحة العمل. تتم إدارة بيانات الربط السرية من خادم Sello.</p></div>}
   </section>}
 
   {notice&&<div className="flex items-center gap-2 rounded-xl border border-emerald-100 bg-emerald-50 p-3 text-sm text-emerald-800"><CheckCircle2 size={17}/>{notice}</div>}
