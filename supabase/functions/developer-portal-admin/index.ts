@@ -44,7 +44,7 @@ Deno.serve(async (req: Request) => {
    const jobTitle = String(body.job_title || "").trim() || null;
    const allowedPermissions = ["read_docs", "read_api_contracts", "run_sandbox_tests", "submit_test_results"];
    const permissions = Array.isArray(body.permissions) ? [...new Set(body.permissions.filter((p: unknown) => allowedPermissions.includes(String(p))))] : ["read_docs", "read_api_contracts", "run_sandbox_tests"];
-   if (fullName.length < 2 || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || !partnerId || !permissions.length) return json({ error: "invalid_invitation_data" }, 400);
+   if (fullName.length < 2 || !email.includes("@") || !email.split("@")[1]?.includes(".") || email.includes(" ") || !partnerId || !permissions.length) return json({ error: "invalid_invitation_data" }, 400);
    const { data: partner, error: partnerError } = await admin.from("integration_partners").select("id").eq("id", partnerId).maybeSingle();
    if (partnerError || !partner) return json({ error: "partner_not_found" }, 404);
    if (systemId) {
