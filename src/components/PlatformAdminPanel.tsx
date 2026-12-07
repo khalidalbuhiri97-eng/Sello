@@ -67,9 +67,11 @@ export function PlatformAdminPanel({supabase,permissions=[],isSuperAdmin=false}:
    if(centralResult.error)throw new Error(await getFunctionErrorMessage(centralResult.error,"تعذر قراءة حالة البوت المركزي."));
    if(centralResult.data?.error)throw new Error(centralResult.data.error);
    if(delegateResult.error)throw delegateResult.error;
-   if(analyticsResult.error)throw analyticsResult.error;\n   if(integrationResult.error)throw integrationResult.error;
+   if(analyticsResult.error)throw analyticsResult.error;
+   if(integrationResult.error)throw integrationResult.error;
    setAnalyticsData(analyticsResult.data||null);
-   setChannels(channelResult.data?.channels||[]);\n   setIntegrations(integrationResult.data||[]);
+   setChannels(channelResult.data?.channels||[]);
+   setIntegrations(integrationResult.data||[]);
    setCompanies(companyResult.data||[]);
    setCentralStatus(centralResult.data||null);
    setDelegates(delegateResult.data||[]);
