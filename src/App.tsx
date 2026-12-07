@@ -331,7 +331,7 @@ function DashboardApp() {
 }
 function App() {
   if (window.location.pathname.replace(/\/+$/, '') === '/telegram-mini') return <TelegramMiniApp />;
-  return <DashboardApp />;
+  if (window.location.pathname.replace(/\\/+$/, '') === '/developer-portal') return <DeveloperPortal />;\n  return <DashboardApp />;
 }
 
 export default App;
