@@ -40,7 +40,7 @@ Deno.serve(async (req: Request) => {
   const admin = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
   const { data: member, error: memberError } = await admin.from("tenant_members")
     .select("role").eq("tenant_id", tenantId).eq("user_id", user.id).maybeSingle();
-  if (memberError || !member || !["owner", "admin"].includes(member.role))
+  if (memberError || !member || !["owner", "admin", "manager"].includes(member.role))
     return json({ error: "يجب أن تكون مالك مساحة العمل أو مديرها لربط WhatsApp." }, 403);
 
   const action = String(body.action || "");
@@ -135,7 +135,7 @@ Deno.serve(async (req: Request) => {
     display_phone: String(phoneData.display_phone_number || ""),
     pending_phone: String(phoneData.display_phone_number || ""),
     display_name: String(phoneData.verified_name || "WhatsApp Business"),
-    onboarding_status: "active", connection_status: "connected", is_active: true,
+    onboarding_status: "active", connection_status: "connected", connection_mode: "private", is_active: true,
     verified_at: now, updated_at: now, admin_notes: null,
   }).eq("id", channel.id).eq("tenant_id", tenantId).eq("platform", "whatsapp");
   if (updateError) {
