@@ -11,6 +11,7 @@ import { QuotesScreen } from './components/QuotesScreen';
 import { KnowledgeBaseScreen } from './components/KnowledgeBaseScreen';
 import { SallouInboxWorkspace } from './components/SallouInboxWorkspace';
 import { PlatformAdminPanel } from './components/PlatformAdminPanel';
+import { DeveloperPortal } from './components/DeveloperPortal';
 import { TenantChannelsHub } from './components/TenantChannelsHub';
 import { CatalogAndDynamicFieldsManager } from './components/CatalogAndDynamicFieldsManager';
 import { TeamMembersPanel } from './components/TeamMembersPanel';
