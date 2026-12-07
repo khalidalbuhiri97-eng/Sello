@@ -46,7 +46,7 @@ const formatTime = (value: string) => new Intl.DateTimeFormat("ar", { hour: "2-d
 
 export function TelegramMiniApp() {
   const params = useMemo(() => new URLSearchParams(window.location.search), []);
-  const [key] = useState(() => params.get("key") || window.Telegram?.WebApp?.initDataUnsafe?.start_param || "");
+  const [key, setKey] = useState(() => params.get("key") || "");
   const [initData, setInitData] = useState("");
   const [payload, setPayload] = useState<Payload | null>(null);
   const [draft, setDraft] = useState("");
@@ -76,12 +76,17 @@ export function TelegramMiniApp() {
         if (!telegram) throw new Error("لم يتم العثور على واجهة Telegram. افتح الرابط من زر البوت داخل تطبيق تيليجرام.");
         telegram.ready();
         telegram.expand();
+        // Resolve the tenant key only after the Telegram bridge is ready.
+        // The bridge may be injected after React first renders the page.
+        const launchKey = params.get("key") || telegram.initDataUnsafe?.start_param || "";
+        if (launchKey) setKey(launchKey);
         telegram.disableClosingConfirmation?.();
         const signedInitData = telegram.initData || "";
         if (!signedInitData) throw new Error("لم تصل بيانات التحقق من تيليجرام. أغلق التطبيق المصغر وافتحه مجدداً من البوت.");
-        if (!key) throw new Error("رابط الشركة غير مكتمل. افتح البوت واضغط زر تجربة الشركة.");
+        const resolvedKey = params.get("key") || telegram.initDataUnsafe?.start_param || key;
+        if (!resolvedKey) throw new Error("لوحة الشركة جاهزة، لكن لم يصل معرّف الشركة. افتح رابط شركتك من رسالة البوت أولاً، ثم استخدم زر «لوحة الشركة».");
         setInitData(signedInitData);
-        const data = await requestMiniApp({ action: "bootstrap", init_data: signedInitData, key });
+        const data = await requestMiniApp({ action: "bootstrap", init_data: signedInitData, key: resolvedKey });
         if (alive) { setPayload(data as Payload); setError(""); }
       } catch (e) {
         if (alive) setError(e instanceof Error ? e.message : "تعذر فتح المحادثة.");
@@ -91,7 +96,7 @@ export function TelegramMiniApp() {
     };
     void initialize();
     return () => { alive = false; };
-  }, [key]);
+  }, [key, params]);
 
   useEffect(() => {
     if (!payload) return;
