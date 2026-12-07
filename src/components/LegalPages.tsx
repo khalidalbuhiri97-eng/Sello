@@ -21,7 +21,7 @@ function PageShell({page,children,standalone=true}:{page:LegalPageKey;children:R
   <div className="mx-auto max-w-4xl px-5 py-8 sm:py-12">
    <div className="mb-7 flex items-start gap-4"><div className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-emerald-50 text-emerald-700">{page==="privacy"?<ShieldCheck/>:page==="terms"?<FileText/>:<Trash2/>}</div><div><p className="text-xs font-bold text-emerald-700">SELLO · المعلومات القانونية</p><h1 className="mt-1 text-3xl font-black">{meta.title}</h1><p className="mt-2 text-sm leading-7 text-slate-500">{meta.description}</p><p className="mt-2 text-xs text-slate-400">آخر تحديث: 7 ديسمبر 2026</p></div></div>
    <article className="space-y-6 rounded-3xl border border-slate-200 bg-white p-5 text-sm leading-8 shadow-sm sm:p-8">{children}</article>
-   <footer className="mt-7 flex flex-wrap gap-x-5 gap-y-2 border-t border-slate-200 pt-5 text-xs text-slate-500"><a href="/privacy" className="hover:text-emerald-700">سياسة الخصوصية</a><a href="/terms" className="hover:text-emerald-700">شروط الخدمة</a><a href="/data-deletion" className="hover:text-emerald-700">حذف بيانات المستخدم</a></footer>
+   
   </div>
  </main>;
 }
