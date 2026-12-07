@@ -68,7 +68,8 @@ Deno.serve(async (req: Request) => {
    const { data: existing, error: existingError } = await admin.from("integration_developer_accounts").select("id").ilike("email", email).maybeSingle();
    if (existingError) throw existingError;
    if (existing) return json({ error: "developer_email_already_registered" }, 409);
-   const redirectTo = Deno.env.get("DEVELOPER_INVITE_REDIRECT_URL") || Deno.env.get("SITE_URL") || undefined;
+   const requestOrigin = req.headers.get("origin");
+   const redirectTo = Deno.env.get("DEVELOPER_INVITE_REDIRECT_URL") || (requestOrigin ? new URL("/developer-portal", requestOrigin).toString() : Deno.env.get("SITE_URL")) || undefined;
    const { data: invited, error: inviteError } = await admin.auth.admin.inviteUserByEmail(email, {
     redirectTo,
     data: { full_name: fullName, account_kind: "integration_developer" }
