@@ -391,7 +391,17 @@ Deno.serve(async (req: Request) => {
     let route: any = null;
     const startMatch = messageText.match(/^\/start(?:@[a-z0-9_]+)?(?:\s+([A-Za-z0-9_-]{1,64}))?/i);
     const startKey = startMatch?.[1] || "";
-    if (startKey) {
+    if (startKey && central.custom_channel_id) {
+      const ownedStart = await db.from("tenant_channels")
+        .select("id,tenant_id,telegram_start_key")
+        .eq("id", central.custom_channel_id).eq("is_active", true).maybeSingle();
+      if (ownedStart.error) throw ownedStart.error;
+      if (!ownedStart.data || startKey !== ownedStart.data.telegram_start_key) {
+        await telegramSend(String(central.bot_token), chatId, "رابط الشركة غير صالح لهذا البوت.");
+        return telegramJson({ ok: true, invalid_start_key: true });
+      }
+      route = { tenant_id: ownedStart.data.tenant_id, channel_id: ownedStart.data.id };
+    } else if (startKey) {
       let target = await db.from("tenant_channels")
         .select("id,tenant_id,display_name,avatar_url,is_active,connection_status,telegram_start_key,telegram_welcome_message,telegram_bot_username")
         .eq("platform", "telegram").eq("telegram_start_key", startKey).eq("is_active", true).maybeSingle();
