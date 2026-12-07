@@ -276,6 +276,7 @@ function DashboardApp() {
   if(!supabaseEnvStatus.isConfigured)return <div className="min-h-screen grid place-items-center p-8 text-center" dir="rtl"><div><ShieldCheck className="mx-auto text-amber-600" size={42}/><h1 className="text-xl font-bold mt-3">إعداد الاتصال مطلوب</h1><p className="text-slate-500 mt-2">أضف VITE_SUPABASE_URL و VITE_SUPABASE_ANON_KEY إلى بيئة النشر.</p></div></div>;
   if(authLoading||tenantLoading)return <div className="min-h-screen grid place-items-center"><Loader2 className="animate-spin text-emerald-700" size={32}/></div>;
   if(!session)return <AuthScreen/>;
+  if(session.user?.app_metadata?.sello_role==="integration_developer")return <DeveloperPortal/>;
   if(isPlatformAdmin)return <div className="min-h-screen bg-[#f4f7fb] text-slate-900" dir={isAr?'rtl':'ltr'}>
     <header className="sticky top-0 z-40 flex h-[68px] items-center justify-between border-b border-slate-200 bg-white/95 px-3 shadow-sm backdrop-blur sm:px-6">
       <div className="flex min-w-0 items-center gap-3"><div className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-slate-950 text-white"><ShieldCheck size={21}/></div><div className="min-w-0"><div className="truncate text-base font-black tracking-tight sm:text-lg">Sello Control</div><div className="text-[10px] font-semibold tracking-wider text-slate-400">PLATFORM ADMINISTRATION</div></div><span className="hidden rounded-full border border-emerald-100 bg-emerald-50 px-3 py-1 text-[10px] font-bold text-emerald-700 md:inline-flex">{isSuperAdmin?'المدير الأعلى':'مدير مفوض'}</span></div>
