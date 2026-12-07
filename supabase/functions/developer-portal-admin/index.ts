@@ -34,7 +34,21 @@ Deno.serve(async (req: Request) => {
   if (body.action === "list") {
    const { data, error } = await admin.rpc("admin_list_integration_developers");
    if (error) throw error;
-   return json({ developers: data || [] });
+   const developers = data || [];
+   for (const developer of developers) {
+    if (developer.status === "invited" && !developer.email_verified_at) {
+     const { data: account } = await admin.from("integration_developer_accounts").select("auth_user_id").eq("id", developer.developer_id).maybeSingle();
+     if (account?.auth_user_id) {
+      const { data: authData } = await admin.auth.admin.getUserById(account.auth_user_id);
+      const confirmedAt = authData.user?.email_confirmed_at;
+      if (confirmedAt) {
+       await admin.from("integration_developer_accounts").update({ email_verified_at: confirmedAt, updated_at: new Date().toISOString() }).eq("id", developer.developer_id);
+       developer.email_verified_at = confirmedAt;
+      }
+     }
+    }
+   }
+   return json({ developers });
   }
   if (body.action === "invite") {
    const fullName = String(body.full_name || "").trim();
