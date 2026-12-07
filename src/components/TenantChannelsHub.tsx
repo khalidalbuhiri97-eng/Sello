@@ -6,7 +6,7 @@ import {MessageCircle,Send,Mail,Copy,CheckCircle2,AlertCircle,RefreshCw,ShieldCh
 type Platform="whatsapp"|"telegram"|"email";
 const channelMeta:Record<Platform,{label:string;description:string}> = {
  whatsapp:{label:"WhatsApp",description:"استقبال رسائل العملاء عبر WhatsApp Business."},
- telegram:{label:"Telegram",description:"رابط مستقل لشركتك يعمل عبر بوت Sello المركزي."},
+ telegram:{label:"Telegram",description:"اختر بوت Sello المركزي أو اربط بوت شركتك الخاص."},
  email:{label:"البريد الإلكتروني",description:"استقبال رسائل العملاء والرد عليها من صندوق الوارد."}
 };
 
@@ -27,6 +27,7 @@ export function TenantChannelsHub({supabase,tenantId}:{supabase:any;tenantId:str
  const [emailAddress,setEmailAddress]=useState("");
  const [emailApiKey,setEmailApiKey]=useState("");
  const [emailBusy,setEmailBusy]=useState(false);
+ const [emailWebhookUrl,setEmailWebhookUrl]=useState("");
 
  const load=async()=>{
   setLoading(true);
@@ -60,7 +61,7 @@ export function TenantChannelsHub({supabase,tenantId}:{supabase:any;tenantId:str
     finalAvatarUrl=publicData.publicUrl;
    }
    if(telegramMode==="private"){
-    if(!telegramToken.trim()&&!current?.telegram_bot_username)throw new Error("أدخل توكن البوت الخاص الذي أنشأته من BotFather.");
+    if(!telegramToken.trim()&&current?.connection_mode!=="private")throw new Error("أدخل توكن البوت الخاص الذي أنشأته من BotFather.");
     if(telegramToken.trim()){
      const {data,error}=await supabase.functions.invoke("tenant-channel-config",{body:{action:"telegram",tenant_id:tenantId,bot_token:telegramToken.trim(),display_name:displayName.trim()||"Telegram"}});
      if(error)throw error;
@@ -103,7 +104,7 @@ export function TenantChannelsHub({supabase,tenantId}:{supabase:any;tenantId:str
  return <div className="space-y-5" dir="rtl">
   <header className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
    <div className="flex flex-wrap items-start justify-between gap-3">
-    <div><p className="text-xs font-bold text-emerald-700">إعدادات التواصل</p><h2 className="mt-1 text-xl font-black text-slate-900">قنوات شركتك</h2><p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500">خصص طريقة استقبال العملاء. لا تحتاج إلى إدخال كلمات مرور أو رموز سرية هنا؛ يتولى مدير المنصة إعداد مفاتيح الربط وحمايتها.</p></div>
+    <div><p className="text-xs font-bold text-emerald-700">إعدادات التواصل</p><h2 className="mt-1 text-xl font-black text-slate-900">قنوات شركتك</h2><p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500">اختر القناة المركزية أو اربط حسابات شركتك الخاصة. تحفظ مفاتيح الربط في الخادم ولا تظهر لأعضاء الفريق.</p></div>
     <button type="button" onClick={()=>void load()} disabled={loading} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-600"><RefreshCw size={15} className={loading?"animate-spin":""}/>تحديث</button>
    </div>
    <div className="mt-5 grid grid-cols-3 gap-2">
@@ -132,7 +133,7 @@ export function TenantChannelsHub({supabase,tenantId}:{supabase:any;tenantId:str
      <div className="flex items-center justify-between gap-3"><h4 className="font-bold text-slate-800">حالة الاتصال</h4><span className={"rounded-full px-3 py-1 text-xs font-bold "+status(current,platform).className}>{status(current,platform).label}</span></div>
      <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-3"><div className="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-xl bg-sky-50 text-sky-700">{avatarUrl?<img src={avatarUrl} alt="شعار الشركة" className="h-full w-full object-cover"/>:<Send size={19}/>}</div><div className="min-w-0"><div className="truncate text-sm font-bold">{displayName||"اسم شركتك"}</div><div className="mt-1 text-xs text-slate-400">@{String(current?.telegram_bot_username||"Sello bot").replace(/^@/,"")}</div></div></div>
      <div className="rounded-xl border border-slate-200 bg-white p-3"><div className="text-sm font-bold">رابط الشركة</div>{telegramUrl?<><p className="mt-1 text-xs leading-5 text-slate-500">شارك الرابط مع العملاء لفتح البوت وتوجيه المحادثة إلى صندوق شركتك</p><code dir="ltr" className="mt-3 block break-all rounded-lg bg-slate-50 p-3 text-[11px] text-slate-700">{telegramUrl}</code><button type="button" onClick={()=>void copyLink()} className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-semibold text-slate-700"><Copy size={15}/>نسخ رابط الشركة</button></>:<p className="mt-2 text-xs leading-5 text-amber-700">سيظهر الرابط بعد تفعيل البوت المركزي وربط القناة من مدير المنصة</p>}</div>
-     <p className="text-xs leading-5 text-slate-500">ملاحظة: اسم وشعار ورسالة شركتك تظهر في محتوى المحادثة، بينما تبقى هوية مرسل Telegram هي البوت المركزي Sello.</p>
+     <p className="text-xs leading-5 text-slate-500">{telegramMode==="private"?"هذا البوت مملوك لشركتك، وتصل رسائله مباشرة إلى صندوق محادثات Sello.":"تظهر هوية Sello المركزية للمرسل، مع رابط وهوية محادثة مستقلة لشركتك."}</p>
     </aside>
    </div>
   </section>}
@@ -144,8 +145,9 @@ export function TenantChannelsHub({supabase,tenantId}:{supabase:any;tenantId:str
     <div><h4 className="font-black text-slate-900">إعداد بريد خاص بالشركة</h4><p className="mt-1 text-sm leading-6 text-slate-600">اربط حساب Brevo الخاص بشركتك. سيتحقق Sello من المفتاح ويستخدمه لإرسال الردود من بريدك.</p></div>
     <label className="block text-sm font-semibold">عنوان البريد المرسل<input type="email" dir="ltr" className="field mt-1" value={emailAddress||current?.email_address||""} onChange={e=>setEmailAddress(e.target.value)} placeholder="support@company.com"/></label>
     <label className="block text-sm font-semibold">مفتاح Brevo API<input type="password" dir="ltr" autoComplete="new-password" className="field mt-1" value={emailApiKey} onChange={e=>setEmailApiKey(e.target.value)} placeholder="xkeysib-..."/><span className="mt-1 block text-xs font-normal text-slate-500">يُحفظ في مخزن الأسرار الخاص. لا تضع كلمة مرور بريدك هنا.</span></label>
-    <button type="button" disabled={emailBusy||!emailAddress.trim()||!emailApiKey.trim()} onClick={async()=>{setEmailBusy(true);setError("");setNotice("");try{const {data,error}=await supabase.functions.invoke("tenant-channel-config",{body:{action:"email",tenant_id:tenantId,email_address:emailAddress.trim(),api_key:emailApiKey.trim()}});if(error)throw error;if(data?.error)throw new Error(data.error);setEmailApiKey("");setNotice("تم ربط البريد. أضف رابط استقبال الرسائل في إعدادات Brevo: "+data.inbound_webhook_url);await load();}catch(e){setError(e instanceof Error?e.message:"تعذر ربط البريد.");}finally{setEmailBusy(false);}}} className="btn-primary w-full">{emailBusy?"جارٍ التحقق والربط…":"التحقق وربط البريد الخاص"}</button>
-    <p className="text-xs leading-5 text-slate-500">يدعم هذا المسار Brevo حالياً. يجب أيضاً ضبط Inbound webhook لدى Brevo باستخدام الرابط الذي يظهر بعد نجاح الربط.</p>
+    <button type="button" disabled={emailBusy||!emailAddress.trim()||!emailApiKey.trim()} onClick={async()=>{setEmailBusy(true);setError("");setNotice("");try{const {data,error}=await supabase.functions.invoke("tenant-channel-config",{body:{action:"email",tenant_id:tenantId,email_address:emailAddress.trim(),api_key:emailApiKey.trim()}});if(error)throw error;if(data?.error)throw new Error(data.error);setEmailApiKey("");setEmailWebhookUrl(String(data.inbound_webhook_url||""));setNotice("تم ربط البريد. أكمل إعداد استقبال الرسائل في Brevo.");await load();}catch(e){setError(e instanceof Error?e.message:"تعذر ربط البريد.");}finally{setEmailBusy(false);}}} className="btn-primary w-full">{emailBusy?"جارٍ التحقق والربط…":"التحقق وربط البريد الخاص"}</button>
+    {emailWebhookUrl&&<div className="rounded-xl border border-violet-200 bg-white p-3"><b className="text-sm">رابط استقبال البريد — أضفه في Brevo</b><code dir="ltr" className="mt-2 block break-all text-xs text-slate-600">{emailWebhookUrl}</code><button type="button" className="btn-secondary mt-2" onClick={()=>{void navigator.clipboard.writeText(emailWebhookUrl);setNotice("تم نسخ رابط استقبال البريد.");}}>نسخ الرابط</button></div>}
+    <p className="text-xs leading-5 text-slate-500">يدعم هذا المسار Brevo حالياً. يجب أيضاً ضبط Inbound webhook لدى Brevo باستخدام الرابط أعلاه بعد الربط.</p>
    </div>:null}
   {platform==="whatsapp"?<><WhatsAppHubSettings supabase={supabase} tenantId={tenantId} onConfiguredChange={setHubReady}/><div className="mt-5 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5"><div className="flex items-start gap-3"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-slate-100 text-slate-700"><ShieldCheck size={19}/></span><div><h4 className="font-black text-slate-900">ربط رقم واتساب مستقل عبر Meta (اختياري)</h4><p className="mt-1 text-sm leading-6 text-slate-500">إذا كان لدى شركتك رقم WhatsApp Business خاص بها، يمكنك ربطه بشكل مستقل. سيبقى رقم البوابة الموحدة متاحاً أيضاً.</p></div></div><div className="mt-4"><WhatsAppEmbeddedSignup supabase={supabase} tenantId={tenantId} onConnected={()=>{void load();setNotice("تم ربط حساب WhatsApp Business والتحقق من الرقم عبر Meta.");}}/></div></div><div className="mt-4 flex items-start gap-3 rounded-xl border border-sky-100 bg-sky-50 p-4 text-sm leading-6 text-sky-900"><ShieldCheck size={18} className="mt-0.5 shrink-0"/><p>تُدار مفاتيح Meta السرية من خادم Sello ولا تظهر في واجهة المتجر. هوية المرسل في البوابة الموحدة هي رقم Sello المركزي، بينما يحتفظ الرقم المستقل بهوية WhatsApp Business الخاصة بالشركة.</p></div></>:<div className="mt-4 flex items-start gap-3 rounded-xl border border-sky-100 bg-sky-50 p-4 text-sm leading-6 text-sky-900"><ShieldCheck size={18} className="mt-0.5 shrink-0"/><p>لحماية حساب شركتك، لا نطلب منك إدخال مفاتيح API أو بيانات سرية في إعدادات مساحة العمل. تتم إدارة بيانات الربط السرية من خادم Sello.</p></div>}
   </section>}
