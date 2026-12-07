@@ -41,7 +41,7 @@ Deno.serve(async(req:Request)=>{
    markup_percentage:0,telegram_message_cost:0};
  }else{
   const [channelRow,leadResult]=await Promise.all([
-   db.from("tenant_channels").select("id,platform,phone_number_id,email_address,is_active,onboarding_status,telegram_message_cost").eq("id",conv.data.tenant_channel_id).eq("tenant_id",tenantId).single(),
+   db.from("tenant_channels").select("id,platform,phone_number_id,email_address,is_active,onboarding_status,connection_mode,telegram_message_cost").eq("id",conv.data.tenant_channel_id).eq("tenant_id",tenantId).single(),
    leadPromise
   ]);
   lead=leadResult;
@@ -49,7 +49,14 @@ Deno.serve(async(req:Request)=>{
   if(channelRow.error||!channelRow.data.is_active)return json({error:"Channel is not active"},409);
   if(conv.data.channel_type==="telegram"){
    channel=await findChannel(db,"telegram",channelRow.data.id);
-   if(!channel)return json({error:"Telegram bot credentials unavailable"},404);
+   if(!channel&&channelRow.data.connection_mode==="private")return json({error:"Private Telegram bot credentials unavailable"},404);
+   if(!channel)channel={
+    channel_id:channelRow.data.id,tenant_id:tenantId,platform:"telegram",phone_number_id:null,
+    bot_username:null,display_name:null,onboarding_status:"active",is_active:true,telegram_bot_id:null,
+    email_address:null,smtp_or_api_key:null,email_webhook_secret:null,waba_id:null,access_token:null,
+    verify_token:null,telegram_bot_token:null,telegram_webhook_secret:null,meta_base_cost:0,
+    per_message_markup_amount:0,markup_percentage:0,telegram_message_cost:Number(channelRow.data.telegram_message_cost||0)
+   };
   }else{
    const lookup=conv.data.channel_type==="whatsapp"?String(channelRow.data.phone_number_id||""):String(channelRow.data.email_address||"");
    channel=await findChannel(db,conv.data.channel_type,lookup);
