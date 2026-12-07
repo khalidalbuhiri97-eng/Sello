@@ -28,15 +28,17 @@ Deno.serve(async (req: Request) => {
    const partnerId = String(body.partner_id || "");
    const systemId = body.provider_system_id ? String(body.provider_system_id) : null;
    const jobTitle = String(body.job_title || "").trim() || null;
-   const permissions = Array.isArray(body.permissions) ? body.permissions.filter((p: unknown) => ["read_docs", "read_api_contracts", "run_sandbox_tests", "submit_test_results"].includes(String(p))) : ["read_docs", "read_api_contracts", "run_sandbox_tests"];
-   if (fullName.length < 2 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !partnerId) return json({ error: "invalid_invitation_data" }, 400);
+   const allowedPermissions = ["read_docs", "read_api_contracts", "run_sandbox_tests", "submit_test_results"];
+   const permissions = Array.isArray(body.permissions) ? [...new Set(body.permissions.filter((p: unknown) => allowedPermissions.includes(String(p))))] : ["read_docs", "read_api_contracts", "run_sandbox_tests"];
+   if (fullName.length < 2 || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || !partnerId || !permissions.length) return json({ error: "invalid_invitation_data" }, 400);
    const { data: partner, error: partnerError } = await admin.from("integration_partners").select("id").eq("id", partnerId).maybeSingle();
    if (partnerError || !partner) return json({ error: "partner_not_found" }, 404);
    if (systemId) {
     const { data: system, error: systemError } = await admin.from("integration_provider_systems").select("id").eq("id", systemId).eq("partner_id", partnerId).maybeSingle();
     if (systemError || !system) return json({ error: "system_not_found_for_partner" }, 400);
    }
-   const { data: existing } = await admin.from("integration_developer_accounts").select("id,status").ilike("email", email).maybeSingle();
+   const { data: existing, error: existingError } = await admin.from("integration_developer_accounts").select("id").ilike("email", email).maybeSingle();
+   if (existingError) throw existingError;
    if (existing) return json({ error: "developer_email_already_registered" }, 409);
    const redirectTo = Deno.env.get("DEVELOPER_INVITE_REDIRECT_URL") || Deno.env.get("SITE_URL") || undefined;
    const { data: invited, error: inviteError } = await admin.auth.admin.inviteUserByEmail(email, {
@@ -64,10 +66,23 @@ Deno.serve(async (req: Request) => {
   if (body.action === "set_status") {
    const id = String(body.developer_id || "");
    const status = String(body.status || "");
-   if (!id || !["active", "suspended", "revoked"].includes(status)) return json({ error: "invalid_status" }, 400);
+   if (!id || !["suspended", "revoked"].includes(status)) return json({ error: "invalid_status" }, 400);
    const { error } = await admin.from("integration_developer_accounts").update({ status, updated_at: new Date().toISOString() }).eq("id", id);
    if (error) throw error;
    return json({ success: true });
+  }
+  if (body.action === "activate") {
+   const id = String(body.developer_id || "");
+   if (!id) return json({ error: "developer_id_required" }, 400);
+   const { data: account, error: accountError } = await admin.from("integration_developer_accounts").select("auth_user_id").eq("id", id).maybeSingle();
+   if (accountError || !account?.auth_user_id) return json({ error: "developer_not_found" }, 404);
+   const { data: authResult, error: authError } = await admin.auth.admin.getUserById(account.auth_user_id);
+   if (authError || !authResult.user?.email_confirmed_at) return json({ error: "developer_email_not_verified" }, 409);
+   const { error: updateError } = await admin.from("integration_developer_accounts").update({
+    status: "active", email_verified_at: authResult.user.email_confirmed_at, updated_at: new Date().toISOString()
+   }).eq("id", id);
+   if (updateError) throw updateError;
+   return json({ success: true, message: "تم تفعيل حساب المطور بعد التحقق من البريد." });
   }
   return json({ error: "unsupported_action" }, 400);
  } catch (error) {
