@@ -1,0 +1,218 @@
+openapi: 3.1.0
+info:
+  title: Sello Connect API
+  version: 1.0.0-draft
+  description: >
+    Draft contract for certified accounting, ERP, POS and inventory partners.
+    This specification is not a live production API. Obtain production and Sandbox
+    endpoints and credentials from Sello before implementation.
+tags:
+  - name: Catalog
+  - name: Inventory
+  - name: Pricing
+  - name: Orders
+paths:
+  /v1/products:batch-upsert:
+    post:
+      tags: [Catalog]
+      summary: Create or update products for the authorized tenant
+      operationId: upsertProducts
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [items]
+              properties:
+                items:
+                  type: array
+                  maxItems: 500
+                  items: { $ref: '#/components/schemas/Product' }
+      responses:
+        '202':
+          description: Accepted for processing
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Accepted' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /v1/inventory:batch-upsert:
+    post:
+      tags: [Inventory]
+      summary: Send stock balances by product and warehouse
+      operationId: upsertInventory
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [items]
+              properties:
+                items:
+                  type: array
+                  maxItems: 1000
+                  items: { $ref: '#/components/schemas/InventoryBalance' }
+      responses:
+        '202':
+          description: Accepted for processing
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Accepted' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /v1/prices:batch-upsert:
+    post:
+      tags: [Pricing]
+      summary: Send product price lists
+      operationId: upsertPrices
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [items]
+              properties:
+                items:
+                  type: array
+                  maxItems: 500
+                  items: { $ref: '#/components/schemas/Price' }
+      responses:
+        '202':
+          description: Accepted for processing
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Accepted' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /v1/orders:batch-upsert:
+    post:
+      tags: [Orders]
+      summary: Send order snapshots and status changes
+      operationId: upsertOrders
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [items]
+              properties:
+                items:
+                  type: array
+                  maxItems: 250
+                  items: { $ref: '#/components/schemas/Order' }
+      responses:
+        '202':
+          description: Accepted for processing
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Accepted' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: OAuth2 access token
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: Unique key per logical request to prevent duplicate ingestion on retries.
+      schema: { type: string, minLength: 16, maxLength: 128 }
+  schemas:
+    Product:
+      type: object
+      required: [external_id, name]
+      properties:
+        external_id: { type: string, maxLength: 200 }
+        sku: { type: [string, 'null'], maxLength: 120 }
+        name: { type: string, maxLength: 500 }
+        description: { type: [string, 'null'] }
+        unit: { type: [string, 'null'], maxLength: 40 }
+        is_active: { type: boolean, default: true }
+        updated_at: { type: string, format: date-time }
+    InventoryBalance:
+      type: object
+      required: [product_external_id, warehouse_external_id, quantity_available, as_of]
+      properties:
+        product_external_id: { type: string }
+        warehouse_external_id: { type: string }
+        quantity_on_hand: { type: number }
+        quantity_reserved: { type: number }
+        quantity_available: { type: number }
+        unit: { type: [string, 'null'] }
+        as_of: { type: string, format: date-time }
+    Price:
+      type: object
+      required: [product_external_id, amount, currency]
+      properties:
+        product_external_id: { type: string }
+        price_list: { type: [string, 'null'] }
+        amount: { type: number, minimum: 0 }
+        currency: { type: string, pattern: '^[A-Z]{3}$' }
+        valid_from: { type: [string, 'null'], format: date-time }
+        valid_to: { type: [string, 'null'], format: date-time }
+    Order:
+      type: object
+      required: [external_id, status, currency, total, updated_at]
+      properties:
+        external_id: { type: string }
+        status: { type: string }
+        currency: { type: string, pattern: '^[A-Z]{3}$' }
+        total: { type: number }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    Accepted:
+      type: object
+      required: [request_id, status]
+      properties:
+        request_id: { type: string, format: uuid }
+        status: { type: string, enum: [accepted, queued] }
+        accepted_count: { type: integer, minimum: 0 }
+    Error:
+      type: object
+      properties:
+        code: { type: string }
+        message: { type: string }
+        request_id: { type: string }
+  responses:
+    BadRequest:
+      description: Invalid payload or field mapping
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Unauthorized:
+      description: Missing, expired or invalid access token
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    RateLimited:
+      description: Rate limit exceeded; retry according to Retry-After
+      headers:
+        Retry-After:
+          schema: { type: integer }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
