@@ -347,20 +347,19 @@ Deno.serve(async (req: Request) => {
         equalSecret(received, String(centralCredentials.webhook_secret))) {
       activeCredentials = centralCredentials;
     } else if (received) {
-      const custom = await db.schema("private").from("tenant_channel_credentials")
-        .select("channel_id,tenant_id,telegram_bot_token,telegram_webhook_secret")
-        .eq("telegram_webhook_secret", received).not("telegram_bot_token", "is", null).maybeSingle();
-      if (custom.error) throw custom.error;
-      if (custom.data?.telegram_bot_token) {
+      const customResult = await db.rpc("lookup_private_telegram_credentials", { p_webhook_secret: received });
+      if (customResult.error) throw customResult.error;
+      const custom = Array.isArray(customResult.data) ? customResult.data[0] : customResult.data;
+      if (custom?.telegram_bot_token) {
         const state = await db.from("tenant_channels")
-          .select("id,tenant_id,platform,telegram_bot_id,telegram_bot_username,is_active,connection_mode")
-          .eq("id", custom.data.channel_id).eq("tenant_id", custom.data.tenant_id)
-          .eq("platform", "telegram").eq("connection_mode", "private").eq("is_active", true).maybeSingle();
+          .select("id,tenant_id,telegram_bot_id,telegram_bot_username,is_active,connection_mode")
+          .eq("id", custom.channel_id).eq("tenant_id", custom.tenant_id)
+          .eq("connection_mode", "private").eq("is_active", true).maybeSingle();
         if (state.error) throw state.error;
         if (state.data) {
           activeCredentials = {
-            bot_token: custom.data.telegram_bot_token,
-            webhook_secret: custom.data.telegram_webhook_secret,
+            bot_token: custom.telegram_bot_token,
+            webhook_secret: custom.telegram_webhook_secret,
             bot_id: state.data.telegram_bot_id,
             bot_username: state.data.telegram_bot_username,
           };
