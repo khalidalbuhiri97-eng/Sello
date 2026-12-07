@@ -88,10 +88,13 @@ export async function sendOutbound(db:any,channel:Channel,platform:string,recipi
  }else if(platform==="telegram"){
   // All tenant channels must use the single platform-owned Telegram bot.
   // Never fall back to legacy per-tenant bot credentials.
-  const central=await db.rpc("admin_get_central_telegram_credentials");
-  if(central.error)throw central.error;
-  const botToken=String(central.data?.bot_token||"");
-  if(!botToken)throw new Error("Central Sello Telegram bot is not configured");
+  let botToken=String(channel.telegram_bot_token||"");
+  if(!botToken){
+   const central=await db.rpc("admin_get_central_telegram_credentials");
+   if(central.error)throw central.error;
+   botToken=String(central.data?.bot_token||"");
+  }
+  if(!botToken)throw new Error("Telegram bot credentials are not configured");
   const response=await fetch("https://api.telegram.org/bot"+botToken+"/sendMessage",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({chat_id:recipient,text:body,disable_web_page_preview:true})});
   provider=await response.json().catch(()=>({}));ok=response.ok&&provider.ok===true;
  }else if(platform==="email"){
@@ -110,10 +113,13 @@ export async function sendOutbound(db:any,channel:Channel,platform:string,recipi
 export async function sendOutboundDocument(db:any,channel:Channel,platform:string,recipient:string,documentUrl:string,fileName:string,caption:string,conversation:any,lead:any,mode:"automatic"|"manual"="automatic",idempotencyKey?:string){
  let provider:any,ok=false;
  if(platform==="telegram"){
-  const central=await db.rpc("admin_get_central_telegram_credentials");
-  if(central.error)throw central.error;
-  const botToken=String(central.data?.bot_token||"");
-  if(!botToken)throw new Error("Central Sello Telegram bot is not configured");
+  let botToken=String(channel.telegram_bot_token||"");
+  if(!botToken){
+   const central=await db.rpc("admin_get_central_telegram_credentials");
+   if(central.error)throw central.error;
+   botToken=String(central.data?.bot_token||"");
+  }
+  if(!botToken)throw new Error("Telegram bot credentials are not configured");
   const response=await fetch("https://api.telegram.org/bot"+botToken+"/sendDocument",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({chat_id:recipient,document:documentUrl,caption:caption.slice(0,900),disable_content_type_detection:false})});
   provider=await response.json().catch(()=>({}));ok=response.ok&&provider.ok===true;
  }else if(platform==="whatsapp"){
