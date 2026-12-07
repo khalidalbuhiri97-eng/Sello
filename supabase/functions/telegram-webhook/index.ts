@@ -137,7 +137,7 @@ async function handleCommand(
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               chat_id: chatId,
-              menu_button: { type: "web_app", text: "فتح تطبيق Sello", web_app: { url: miniUrlValue } },
+              menu_button: { type: "web_app", text: "لوحة الشركة", web_app: { url: miniUrlValue } },
             }),
           });
           const menuResult = await menuResponse.json().catch(() => ({}));
