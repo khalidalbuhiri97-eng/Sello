@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BadgeCheck, Bot, CheckCheck, Loader2, MessageCircle, Package, Send, Sparkles } from "lucide-react";
-import { getSupabaseClient } from "../lib/supabase";
 
 declare global {
   interface Window {
@@ -29,6 +28,19 @@ type Payload = {
   auth?: { provider: string; verified: boolean; display_name?: string; username?: string | null };
 };
 
+async function requestMiniApp(payload: { action: "bootstrap" | "refresh" | "send"; init_data: string; key: string; message?: string }) {
+  const response = await fetch("/api/telegram-mini-app", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "Accept": "application/json" },
+    cache: "no-store",
+    body: JSON.stringify(payload),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data?.error || `تعذر الاتصال بخدمة الشركة (HTTP ${response.status}).`);
+  if (data?.error) throw new Error(String(data.error));
+  return data;
+}
+
 const fallbackColor = "#087F5B";
 const formatTime = (value: string) => new Intl.DateTimeFormat("ar", { hour: "2-digit", minute: "2-digit" }).format(new Date(value));
 
@@ -44,17 +56,11 @@ export function TelegramMiniApp() {
   const bottomRef = useRef<HTMLDivElement>(null);
   const color = /^#[0-9a-fA-F]{6}$/.test(payload?.brand?.primary_color || "") ? payload!.brand.primary_color! : fallbackColor;
   const bg = /^#[0-9a-fA-F]{6}$/.test(payload?.brand?.background_color || "") ? payload!.brand.background_color! : "#F2F7F4";
-  const supabase = useMemo(() => getSupabaseClient(), []);
 
   const call = useCallback(async (action: "bootstrap" | "refresh" | "send", message?: string) => {
     if (!initData || !key) throw new Error("افتح المحادثة من رابط الشركة داخل تيليجرام حتى نتحقق من هويتك.");
-    const { data, error: invokeError } = await supabase.functions.invoke("telegram-mini-app", {
-      body: { action, init_data: initData, key, message },
-    });
-    if (invokeError) throw new Error(invokeError.message || "تعذر الاتصال بالمحادثة.");
-    if (data?.error) throw new Error(String(data.error));
-    return data as Payload;
-  }, [initData, key, supabase]);
+    return await requestMiniApp({ action, init_data: initData, key, message }) as Payload;
+  }, [initData, key]);
 
   useEffect(() => {
     let alive = true;
@@ -75,11 +81,7 @@ export function TelegramMiniApp() {
         if (!signedInitData) throw new Error("لم تصل بيانات التحقق من تيليجرام. أغلق التطبيق المصغر وافتحه مجدداً من البوت.");
         if (!key) throw new Error("رابط الشركة غير مكتمل. افتح البوت واضغط زر تجربة الشركة.");
         setInitData(signedInitData);
-        const { data, error: invokeError } = await getSupabaseClient().functions.invoke("telegram-mini-app", {
-          body: { action: "bootstrap", init_data: signedInitData, key },
-        });
-        if (invokeError) throw new Error(invokeError.message || "تعذر تحميل تجربة الشركة.");
-        if (data?.error) throw new Error(String(data.error));
+        const data = await requestMiniApp({ action: "bootstrap", init_data: signedInitData, key });
         if (alive) { setPayload(data as Payload); setError(""); }
       } catch (e) {
         if (alive) setError(e instanceof Error ? e.message : "تعذر فتح المحادثة.");
