@@ -62,7 +62,7 @@ export function CatalogAndDynamicFieldsManager({supabase,tenantId,currencyCode="
   const inserted=await supabase.from("tenant_training_docs").insert({title:doc.title,document_type,content,storage_path,metadata:trainingFile?{file_name:trainingFile.name,mime_type:trainingFile.type||"application/pdf",size:trainingFile.size}: {},tenant_id:tenantId,file_name:trainingFile?.name||null,mime_type:trainingFile?.type||null,file_size_bytes:trainingFile?.size||null,extraction_status:storage_path&&/\.pdf$/i.test(trainingFile?.name||"")?"processing":"not_applicable",created_by:(await supabase.auth.getUser()).data.user?.id}).select("id").single();
   if(inserted.error)setError(inserted.error.message);else{
    if(storage_path&&(trainingFile?.type==="application/pdf"||/\.pdf$/i.test(trainingFile?.name||""))){
-    const processed=await supabase.functions.invoke("process-tenant-document",{body:{tenant_id:tenantId,resource_type:"training_doc",resource_id:inserted.data.id,storage_path,file_name:trainingFile.name,mime_type:"application/pdf"}});
+    const processed=await supabase.functions.invoke("process-tenant-document",{body:{tenant_id:tenantId,resource_type:"training_doc",resource_id:inserted.data.id,storage_path,file_name:trainingFile?.name||"document.pdf",mime_type:trainingFile?.type||"application/pdf"}});
     setNotice(processed.error?"تم حفظ الملف، لكن تعذر استخراج النص: "+processed.error.message:"تم حفظ الملف واستخراج محتواه وربطه بتدريب المساعد.");
    }else setNotice("تم حفظ المستند في قاعدة معرفة الشركة.");
    setDoc({title:"",document_type:"text",content:""});setTrainingFile(null);await load();
