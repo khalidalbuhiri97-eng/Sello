@@ -80,7 +80,7 @@ Deno.serve(async (req: Request) => {
 
   try {
     const [{ data: catalog }, { data: knowledge }, { data: trainingDocs }] = await Promise.all([
-      admin.from("catalog_items").select("id,sku,name,description,item_type,unit,unit_price,currency_code,is_available,metadata")
+      admin.from("catalog_items").select("id,sku,name,description,category,keywords,item_type,unit,unit_price,currency_code,is_available,metadata")
         .eq("tenant_id", tenantId).eq("is_available", true).order("name").limit(250),
       admin.from("knowledge_base").select("title,content,source_type")
         .eq("tenant_id", tenantId).eq("is_active", true).order("created_at", { ascending: false }).limit(12),
@@ -92,7 +92,7 @@ Deno.serve(async (req: Request) => {
       functionDeclarations: [
         {
           name: "search_catalog",
-          description: "Search the current company's real product and service catalog. Never invent prices or stock.",
+          description: "Search all categories in the current company's real catalog, including services, software, systems, subscriptions, packages, products and store solutions. Never invent prices or availability.",
           parameters: {
             type: "OBJECT",
             properties: { query: { type: "STRING", description: "Product or service keywords." } },
@@ -143,7 +143,7 @@ Deno.serve(async (req: Request) => {
       parts: [{ text: String(m.body || "").slice(0, 3000) }],
     }));
     const prompt = [
-      "أنت وكيل المبيعات الاستشاري في منصة سلو. تحدث بلغة العميل وبنبرة الشركة.",
+      "أنت وكيل المبيعات الاستشاري للشركة. تحدث بلغة العميل وبنبرة الشركة، ولا تفترض أن نشاط الشركة متجر إلكتروني أو تحصر الخدمات في المتاجر. اعرض كل مجالات الخدمات والأنظمة والحلول التي تظهر في كتالوج هذه الشركة ووثائقها، ثم رشّح الأنسب حسب احتياج العميل.",
       "استدرج العميل بأسئلة قصيرة لفهم الاحتياج والكمية والميزانية قبل اقتراح عرض نهائي.",
       "لا تخترع منتجاً أو سعراً أو مخزوناً أو شروطاً. استخدم search_catalog قبل ذكر سعر محدد.",
       "استخدم create_quote فقط عندما تكون المنتجات والكميات واضحة ومطلوبة صراحة أو وافق العميل على العرض. قبل ذلك طابق اسم الباقة مع ملف PDF الخاص بها في metadata.pdf_summary وmetadata.pdf_extracted_text، ولا تخلط ملفات الباقات. استخدم ملف باقة واحداً محدداً كمصدر لمزاياها وشروطها، واستخدم سعر catalog_items المعتمد فقط في حساب العرض عبر قاعدة البيانات. إذا اختلف سعر الملف عن سعر الكتالوج أو لم يوجد سعر موثق، لا تنشئ العرض واسأل أو أحل للموظف للتأكيد.",
@@ -188,9 +188,9 @@ Deno.serve(async (req: Request) => {
         if (call.name === "search_catalog") {
           const term = String(args.query || "").trim().slice(0, 100);
           const { data, error } = await admin.from("catalog_items")
-            .select("id,sku,name,description,item_type,unit,unit_price,currency_code,is_available,metadata")
+            .select("id,sku,name,description,category,keywords,item_type,unit,unit_price,currency_code,is_available,metadata")
             .eq("tenant_id", tenantId).eq("is_available", true)
-            .ilike("name", "%" + term.replace(/[%_]/g, "") + "%").limit(12);
+            .or("name.ilike.%" + term.replace(/[%_(),]/g, " ").replace(/\s+/g, " ").trim() + "%,description.ilike.%" + term.replace(/[%_(),]/g, " ").replace(/\s+/g, " ").trim() + "%,category.ilike.%" + term.replace(/[%_(),]/g, " ").replace(/\s+/g, " ").trim() + "%").limit(12);
           if (error) throw error;
           toolResult = { items: data || [] };
         } else if (call.name === "create_quote") {
