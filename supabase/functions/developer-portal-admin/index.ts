@@ -12,11 +12,25 @@ Deno.serve(async (req: Request) => {
  const userClient = createClient(url, anon, { global: { headers: { Authorization: authHeader } }, auth: { persistSession: false, autoRefreshToken: false } });
  const { data: { user }, error: userError } = await userClient.auth.getUser();
  if (userError || !user) return json({ error: "unauthorized" }, 401);
- const { data: isAdmin, error: adminError } = await userClient.rpc("current_user_is_platform_admin");
- if (adminError || isAdmin !== true) return json({ error: "not_authorized" }, 403);
  const admin = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
  try {
   const body = await req.json();
+  if (body.action === "developer_me") {
+   if (user.app_metadata?.sello_role !== "integration_developer" || !user.email_confirmed_at) return json({ error: "developer_identity_not_verified" }, 403);
+   const { data: account, error } = await admin.from("integration_developer_accounts").select("id,partner_id,provider_system_id,full_name,email,job_title,status,permissions,email_verified_at,last_login_at").eq("auth_user_id", user.id).maybeSingle();
+   if (error) throw error;
+   if (!account || ["revoked","suspended"].includes(account.status)) return json({ error: "developer_account_unavailable" }, 403);
+   if (account.status !== "active") return json({ pending_activation: true, account });
+   const { data: partner, error: pe } = await admin.from("integration_partners").select("brand_name,legal_name,website_url,contact_email").eq("id", account.partner_id).maybeSingle(); if (pe) throw pe;
+   let systems:any[]=[];
+   let query=admin.from("integration_provider_systems").select("id,system_name,category,api_base_url,api_version,documentation_url,auth_type,capabilities,sandbox_available,webhook_supported,integration_status").eq("partner_id",account.partner_id);
+   if(account.provider_system_id) query=query.eq("id",account.provider_system_id);
+   const {data:systemRows,error:se}=await query; if(se) throw se; systems=systemRows||[];
+   await admin.from("integration_developer_accounts").update({last_login_at:new Date().toISOString()}).eq("id",account.id);
+   return json({pending_activation:false,account,partner,systems});
+  }
+  const { data: isAdmin, error: adminError } = await userClient.rpc("current_user_is_platform_admin");
+  if (adminError || isAdmin !== true) return json({ error: "not_authorized" }, 403);
   if (body.action === "list") {
    const { data, error } = await admin.rpc("admin_list_integration_developers");
    if (error) throw error;
@@ -66,8 +80,10 @@ Deno.serve(async (req: Request) => {
   if (body.action === "set_status") {
    const id = String(body.developer_id || "");
    const status = String(body.status || "");
-   if (!id || !["suspended", "revoked"].includes(status)) return json({ error: "invalid_status" }, 400);
-   const { error } = await admin.from("integration_developer_accounts").update({ status, updated_at: new Date().toISOString() }).eq("id", id);
+   if (!id || !["active", "suspended", "revoked"].includes(status)) return json({ error: "invalid_status" }, 400);
+   let verifiedAt: string | null = null;
+   if (status === "active") { const {data: a,error: ae}=await admin.from("integration_developer_accounts").select("auth_user_id").eq("id",id).maybeSingle(); if(ae||!a?.auth_user_id)return json({error:"developer_not_found"},404); const {data:u,error:ue}=await admin.auth.admin.getUserById(a.auth_user_id); if(ue||!u.user?.email_confirmed_at)return json({error:"developer_email_not_verified"},409); verifiedAt=u.user.email_confirmed_at; }
+   const { error } = await admin.from("integration_developer_accounts").update({ status, ...(verifiedAt ? {email_verified_at:verifiedAt} : {}), updated_at: new Date().toISOString() }).eq("id", id);
    if (error) throw error;
    return json({ success: true });
   }
