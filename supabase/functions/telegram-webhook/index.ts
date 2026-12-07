@@ -338,12 +338,38 @@ Deno.serve(async (req: Request) => {
   try {
     const db = adminClient();
     const centralResult = await db.rpc("admin_get_central_telegram_credentials");
-    const central = centralResult.data;
-    if (centralResult.error || !central?.bot_token || !central?.webhook_secret) {
-      return telegramJson({ ok: true, ignored: true, reason: "central_bot_not_configured" });
-    }
+    if (centralResult.error) throw centralResult.error;
+    const centralCredentials = centralResult.data || {};
     const received = req.headers.get("x-telegram-bot-api-secret-token") || "";
-    if (!equalSecret(received, String(central.webhook_secret))) return telegramJson({ ok: false }, 401);
+    let activeCredentials: any = null;
+    let customChannelId: string | null = null;
+    if (centralCredentials.bot_token && centralCredentials.webhook_secret &&
+        equalSecret(received, String(centralCredentials.webhook_secret))) {
+      activeCredentials = centralCredentials;
+    } else if (received) {
+      const custom = await db.schema("private").from("tenant_channel_credentials")
+        .select("channel_id,tenant_id,telegram_bot_token,telegram_webhook_secret")
+        .eq("telegram_webhook_secret", received).not("telegram_bot_token", "is", null).maybeSingle();
+      if (custom.error) throw custom.error;
+      if (custom.data?.telegram_bot_token) {
+        const state = await db.from("tenant_channels")
+          .select("id,tenant_id,platform,telegram_bot_id,telegram_bot_username,is_active,connection_mode")
+          .eq("id", custom.data.channel_id).eq("tenant_id", custom.data.tenant_id)
+          .eq("platform", "telegram").eq("connection_mode", "private").eq("is_active", true).maybeSingle();
+        if (state.error) throw state.error;
+        if (state.data) {
+          activeCredentials = {
+            bot_token: custom.data.telegram_bot_token,
+            webhook_secret: custom.data.telegram_webhook_secret,
+            bot_id: state.data.telegram_bot_id,
+            bot_username: state.data.telegram_bot_username,
+          };
+          customChannelId = state.data.id;
+        }
+      }
+    }
+    if (!activeCredentials?.bot_token || !activeCredentials?.webhook_secret) return telegramJson({ ok: false }, 401);
+    const central: any = { ...activeCredentials, custom_channel_id: customChannelId };
     // Keep callback_query enabled for the welcome-card buttons without dropping queued updates.
     if (messageText.toLowerCase().startsWith("/start")) {
       const rawSupabaseUrl = String(Deno.env.get("SUPABASE_URL") || "");
@@ -408,6 +434,18 @@ Deno.serve(async (req: Request) => {
       });
       if (existingRoute.error) throw existingRoute.error;
       route = Array.isArray(existingRoute.data) ? existingRoute.data[0] || null : existingRoute.data;
+    }
+    if (central.custom_channel_id) {
+      const owned = await db.from("tenant_channels")
+        .select("id,tenant_id,telegram_start_key")
+        .eq("id", central.custom_channel_id).eq("is_active", true).maybeSingle();
+      if (owned.error) throw owned.error;
+      if (!owned.data) return telegramJson({ ok: true, ignored: true, reason: "private_bot_channel_disabled" });
+      if (startKey && startKey !== owned.data.telegram_start_key) {
+        await telegramSend(String(central.bot_token), chatId, "رابط الشركة غير صالح لهذا البوت.");
+        return telegramJson({ ok: true, invalid_start_key: true });
+      }
+      route = { tenant_id: owned.data.tenant_id, channel_id: owned.data.id };
     }
     if (!route?.tenant_id || !route?.channel_id) {
       await telegramSend(String(central.bot_token), chatId,
