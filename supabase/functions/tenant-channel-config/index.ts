@@ -1,0 +1,87 @@
+import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+const json=(body:any,status=200)=>new Response(JSON.stringify(body),{status,headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
+const hex=(bytes:Uint8Array)=>Array.from(bytes).map(x=>x.toString(16).padStart(2,"0")).join("");
+const secret=()=>hex(crypto.getRandomValues(new Uint8Array(32)));
+
+Deno.serve(async(req:Request)=>{
+ if(req.method==="OPTIONS")return new Response("ok",{headers:{"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"authorization,apikey,content-type"}});
+ if(req.method!=="POST")return json({error:"Method not allowed"},405);
+ const authorization=req.headers.get("Authorization")||"";
+ const jwt=authorization.replace(/^Bearer\s+/i,"");
+ if(!jwt)return json({error:"Authentication required"},401);
+ const url=Deno.env.get("SUPABASE_URL")||"";
+ const anon=Deno.env.get("SUPABASE_ANON_KEY")||Deno.env.get("SUPABASE_PUBLISHABLE_KEY")||"";
+ const service=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")||"";
+ if(!url||!anon||!service)return json({error:"Server configuration incomplete"},500);
+ const authClient=createClient(url,anon,{global:{headers:{Authorization:"Bearer "+jwt}},auth:{persistSession:false,autoRefreshToken:false}});
+ const {data:userData,error:userError}=await authClient.auth.getUser(jwt);
+ if(userError||!userData.user)return json({error:"Invalid session"},401);
+ const db=createClient(url,service,{auth:{persistSession:false,autoRefreshToken:false}});
+ let body:any;try{body=await req.json();}catch{return json({error:"Invalid JSON"},400);}
+ const tenantId=String(body.tenant_id||"");
+ const action=String(body.action||"");
+ if(!tenantId)return json({error:"tenant_id is required"},400);
+ const member=await db.from("tenant_members").select("role").eq("tenant_id",tenantId).eq("user_id",userData.user.id).maybeSingle();
+ if(member.error||!member.data||!["owner","admin","manager"].includes(String(member.data.role)))return json({error:"Company manager permission required"},403);
+ const tenant=await db.from("tenants").select("name").eq("id",tenantId).single();
+ if(tenant.error)return json({error:"Company not found"},404);
+
+ try{
+  if(action==="telegram"){
+   const token=String(body.bot_token||"").trim();
+   if(!token)return json({error:"أدخل توكن بوت Telegram."},400);
+   const meResponse=await fetch("https://api.telegram.org/bot"+token+"/getMe");
+   const me=await meResponse.json().catch(()=>({}));
+   if(!meResponse.ok||!me.ok||!me.result?.id||!me.result?.username)return json({error:"توكن Telegram غير صالح أو لا يمكن الوصول إلى البوت."},400);
+   const channelResult=await db.from("tenant_channels").upsert({
+    tenant_id:tenantId,platform:"telegram",display_name:String(body.display_name||tenant.data.name||"Telegram"),
+    connection_mode:"private",telegram_bot_id:String(me.result.id),telegram_bot_username:String(me.result.username),
+    is_active:true,connection_status:"pending",onboarding_status:"active",
+    telegram_start_key:"sello_"+tenantId.replace(/-/g,"").slice(0,18),
+    updated_at:new Date().toISOString()
+   },{onConflict:"tenant_id,platform"}).select("id").single();
+   if(channelResult.error)throw channelResult.error;
+   const webhookSecret=secret();
+   const save=await db.rpc("admin_save_tenant_channel_credentials",{
+    p_channel_id:channelResult.data.id,p_tenant_id:tenantId,
+    p_telegram_bot_token:token,p_telegram_webhook_secret:webhookSecret
+   });
+   if(save.error)throw save.error;
+   const webhookUrl=url.replace(/\/$/,"")+"/functions/v1/telegram-webhook";
+   const set=await fetch("https://api.telegram.org/bot"+token+"/setWebhook",{
+    method:"POST",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({url:webhookUrl,secret_token:webhookSecret,allowed_updates:["message","edited_message","callback_query"],drop_pending_updates:false})
+   });
+   const setData=await set.json().catch(()=>({}));
+   if(!set.ok||!setData.ok)throw new Error(setData.description||"Telegram rejected webhook registration");
+   await db.from("tenant_channels").update({connection_status:"connected",telegram_deep_link:"https://t.me/"+me.result.username+"?start=sello_"+tenantId.replace(/-/g,"").slice(0,18)}).eq("id",channelResult.data.id).eq("tenant_id",tenantId);
+   return json({ok:true,platform:"telegram",bot_username:me.result.username,deep_link:"https://t.me/"+me.result.username+"?start=sello_"+tenantId.replace(/-/g,"").slice(0,18),message:"تم التحقق من البوت وربطه تلقائياً بـ Sello."});
+  }
+  if(action==="email"){
+   const address=String(body.email_address||"").trim().toLowerCase();
+   const apiKey=String(body.api_key||"").trim();
+   if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)||!apiKey)return json({error:"أدخل بريداً صحيحاً ومفتاح Brevo API."},400);
+   const verify=await fetch("https://api.brevo.com/v3/account",{headers:{"api-key":apiKey,accept:"application/json"}});
+   if(!verify.ok)return json({error:"تعذر التحقق من مفتاح Brevo API."},400);
+   const channelResult=await db.from("tenant_channels").upsert({
+    tenant_id:tenantId,platform:"email",display_name:String(body.display_name||tenant.data.name||"Email"),
+    email_address:address,connection_mode:"private",email_provider:"brevo",
+    is_active:true,connection_status:"connected",onboarding_status:"active",updated_at:new Date().toISOString()
+   },{onConflict:"tenant_id,platform"}).select("id").single();
+   if(channelResult.error)throw channelResult.error;
+   const inboundSecret=secret();
+   const save=await db.rpc("admin_save_tenant_channel_credentials",{
+    p_channel_id:channelResult.data.id,p_tenant_id:tenantId,
+    p_smtp_or_api_key:apiKey,p_email_webhook_secret:inboundSecret
+   });
+   if(save.error)throw save.error;
+   return json({ok:true,platform:"email",email_address:address,inbound_webhook_url:url.replace(/\/$/,"")+"/functions/v1/email-webhook?secret="+inboundSecret,message:"تم التحقق من Brevo وحفظ بيانات الإرسال. أضف رابط استقبال البريد إلى إعدادات Inbound في Brevo."});
+  }
+  return json({error:"Unsupported action"},400);
+ }catch(error){
+  console.error("tenant-channel-config failed",error);
+  return json({error:error instanceof Error?error.message:"تعذر إعداد القناة."},500);
+ }
+});
