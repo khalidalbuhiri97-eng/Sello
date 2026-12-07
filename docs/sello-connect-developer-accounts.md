@@ -15,12 +15,15 @@
 
 ## Invite endpoint
 Edge Function: `developer-portal-admin` (JWT required).
+Developer portal route: `/developer-portal` (invite-only; no public sign-up).
+
 Actions:
+- `{ "action": "developer_me" }` — returns only the signed-in developer account, partner and assigned system API metadata after email verification and super-admin activation.
 - `{ "action": "list" }`
 - `{ "action": "invite", "partner_id": "...", "provider_system_id": "...", "full_name": "...", "email": "...", "job_title": "...", "permissions": ["read_docs","read_api_contracts","run_sandbox_tests"] }`
 - `{ "action": "set_status", "developer_id": "...", "status": "active|suspended|revoked" }`
 
-Optional secret: `DEVELOPER_INVITE_REDIRECT_URL` should point to the app's auth callback/developer landing route. Configure Supabase Auth URL allow-list accordingly.
+Invitations redirect to the requesting app origin at `/developer-portal`. Optional secret: `DEVELOPER_INVITE_REDIRECT_URL` overrides that destination. The destination must be included in the Supabase Auth redirect URL allow-list.
 
 ## Important rollout note
 The backend invitation and private account registry are the security foundation. The developer-only portal route and its login gate must be connected in the frontend before inviting external developers in production. Do not expose API secrets or tenant data in this portal.
