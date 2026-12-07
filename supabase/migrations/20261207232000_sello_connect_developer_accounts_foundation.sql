@@ -37,4 +37,4 @@ begin
  from public.integration_developer_accounts d order by d.created_at desc;
 end; $$;
 revoke all on function public.admin_list_integration_developers() from public,anon,authenticated;
-grant execute on function public.admin_list_integration_developers() to authenticated,service_role;
+grant execute on function public.admin_list_integration_developers() to service_role;
