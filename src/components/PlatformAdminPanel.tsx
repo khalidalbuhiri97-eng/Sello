@@ -58,7 +58,8 @@ export function PlatformAdminPanel({supabase,permissions=[],isSuperAdmin=false}:
     canCompanies?supabase.rpc("admin_list_tenants"):Promise.resolve({data:[],error:null}),
     canIntegrations?supabase.functions.invoke("admin-meta-otp",{body:{action:"central_telegram_status"}}):Promise.resolve({data:null,error:null}),
     isSuperAdmin?supabase.rpc("admin_list_platform_delegates"):Promise.resolve({data:[],error:null}),
-    canCompanies?supabase.rpc("admin_platform_analytics",{p_days:analyticsDays}):Promise.resolve({data:null,error:null})
+    canCompanies?supabase.rpc("admin_platform_analytics",{p_days:analyticsDays}):Promise.resolve({data:null,error:null}),
+    isSuperAdmin?supabase.rpc("admin_list_tenant_integrations"):Promise.resolve({data:[],error:null})
    ]);
    if(channelResult.error)throw new Error(await getFunctionErrorMessage(channelResult.error,"تعذر تحميل القنوات."));
    if(channelResult.data?.error)throw new Error(channelResult.data.error);
