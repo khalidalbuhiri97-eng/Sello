@@ -66,7 +66,7 @@ function AuthScreen() {
         </form>
         <div className="flex flex-wrap justify-between gap-3 mt-5 text-sm"><button className="text-emerald-700 font-semibold" onClick={()=>{setMode(mode==='signin'?'signup':'signin');setNotice('')}}>{mode==='signin'?'إنشاء حساب جديد':'لديك حساب؟ سجّل الدخول'}</button>{mode==='signin'&&<button className="text-slate-500" onClick={()=>setMode('reset')}>نسيت كلمة المرور؟</button>}{mode==='reset'&&<button className="text-slate-500" onClick={()=>setMode('signin')}>العودة للدخول</button>}</div>
       </div>
-      <p className="text-center text-xs text-slate-400 mt-5">بتسجيل الدخول أنت توافق على شروط الخدمة وسياسة الخصوصية.</p>
+      <p className="text-center text-xs text-slate-400 mt-5">بتسجيل الدخول أنت توافق على <a href="/terms" className="font-semibold text-emerald-700 hover:underline">شروط الخدمة</a> و<a href="/privacy" className="font-semibold text-emerald-700 hover:underline">سياسة الخصوصية</a>. <a href="/data-deletion" className="block mt-2 font-semibold text-emerald-700 hover:underline">طلب حذف بيانات المستخدم</a></p>
     </div>
   </div>;
 }
@@ -269,9 +269,6 @@ function DashboardApp() {
     ...(canViewCompanyPrivateData?[{id:'team' as Tab,label:'إدارة الموظفين',en:'Team members',icon:Users}]:[]),
     {id:'settings',label:'إعدادات الشركة',en:'Workspace',icon:Settings},
     {id:'billing',label:'الاشتراك والفوترة',en:'Billing',icon:CreditCard},
-    {id:'privacy',label:'سياسة الخصوصية',en:'Privacy policy',icon:ShieldCheck},
-    {id:'terms',label:'شروط الخدمة',en:'Terms of service',icon:FileText},
-    {id:'data-deletion',label:'حذف بيانات المستخدم',en:'Data deletion',icon:Users},
   ];
   useEffect(()=>{
     if(!canViewCompanyPrivateData&&['conversations','leads','invoices','quotes','integrations'].includes(tab))setTab('overview');
