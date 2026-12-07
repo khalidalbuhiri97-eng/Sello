@@ -1,0 +1,77 @@
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.0";
+const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS" };
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
+Deno.serve(async (req: Request) => {
+ if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+ if (req.method !== "POST") return json({ error: "method_not_allowed" }, 405);
+ const url = Deno.env.get("SUPABASE_URL")!;
+ const anon = Deno.env.get("SUPABASE_ANON_KEY")!;
+ const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+ const authHeader = req.headers.get("Authorization") || "";
+ if (!authHeader.startsWith("Bearer ")) return json({ error: "unauthorized" }, 401);
+ const userClient = createClient(url, anon, { global: { headers: { Authorization: authHeader } }, auth: { persistSession: false, autoRefreshToken: false } });
+ const { data: { user }, error: userError } = await userClient.auth.getUser();
+ if (userError || !user) return json({ error: "unauthorized" }, 401);
+ const { data: isAdmin, error: adminError } = await userClient.rpc("current_user_is_platform_admin");
+ if (adminError || isAdmin !== true) return json({ error: "not_authorized" }, 403);
+ const admin = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+ try {
+  const body = await req.json();
+  if (body.action === "list") {
+   const { data, error } = await admin.rpc("admin_list_integration_developers");
+   if (error) throw error;
+   return json({ developers: data || [] });
+  }
+  if (body.action === "invite") {
+   const fullName = String(body.full_name || "").trim();
+   const email = String(body.email || "").trim().toLowerCase();
+   const partnerId = String(body.partner_id || "");
+   const systemId = body.provider_system_id ? String(body.provider_system_id) : null;
+   const jobTitle = String(body.job_title || "").trim() || null;
+   const permissions = Array.isArray(body.permissions) ? body.permissions.filter((p: unknown) => ["read_docs", "read_api_contracts", "run_sandbox_tests", "submit_test_results"].includes(String(p))) : ["read_docs", "read_api_contracts", "run_sandbox_tests"];
+   if (fullName.length < 2 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !partnerId) return json({ error: "invalid_invitation_data" }, 400);
+   const { data: partner, error: partnerError } = await admin.from("integration_partners").select("id").eq("id", partnerId).maybeSingle();
+   if (partnerError || !partner) return json({ error: "partner_not_found" }, 404);
+   if (systemId) {
+    const { data: system, error: systemError } = await admin.from("integration_provider_systems").select("id").eq("id", systemId).eq("partner_id", partnerId).maybeSingle();
+    if (systemError || !system) return json({ error: "system_not_found_for_partner" }, 400);
+   }
+   const { data: existing } = await admin.from("integration_developer_accounts").select("id,status").ilike("email", email).maybeSingle();
+   if (existing) return json({ error: "developer_email_already_registered" }, 409);
+   const redirectTo = Deno.env.get("DEVELOPER_INVITE_REDIRECT_URL") || Deno.env.get("SITE_URL") || undefined;
+   const { data: invited, error: inviteError } = await admin.auth.admin.inviteUserByEmail(email, {
+    redirectTo,
+    data: { full_name: fullName, account_kind: "integration_developer" }
+   });
+   if (inviteError || !invited.user) throw inviteError || new Error("invite_user_failed");
+   const { error: metadataError } = await admin.auth.admin.updateUserById(invited.user.id, {
+    app_metadata: { ...(invited.user.app_metadata || {}), sello_role: "integration_developer" }
+   });
+   if (metadataError) {
+    await admin.auth.admin.deleteUser(invited.user.id);
+    throw metadataError;
+   }
+   const { error: insertError } = await admin.from("integration_developer_accounts").insert({
+    partner_id: partnerId, provider_system_id: systemId, auth_user_id: invited.user.id,
+    full_name: fullName, email, job_title: jobTitle, permissions, invited_by: user.id
+   });
+   if (insertError) {
+    await admin.auth.admin.deleteUser(invited.user.id);
+    throw insertError;
+   }
+   return json({ success: true, message: "تم إرسال دعوة تفعيل البريد الإلكتروني للمطور.", developer_id: invited.user.id });
+  }
+  if (body.action === "set_status") {
+   const id = String(body.developer_id || "");
+   const status = String(body.status || "");
+   if (!id || !["active", "suspended", "revoked"].includes(status)) return json({ error: "invalid_status" }, 400);
+   const { error } = await admin.from("integration_developer_accounts").update({ status, updated_at: new Date().toISOString() }).eq("id", id);
+   if (error) throw error;
+   return json({ success: true });
+  }
+  return json({ error: "unsupported_action" }, 400);
+ } catch (error) {
+  console.error("developer-portal-admin", error);
+  return json({ error: error instanceof Error ? error.message : "internal_error" }, 500);
+ }
+});
