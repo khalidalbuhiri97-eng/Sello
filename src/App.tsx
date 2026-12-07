@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Activity, PlugZap, ArrowDownLeft, ArrowUpRight, Bot, Boxes, Building2, Check,
+  Activity, ArrowDownLeft, ArrowUpRight, Bot, Boxes, Building2, Check,
   ChevronDown, CircleDollarSign, CreditCard, FileSpreadsheet, FileText, BookOpen, Globe2, LayoutDashboard,
   Loader2, LogOut, MessageCircle, Package, Plus, RefreshCw, Search, Home, Menu,
   Send, Settings, ShieldCheck, Sparkles, Users, Wallet, X, Moon, Sun, PanelRightClose, PanelRightOpen
@@ -17,7 +17,6 @@ import { TeamMembersPanel } from './components/TeamMembersPanel';
 import { CompanyIdentityPanel } from './components/CompanyIdentityPanel';
 import { TelegramBotStudio } from './components/TelegramBotStudio';
 import { TelegramMiniApp } from './components/TelegramMiniApp';
-import { AccountingIntegrationPanel } from './components/AccountingIntegrationPanel';
 
 type Tenant = { id:string; name:string; slug:string; currency_code:string; max_discount_percent:number; reply_style:string; custom_reply_instructions:string|null; is_active:boolean; industry?:string; tone?:string; payment_terms?:string; delivery_terms?:string; default_tax_percent?:number };
 type Product = { id:string; tenant_id:string; name:string; sku:string|null; description:string|null; item_type:string; unit:string; unit_price:number; currency_code:string; is_available:boolean };
