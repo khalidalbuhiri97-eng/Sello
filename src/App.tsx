@@ -39,40 +39,76 @@ function AuthScreen() {
   const [accountType,setAccountType]=useState<'company'|'personal'>('company');
   const [email,setEmail]=useState(''); const [password,setPassword]=useState('');
   const [name,setName]=useState(''); const [busy,setBusy]=useState(false); const [notice,setNotice]=useState('');
-  const submit=async(e:React.FormEvent)=>{e.preventDefault(); if(!supabase)return; setBusy(true);setNotice('');
+  const chooseMode=(next:'signin'|'signup'|'reset')=>{setMode(next);setNotice('');};
+  const submit=async(e:React.FormEvent)=>{
+    e.preventDefault(); if(!supabase)return; setBusy(true);setNotice('');
     try {
       if(mode==='signup'){
         const {data,error}=await supabase.auth.signUp({email,password,options:{data:{full_name:name,account_type:accountType}}});
         if(error)throw error;
-        setNotice(data.session?'تم إنشاء الحساب.':'تم إنشاء الحساب. تحقق من بريدك الإلكتروني لتأكيده ثم سجّل الدخول.');
+        setNotice(data.session?'تم إنشاء الحساب بنجاح.':'تم إنشاء الحساب. تحقق من بريدك الإلكتروني لتأكيده ثم سجّل الدخول.');
       } else if(mode==='signin'){
-        const {error}=await supabase.auth.signInWithPassword({email,password}); if(error)throw error;
+        const {data,error}=await supabase.auth.signInWithPassword({email,password});
+        if(error)throw error;
+        const user=data.user;
+        const metadataType=user?.app_metadata?.account_type||user?.user_metadata?.account_type;
+        let hasPersonalProfile=false;
+        if(user){
+          const {data:profile}=await supabase.from('personal_assistant_profiles').select('user_id').eq('user_id',user.id).maybeSingle();
+          hasPersonalProfile=!!profile;
+        }
+        const actualType=hasPersonalProfile||metadataType==='personal'?'personal':'company';
+        if(actualType!==accountType){
+          await supabase.auth.signOut();
+          setNotice(actualType==='personal'?'هذا الحساب مسجل كمساعد شخصي. اختر «مساعد شخصي» لتسجيل الدخول.':'هذا الحساب تابع لنظام الشركات. اختر «نظام الشركات» لتسجيل الدخول.');
+        }
       } else {
         const {error}=await supabase.auth.resetPasswordForEmail(email,{redirectTo:location.origin}); if(error)throw error;
         setNotice('أرسلنا رابط استعادة كلمة المرور إلى بريدك إذا كان الحساب موجوداً.');
       }
-    } catch(err){setNotice(err instanceof Error?err.message:'تعذر إكمال العملية.');} finally{setBusy(false);}
+    } catch(err){setNotice(err instanceof Error?err.message:'تعذر إكمال العملية.');}
+    finally{setBusy(false);}
   };
-  return <div className="min-h-screen bg-[#f6f8f7] flex items-center justify-center p-4" dir="rtl">
+  const accountChoice=(type:'company'|'personal')=>{
+    const selected=accountType===type;
+    return <button type="button" onClick={()=>setAccountType(type)} aria-pressed={selected}
+      className={'group rounded-2xl border p-4 text-right transition-all '+(selected?(type==='company'?'border-emerald-500 bg-emerald-50 shadow-sm ring-2 ring-emerald-100':'border-blue-500 bg-blue-50 shadow-sm ring-2 ring-blue-100'):'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50')}>
+      <span className={'mb-3 grid h-10 w-10 place-items-center rounded-xl '+(type==='company'?'bg-emerald-100 text-emerald-700':'bg-blue-100 text-blue-700')}>{type==='company'?<Building2 size={21}/>:<Bot size={21}/>}</span>
+      <span className="block font-bold text-slate-900">{type==='company'?'نظام الشركات':'مساعد شخصي'}</span>
+      <span className="mt-1 block text-xs leading-5 text-slate-500">{type==='company'?'إدارة العملاء والمحادثات والفِرق':'مساعد ذكي خاص بك داخل Sello وTelegram'}</span>
+      <span className={'mt-3 inline-flex items-center gap-1 text-[11px] font-bold '+(selected?(type==='company'?'text-emerald-700':'text-blue-700'):'text-slate-400')}>{selected?'✓ تم الاختيار':'اختيار هذا النظام'}</span>
+    </button>;
+  };
+  return <div className="min-h-screen bg-[radial-gradient(ellipse_at_top,_#e8f5ef_0%,_#f6f8fb_45%,_#f8fafc_100%)] flex items-center justify-center p-4 sm:p-6" dir="rtl">
     <div className="w-full max-w-md">
-      <div className="flex items-center justify-center mb-8"><img src="/sello-brand.svg" alt="Sello — منصة المبيعات الذكية" className="w-40 h-40 object-contain" /></div>
-      <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-7">
-        <h1 className="text-2xl font-bold text-slate-900">{mode==='signin'?'مرحباً بعودتك':mode==='signup'?'أنشئ حسابك':'استعادة كلمة المرور'}</h1>
-        <p className="text-sm text-slate-500 mt-2">{mode==='signin'?'سجّل الدخول إلى حسابك في Sello.':mode==='signup'?'اختر نوع الحساب المناسب لك للبدء.':'أدخل بريدك لإرسال رابط إعادة التعيين.'}</p>
-        <form onSubmit={submit} className="mt-6 space-y-4">
-          {mode==='signup'&&<><div><label className="text-sm font-semibold">الاسم الكامل</label><input required value={name} onChange={e=>setName(e.target.value)} className="field mt-1" placeholder="اسمك"/></div><div className="grid grid-cols-2 gap-3"><button type="button" onClick={()=>setAccountType('company')} className={'rounded-2xl border p-4 text-right '+(accountType==='company'?'border-emerald-500 bg-emerald-50':'border-slate-200')}><Building2 className="mb-2 text-emerald-700"/><span className="block font-bold">نظام الشركات</span><span className="text-xs text-slate-500">خدمة العملاء والمبيعات والفِرق</span></button><button type="button" onClick={()=>setAccountType('personal')} className={'rounded-2xl border p-4 text-right '+(accountType==='personal'?'border-blue-500 bg-blue-50':'border-slate-200')}><Bot className="mb-2 text-blue-700"/><span className="block font-bold">مساعد شخصي</span><span className="text-xs text-slate-500">مساعد ذكي خاص بك</span></button></div></>}
-          <div><label className="text-sm font-semibold">البريد الإلكتروني</label><input required type="email" value={email} onChange={e=>setEmail(e.target.value)} className="field mt-1" placeholder="name@company.com" dir="ltr"/></div>
-          {mode!=='reset'&&<div><label className="text-sm font-semibold">كلمة المرور</label><input required minLength={8} type="password" value={password} onChange={e=>setPassword(e.target.value)} className="field mt-1" placeholder="8 أحرف على الأقل" dir="ltr"/></div>}
-          {notice&&<div className="rounded-xl bg-emerald-50 text-emerald-800 text-sm p-3">{notice}</div>}
-          <button disabled={busy} className="btn-primary w-full">{busy?<Loader2 className="animate-spin"/>:null}{mode==='signin'?'تسجيل الدخول':mode==='signup'?'إنشاء الحساب':'إرسال رابط الاستعادة'}</button>
+      <div className="flex items-center justify-center mb-6"><img src="/sello-brand.svg" alt="Sello" className="w-32 h-32 sm:w-36 sm:h-36 object-contain" /></div>
+      <div className="overflow-hidden rounded-3xl border border-white bg-white/95 shadow-xl shadow-slate-200/60">
+        <div className="border-b border-slate-100 px-6 pb-5 pt-6 sm:px-8">
+          <div className="mb-2 inline-flex items-center rounded-full bg-emerald-50 px-3 py-1 text-[11px] font-bold text-emerald-700">منصة واحدة، تجربتان مستقلتان</div>
+          <h1 className="text-2xl font-black tracking-tight text-slate-900">{mode==='signin'?'مرحباً بعودتك':mode==='signup'?'ابدأ رحلتك مع Sello':'استعادة كلمة المرور'}</h1>
+          <p className="mt-2 text-sm leading-6 text-slate-500">{mode==='signin'?'اختر نوع حسابك ثم أدخل بيانات الدخول.':mode==='signup'?'حدد النظام الذي يناسب استخدامك لإنشاء حساب جديد.':'أدخل بريدك الإلكتروني لإرسال رابط الاستعادة.'}</p>
+        </div>
+        <form onSubmit={submit} className="space-y-4 px-6 py-6 sm:px-8">
+          {mode!=='reset'&&<section>
+            <div className="mb-2 flex items-center justify-between"><label className="text-sm font-bold text-slate-800">{mode==='signin'?'الدخول إلى':'نوع الحساب'}</label><span className="text-[11px] text-slate-400">يمكنك اختيار أحد النظامين</span></div>
+            <div className="grid grid-cols-2 gap-3">{accountChoice('company')}{accountChoice('personal')}</div>
+          </section>}
+          {mode==='signup'&&<div><label className="text-sm font-semibold text-slate-700">الاسم الكامل</label><input required value={name} onChange={e=>setName(e.target.value)} className="field mt-1.5" placeholder="اكتب اسمك الكامل"/></div>}
+          <div><label className="text-sm font-semibold text-slate-700">البريد الإلكتروني</label><input required type="email" autoComplete="email" value={email} onChange={e=>setEmail(e.target.value)} className="field mt-1.5" placeholder="name@example.com" dir="ltr"/></div>
+          {mode!=='reset'&&<div><label className="text-sm font-semibold text-slate-700">كلمة المرور</label><input required minLength={8} autoComplete={mode==='signin'?'current-password':'new-password'} type="password" value={password} onChange={e=>setPassword(e.target.value)} className="field mt-1.5" placeholder="8 أحرف على الأقل" dir="ltr"/></div>}
+          {notice&&<div role="status" className="rounded-xl border border-sky-100 bg-sky-50 p-3 text-sm leading-6 text-sky-900">{notice}</div>}
+          <button disabled={busy} className="btn-primary w-full !min-h-12">{busy?<Loader2 className="animate-spin"/>:null}{mode==='signin'?'تسجيل الدخول':mode==='signup'?'إنشاء الحساب':'إرسال رابط الاستعادة'}</button>
         </form>
-        <div className="flex flex-wrap justify-between gap-3 mt-5 text-sm"><button className="text-emerald-700 font-semibold" onClick={()=>{setMode(mode==='signin'?'signup':'signin');setNotice('')}}>{mode==='signin'?'إنشاء حساب جديد':'لديك حساب؟ سجّل الدخول'}</button>{mode==='signin'&&<button className="text-slate-500" onClick={()=>setMode('reset')}>نسيت كلمة المرور؟</button>}{mode==='reset'&&<button className="text-slate-500" onClick={()=>setMode('signin')}>العودة للدخول</button>}</div>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 px-6 py-4 text-sm sm:px-8">
+          <button className="font-bold text-emerald-700" onClick={()=>chooseMode(mode==='signin'?'signup':'signin')}>{mode==='signin'?'إنشاء حساب جديد':'لديك حساب؟ سجّل الدخول'}</button>
+          {mode==='signin'&&<button className="text-slate-500 hover:text-slate-800" onClick={()=>chooseMode('reset')}>نسيت كلمة المرور؟</button>}
+          {mode==='reset'&&<button className="text-slate-500" onClick={()=>chooseMode('signin')}>العودة للدخول</button>}
+        </div>
       </div>
-      <p className="text-center text-xs text-slate-400 mt-5">بتسجيل الدخول أنت توافق على <a href="/terms" className="font-semibold text-emerald-700 hover:underline">شروط الخدمة</a> و<a href="/privacy" className="font-semibold text-emerald-700 hover:underline">سياسة الخصوصية</a>. <a href="/data-deletion" className="block mt-2 font-semibold text-emerald-700 hover:underline">طلب حذف بيانات المستخدم</a></p>
+      <p className="mt-5 text-center text-xs leading-6 text-slate-400">بتسجيل الدخول أنت توافق على <a href="/terms" className="font-semibold text-emerald-700 hover:underline">شروط الخدمة</a> و<a href="/privacy" className="font-semibold text-emerald-700 hover:underline">سياسة الخصوصية</a>. <a href="/data-deletion" className="mt-1 block font-semibold text-emerald-700 hover:underline">طلب حذف بيانات المستخدم</a></p>
     </div>
   </div>;
 }
-
 function Onboarding({onCreated}:{onCreated:()=>void}) {
   const [name,setName]=useState('');const [currency,setCurrency]=useState('USD');const [busy,setBusy]=useState(false);const [error,setError]=useState('');
   const create=async(e:React.FormEvent)=>{e.preventDefault();if(!supabase)return;setBusy(true);setError('');
