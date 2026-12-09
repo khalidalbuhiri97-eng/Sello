@@ -31,9 +31,9 @@ Deno.serve(async(req:Request)=>{
  try{
   if(action==="telegram_sync"){
    const channelResult=await db.from("tenant_channels")
-    .select("id,telegram_start_key,telegram_bot_id,telegram_bot_username")
+    .select("id,telegram_private_bot_id,telegram_private_bot_username,telegram_private_is_active")
     .eq("tenant_id",tenantId).eq("platform","telegram")
-    .eq("connection_mode","private").eq("is_active",true).maybeSingle();
+    .eq("telegram_private_is_active",true).eq("is_active",true).maybeSingle();
    if(channelResult.error)throw channelResult.error;
    if(!channelResult.data)return json({error:"لا يوجد بوت خاص نشط لهذه الشركة."},409);
    const credentialsResult=await db.rpc("admin_get_tenant_telegram_credentials",{p_tenant_id:tenantId});
@@ -53,20 +53,18 @@ Deno.serve(async(req:Request)=>{
    });
    const setData=await setResponse.json().catch(()=>({}));
    if(!setResponse.ok||setData.ok!==true){
-    await db.from("tenant_channels").update({connection_status:"error",updated_at:new Date().toISOString()})
+    await db.from("tenant_channels").update({telegram_private_is_active:false,updated_at:new Date().toISOString()})
      .eq("id",channelResult.data.id).eq("tenant_id",tenantId);
     return json({error:setData.description||"رفض Telegram إعادة تسجيل Webhook."},502);
    }
-   const startKey=String(channelResult.data.telegram_start_key||("sello_"+crypto.randomUUID().replace(/-/g,"").slice(0,24)));
-   const deepLink="https://t.me/"+me.result.username+"?start="+startKey;
+   const privateDeepLink="https://t.me/"+me.result.username;
    const updated=await db.from("tenant_channels").update({
-    telegram_bot_id:String(me.result.id),telegram_bot_username:String(me.result.username),
-    telegram_start_key:startKey,telegram_deep_link:deepLink,
-    connection_status:"connected",is_active:true,updated_at:new Date().toISOString()
+    telegram_private_bot_id:String(me.result.id),telegram_private_bot_username:String(me.result.username),
+    telegram_private_deep_link:privateDeepLink,telegram_private_is_active:true,updated_at:new Date().toISOString()
    }).eq("id",channelResult.data.id).eq("tenant_id",tenantId);
    if(updated.error)throw updated.error;
-   return json({ok:true,platform:"telegram",bot_username:me.result.username,deep_link:deepLink,
-    message:"تمت مزامنة البوت وإعادة تسجيل Webhook بنجاح دون كشف التوكن."});
+   return json({ok:true,platform:"telegram",bot_username:me.result.username,private_deep_link:privateDeepLink,
+    message:"تمت مزامنة بوت الشركة الخاص. رابط Sello المركزي لم يتغير."});
   }
   if(action==="telegram"){
    const token=String(body.bot_token||"").trim();
