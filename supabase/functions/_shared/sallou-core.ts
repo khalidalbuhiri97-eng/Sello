@@ -267,12 +267,15 @@ export async function answerCustomer(db:any,channel:Channel,platform:string,reci
   // without improving enough over the user's text plus extracted domain terms.
   const plannedQueries:string[]=[];
   const queries=Array.from(new Set([text.trim().slice(0,160),...terms].filter(Boolean))).slice(0,4);
-  const lookups=await Promise.all(queries.map(async(query)=>{
-   const result=await db.rpc("search_tenant_knowledge",{p_tenant_id:channel.tenant_id,p_query:query,p_limit:8});
-   if(result.error){console.error("Tenant knowledge lookup failed",result.error.message);return null;}
-   return result.data||{};
-  }));
-  const fullIndex=await db.rpc("search_tenant_knowledge",{p_tenant_id:channel.tenant_id,p_query:null,p_limit:30});
+  // Run focused searches and the tenant index concurrently to avoid a serial database round-trip.
+  const [lookups,fullIndex]=await Promise.all([
+   Promise.all(queries.map(async(query)=>{
+    const result=await db.rpc("search_tenant_knowledge",{p_tenant_id:channel.tenant_id,p_query:query,p_limit:8});
+    if(result.error){console.error("Tenant knowledge lookup failed",result.error.message);return null;}
+    return result.data||{};
+   })),
+   db.rpc("search_tenant_knowledge",{p_tenant_id:channel.tenant_id,p_query:null,p_limit:30})
+  ]);
   if(fullIndex.error)console.error("Full tenant document index lookup failed",fullIndex.error.message);
   const retrievedKnowledge=mergeKnowledgeResults([...lookups.filter(Boolean),...(fullIndex.data?[fullIndex.data]:[])]);
   const isExternalCustomerChannel=["whatsapp","telegram","email"].includes(platform);
