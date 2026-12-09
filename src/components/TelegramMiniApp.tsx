@@ -28,7 +28,7 @@ type Payload = {
   auth?: { provider: string; verified: boolean; display_name?: string; username?: string | null };
 };
 
-async function requestMiniApp(payload: { action: "bootstrap" | "refresh" | "send"; init_data: string; key: string; message?: string }) {
+async function requestMiniApp(payload: { action: "bootstrap" | "refresh" | "send"; init_data: string; key: string; bot_mode?: "central" | "private"; message?: string }) {
   const response = await fetch("/api/telegram-mini-app", {
     method: "POST",
     headers: { "Content-Type": "application/json", "Accept": "application/json" },
@@ -47,6 +47,7 @@ const formatTime = (value: string) => new Intl.DateTimeFormat("ar", { hour: "2-d
 export function TelegramMiniApp() {
   const params = useMemo(() => new URLSearchParams(window.location.search), []);
   const [key, setKey] = useState(() => params.get("key") || "");
+  const botMode = params.get("bot") === "private" ? "private" : "central";
   const [initData, setInitData] = useState("");
   const [payload, setPayload] = useState<Payload | null>(null);
   const [draft, setDraft] = useState("");
@@ -59,8 +60,8 @@ export function TelegramMiniApp() {
 
   const call = useCallback(async (action: "bootstrap" | "refresh" | "send", message?: string) => {
     if (!initData || !key) throw new Error("افتح المحادثة من رابط الشركة داخل تيليجرام حتى نتحقق من هويتك.");
-    return await requestMiniApp({ action, init_data: initData, key, message }) as Payload;
-  }, [initData, key]);
+    return await requestMiniApp({ action, init_data: initData, key, bot_mode: botMode, message }) as Payload;
+  }, [initData, key, botMode]);
 
   useEffect(() => {
     let alive = true;
@@ -86,7 +87,7 @@ export function TelegramMiniApp() {
         const resolvedKey = params.get("key") || telegram.initDataUnsafe?.start_param || key;
         if (!resolvedKey) throw new Error("لوحة الشركة جاهزة، لكن لم يصل معرّف الشركة. افتح رابط شركتك من رسالة البوت أولاً، ثم استخدم زر «لوحة الشركة».");
         setInitData(signedInitData);
-        const data = await requestMiniApp({ action: "bootstrap", init_data: signedInitData, key: resolvedKey });
+        const data = await requestMiniApp({ action: "bootstrap", init_data: signedInitData, key: resolvedKey, bot_mode: botMode });
         if (alive) { setPayload(data as Payload); setError(""); }
       } catch (e) {
         if (alive) setError(e instanceof Error ? e.message : "تعذر فتح المحادثة.");
