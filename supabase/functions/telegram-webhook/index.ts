@@ -123,8 +123,16 @@ async function handleCommand(
     }));
     let miniAppButton: any = null;
     if (miniAppBase && channel.channel_id) {
-      const { data: miniChannel } = await db.from("tenant_channels").select("telegram_start_key")
+      let { data: miniChannel } = await db.from("tenant_channels").select("id,telegram_start_key")
         .eq("id", channel.channel_id).eq("tenant_id", tenant.id).maybeSingle();
+      if (miniChannel && !miniChannel.telegram_start_key) {
+        const random = crypto.getRandomValues(new Uint8Array(16));
+        const generatedKey = "sello_" + Array.from(random).map((v) => v.toString(16).padStart(2, "0")).join("");
+        const saved = await db.from("tenant_channels").update({ telegram_start_key: generatedKey, updated_at: new Date().toISOString() })
+          .eq("id", channel.channel_id).eq("tenant_id", tenant.id).select("telegram_start_key").maybeSingle();
+        if (saved.error) console.error("Could not create company Mini App key", saved.error.message);
+        else miniChannel = saved.data;
+      }
       if (miniChannel?.telegram_start_key) {
         try {
           const miniUrl = new URL("/telegram-mini", miniAppBase);
@@ -294,6 +302,11 @@ async function answerTelegramCustomer(
   providerId: string,
 ) {
   try {
+    // Show Telegram's typing indicator while the AI retrieves company data and prepares its reply.
+    await fetch(TELEGRAM_API + "/bot" + String(channel.telegram_bot_token || "") + "/sendChatAction", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ chat_id: chatId, action: "typing" }),
+    }).catch((error) => console.warn("Telegram typing indicator failed", error));
     await answerCustomer(db, channel, "telegram", chatId, text, conversation, lead, providerId);
   } catch (error) {
     // A provider/model error must never disable automatic replies or silently take over the conversation.
