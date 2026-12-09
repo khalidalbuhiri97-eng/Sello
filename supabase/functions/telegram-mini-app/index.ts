@@ -186,7 +186,7 @@ Deno.serve(async (req: Request) => {
       } catch (aiError) {
         console.error("Telegram Mini App AI reply failed", aiError instanceof Error ? aiError.message : aiError);
         await sendOutbound(db, channelContext, "telegram", userId,
-          "وصلتني رسالتك 🌷 وأبغى أتأكد أني أعطيك إجابة دقيقة. فريق الشركة يقدر يتابع معك، وسأبقى معك هنا لمساعدتك.",
+          "وصلتني رسالتك 🌷 وأحرص أن تكون إجابتي دقيقة ومبنية على معلومات الشركة. وضّح لي النقطة التي تهمك أكثر، وسأساعدك بالمعلومات المتاحة، وفريق الشركة يستطيع متابعة التفاصيل معك هنا.",
           conversation, lead, "automatic", "service", "miniapp-fallback:" + providerId);
       }
     }
