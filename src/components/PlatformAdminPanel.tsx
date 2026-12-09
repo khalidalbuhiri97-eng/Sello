@@ -30,6 +30,7 @@ export function PlatformAdminPanel({supabase,permissions=[],isSuperAdmin=false}:
  const [showSystemForm,setShowSystemForm]=useState(false);
  const [exchangeDraft,setExchangeDraft]=useState({partner_id:"",direction:"requested_from_partner",title:"",description:""});
  const [analyticsData,setAnalyticsData]=useState<any>(null);
+ const [usageData,setUsageData]=useState<any>(null);
  const [analyticsDays,setAnalyticsDays]=useState(30);
  const [companies,setCompanies]=useState<any[]>([]);
  const [delegates,setDelegates]=useState<any[]>([]);
@@ -61,35 +62,34 @@ export function PlatformAdminPanel({supabase,permissions=[],isSuperAdmin=false}:
 
  const load=useCallback(async()=>{
   setBusy(true);setError("");
-  try{
-   const [channelResult,companyResult,centralResult,delegateResult,analyticsResult,integrationResult,developerResult]=await Promise.all([
-    canChannels?supabase.functions.invoke("admin-meta-otp",{body:{action:"list_channels"}}):Promise.resolve({data:{channels:[]},error:null}),
-    canCompanies?supabase.rpc("admin_list_tenants"):Promise.resolve({data:[],error:null}),
-    canIntegrations?supabase.functions.invoke("admin-meta-otp",{body:{action:"central_telegram_status"}}):Promise.resolve({data:null,error:null}),
-    isSuperAdmin?supabase.rpc("admin_list_platform_delegates"):Promise.resolve({data:[],error:null}),
-    canCompanies?supabase.rpc("admin_platform_analytics",{p_days:analyticsDays}):Promise.resolve({data:null,error:null}),
-    isSuperAdmin?supabase.rpc("admin_list_integration_partners_v2"):Promise.resolve({data:[],error:null}),
-    isSuperAdmin?supabase.functions.invoke("developer-portal-admin",{body:{action:"list"}}):Promise.resolve({data:{developers:[]},error:null})
-   ]);
-   if(channelResult.error)throw new Error(await getFunctionErrorMessage(channelResult.error,"تعذر تحميل القنوات."));
-   if(channelResult.data?.error)throw new Error(channelResult.data.error);
-   if(companyResult.error)throw companyResult.error;
-   if(centralResult.error)throw new Error(await getFunctionErrorMessage(centralResult.error,"تعذر قراءة حالة البوت المركزي."));
-   if(centralResult.data?.error)throw new Error(centralResult.data.error);
-   if(delegateResult.error)throw delegateResult.error;
-   if(analyticsResult.error)throw analyticsResult.error;
-   if(integrationResult.error)throw integrationResult.error;
-   if(developerResult.error)throw new Error(await getFunctionErrorMessage(developerResult.error,"تعذر تحميل حسابات المطورين."));
-   if(developerResult.data?.error)throw new Error(developerResult.data.error);
-   setAnalyticsData(analyticsResult.data||null);
-   setChannels(channelResult.data?.channels||[]);
-   setIntegrations(integrationResult.data||[]);
-   setDevelopers(developerResult.data?.developers||[]);
-   setCompanies(companyResult.data||[]);
-   setCentralStatus(centralResult.data||null);
-   setDelegates(delegateResult.data||[]);
-  }catch(e){setError(e instanceof Error?e.message:"تعذر تحميل بيانات لوحة الإدارة.");}
-  finally{setBusy(false);}
+  const failures:string[]=[];
+  const capture=async(label:string,task:Promise<any>,apply:(data:any)=>void)=>{
+   try{
+    const result=await task;
+    if(result?.error)throw result.error;
+    if(result?.data?.error)throw new Error(result.data.error);
+    apply(result?.data);
+   }catch(e){
+    const message=e instanceof Error?e.message:String(e||"تعذر التحميل");
+    failures.push(label+": "+message);
+   }
+  };
+  const tasks:Promise<void>[]=[];
+  if(canChannels)tasks.push(capture("القنوات",supabase.functions.invoke("admin-meta-otp",{body:{action:"list_channels"}}),data=>setChannels(data?.channels||[])));
+  if(canCompanies){
+   tasks.push(capture("الشركات",supabase.rpc("admin_list_tenants"),data=>setCompanies(data||[])));
+   tasks.push(capture("التحليلات العامة",supabase.rpc("admin_platform_analytics",{p_days:analyticsDays}),data=>setAnalyticsData(data||null)));
+   tasks.push(capture("استخدام الشركات والقنوات",supabase.rpc("admin_platform_usage_by_tenant",{p_days:analyticsDays}),data=>setUsageData(data||null)));
+  }
+  if(canIntegrations)tasks.push(capture("حالة Telegram",supabase.functions.invoke("admin-meta-otp",{body:{action:"central_telegram_status"}}),data=>setCentralStatus(data||null)));
+  if(isSuperAdmin){
+   tasks.push(capture("المديرون المفوضون",supabase.rpc("admin_list_platform_delegates"),data=>setDelegates(data||[])));
+   tasks.push(capture("الشراكات",supabase.rpc("admin_list_integration_partners_v2"),data=>setIntegrations(data||[])));
+   tasks.push(capture("حسابات المطورين",supabase.functions.invoke("developer-portal-admin",{body:{action:"list"}}),data=>setDevelopers(data?.developers||[])));
+  }
+  await Promise.all(tasks);
+  if(failures.length)setError(failures.join(" · "));
+  setBusy(false);
  },[supabase,canChannels,canCompanies,canIntegrations,isSuperAdmin,analyticsDays]);
  useEffect(()=>{void load();},[load]);
  useEffect(()=>{if(!nav.some(x=>x.id===section))setSection(nav[0]?.id||"overview");},[nav,section]);
@@ -231,6 +231,19 @@ export function PlatformAdminPanel({supabase,permissions=[],isSuperAdmin=false}:
       {metric("الرسائل",analyticsTotals.messages??"—",(analyticsTotals.inbound_messages??0)+" واردة · "+(analyticsTotals.outbound_messages??0)+" صادرة",Mail)}
       {metric("استخدام الذكاء الاصطناعي",analyticsTotals.ai_events??"—",(analyticsTotals.ai_units??0)+" وحدة استخدام",Activity)}
      </div>
+     <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+      {metric("رسائل الشركات",usageData?.totals?.messages??"—","الواردة والصادرة خلال "+analyticsDays+" يوماً",Mail)}
+      {metric("رسائل العملاء",usageData?.totals?.inbound_messages??"—","إجمالي الرسائل الواردة",MessageCircle)}
+      {metric("الرسائل الصادرة",usageData?.totals?.outbound_messages??"—","إجمالي الرسائل المرسلة",Send)}
+      {metric("مخرجات الذكاء الاصطناعي",usageData?.totals?.ai_outputs??"—","ردود AI المسجلة فعلياً",Activity)}
+     </div>
+     <section className="rounded-3xl border border-slate-200 bg-white p-4 sm:p-5">
+      <div className="mb-4"><h3 className="font-black">استهلاك الرسائل والذكاء الاصطناعي حسب الشركة والقناة</h3><p className="mt-1 text-xs leading-5 text-slate-500">تفصيل للفترة المحددة، مع فصل رسائل العملاء عن الرسائل الصادرة وردود الذكاء الاصطناعي.</p></div>
+      {(usageData?.companies||[]).length?<div className="space-y-4">{usageData.companies.map((company:any)=><article key={company.tenant_id} className="overflow-hidden rounded-2xl border border-slate-100">
+       <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-50 px-3 py-3"><div className="font-black">{company.company_name||"شركة بدون اسم"}</div><div className="flex flex-wrap gap-3 text-[11px] tabular-nums text-slate-600"><span>الكل: <b>{company.messages}</b></span><span>وارد: <b>{company.inbound_messages}</b></span><span>صادر: <b>{company.outbound_messages}</b></span><span className="text-violet-700">AI: <b>{company.ai_outputs}</b></span></div></div>
+       <div className="overflow-x-auto"><table className="w-full min-w-[560px] text-right text-xs"><thead className="text-[10px] text-slate-400"><tr><th className="px-3 py-2">القناة</th><th className="px-3 py-2">إجمالي الرسائل</th><th className="px-3 py-2">واردة</th><th className="px-3 py-2">صادرة</th><th className="px-3 py-2">مخرجات AI</th></tr></thead><tbody>{(company.channels||[]).map((channel:any)=><tr key={channel.platform} className="border-t border-slate-50"><td className="px-3 py-2 font-bold">{channel.platform==="whatsapp"?"WhatsApp":channel.platform==="telegram"?"Telegram":channel.platform==="email"?"البريد الإلكتروني":channel.platform}</td><td className="px-3 py-2 tabular-nums">{channel.messages}</td><td className="px-3 py-2 tabular-nums">{channel.inbound_messages}</td><td className="px-3 py-2 tabular-nums">{channel.outbound_messages}</td><td className="px-3 py-2 font-bold tabular-nums text-violet-700">{channel.ai_outputs}</td></tr>)}</tbody></table></div>
+      </article>)}</div>:<div className="empty">لا توجد شركات أو بيانات رسائل في الفترة المحددة.</div>}
+     </section>
      <div className="grid gap-4 xl:grid-cols-[minmax(0,1.5fr)_minmax(280px,1fr)]">
       <section className="rounded-3xl border border-slate-200 bg-white p-4 sm:p-5"><div className="flex items-center justify-between gap-2"><div><h3 className="font-black">نشاط المنصة اليومي</h3><p className="mt-1 text-xs text-slate-500">المحادثات والرسائل وعمليات الذكاء الاصطناعي خلال {analyticsDays} يوماً</p></div><Activity className="text-emerald-700" size={19}/></div>
        <div className="mt-5 flex h-44 items-end gap-1 overflow-x-auto border-b border-slate-100 pb-2">{analyticsDaily.map((d:any)=><div key={String(d.day)} title={String(d.day)+" · محادثات "+d.conversations+" · رسائل "+d.messages+" · AI "+d.ai_events} className="flex h-full min-w-[7px] flex-1 items-end justify-center gap-px"><span className="w-1/3 rounded-t bg-emerald-500" style={{height:Math.max(2,Number(d.conversations||0)/maxDailyActivity*100)+"%"}}/><span className="w-1/3 rounded-t bg-sky-500" style={{height:Math.max(2,Number(d.messages||0)/maxDailyActivity*100)+"%"}}/><span className="w-1/3 rounded-t bg-violet-500" style={{height:Math.max(2,Number(d.ai_events||0)/maxDailyActivity*100)+"%"}}/></div>)}</div>
