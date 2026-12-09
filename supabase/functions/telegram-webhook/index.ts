@@ -137,6 +137,7 @@ async function handleCommand(
         try {
           const miniUrl = new URL("/telegram-mini", miniAppBase);
           miniUrl.searchParams.set("key", String(miniChannel.telegram_start_key));
+          miniUrl.searchParams.set("bot", String(channel.telegram_bot_mode || "central"));
           const miniUrlValue = miniUrl.toString();
           miniAppButton = { text: "🚀 افتح تجربة الشركة", web_app: { url: miniUrlValue } };
           // Keep a second, persistent entry point in Telegram's chat menu.
@@ -290,6 +291,16 @@ async function processInvoice(
   await sendOutbound(db, channel, "telegram", chatId, reply,
     { ...conversation, last_inbound_at: new Date().toISOString() },
     lead, "automatic", "service", "telegram-invoice-reply:" + providerId);
+}
+
+function queueTelegramAnswer(db: any, channel: any, chatId: string, text: string, conversation: any, lead: any, providerId: string) {
+  const task = answerTelegramCustomer(db, channel, chatId, text, conversation, lead, providerId);
+  const runtime = (globalThis as any).EdgeRuntime;
+  if (typeof runtime?.waitUntil === "function") {
+    runtime.waitUntil(task);
+    return Promise.resolve();
+  }
+  return task;
 }
 
 async function answerTelegramCustomer(
@@ -491,7 +502,8 @@ Deno.serve(async (req: Request) => {
     const channel: any = {
       ...channelState.data, channel_id: channelState.data.id, tenant_id: route.tenant_id,
       platform: "telegram", phone_number_id: null, bot_username: central.bot_username || null,
-      telegram_bot_id: central.bot_id || null, email_address: null, smtp_or_api_key: null,
+      telegram_bot_id: central.bot_id || null, telegram_bot_mode: central.custom_channel_id ? "private" : "central",
+      email_address: null, smtp_or_api_key: null,
       email_webhook_secret: null, waba_id: null, access_token: null, verify_token: null,
       telegram_bot_token: String(central.bot_token), telegram_webhook_secret: String(central.webhook_secret),
       meta_base_cost: 0, per_message_markup_amount: 0, markup_percentage: 0,
@@ -539,7 +551,7 @@ Deno.serve(async (req: Request) => {
         const questions = Array.isArray(channel.telegram_bot_config?.quick_questions) && channel.telegram_bot_config.quick_questions.length ? channel.telegram_bot_config.quick_questions : ["ما الخدمات والمنتجات المتاحة؟", "كيف أحصل على عرض سعر؟", "أريد التحدث مع موظف"];
         const question = String(questions[Number(callbackParts[2])] || "").trim();
         if (question) {
-          await answerTelegramCustomer(db, channel, chatId, question, conversation, lead, providerId + ":quick-question");
+          await queueTelegramAnswer(db, channel, chatId, question, conversation, lead, providerId + ":quick-question");
           return telegramJson({ ok: true, callback: action });
         }
         reply = "اختر سؤالاً من القائمة أو اكتب استفسارك مباشرة.";
@@ -559,7 +571,7 @@ Deno.serve(async (req: Request) => {
           company_contact: "العميل يريد التواصل مع الشركة. استخرج وسائل التواصل الرسمية وأوقات العمل من ملف الشركة وإعدادات البوت، واعرض الروابط المسجلة فقط. إذا كانت وسيلة غير موجودة فلا تخترعها."
         };
         const prompt = prompts[action] || "العميل اختار أحد خيارات الشركة. ساعده باستخدام معلومات الشركة المسجلة.";
-        await answerTelegramCustomer(db, channel, chatId, prompt, conversation, lead, providerId + ":menu:" + action);
+        await queueTelegramAnswer(db, channel, chatId, prompt, conversation, lead, providerId + ":menu:" + action);
         return telegramJson({ ok: true, callback: action, routed_to_ai: true });
       }
     }
@@ -574,7 +586,8 @@ Deno.serve(async (req: Request) => {
     }
 
     if (incomingText && conversation.auto_reply_enabled !== false) {
-      await answerTelegramCustomer(db, channel, chatId, incomingText, conversation, lead, providerId);
+      await queueTelegramAnswer(db, channel, chatId, incomingText, conversation, lead, providerId);
+      return telegramJson({ ok: true, reply_queued: true });
     }
     return telegramJson({ ok: true });
   } catch (error) {
