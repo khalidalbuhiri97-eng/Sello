@@ -29,6 +29,32 @@ Deno.serve(async(req:Request)=>{
  if(tenant.error)return json({error:"Company not found"},404);
 
  try{
+  if(action==="telegram_links"){
+   const channelResult=await db.from("tenant_channels")
+    .select("id,telegram_start_key,telegram_deep_link,telegram_bot_id,telegram_bot_username,telegram_private_deep_link,telegram_private_bot_username,telegram_private_is_active")
+    .eq("tenant_id",tenantId).eq("platform","telegram").maybeSingle();
+   if(channelResult.error)throw channelResult.error;
+   if(!channelResult.data)return json({ok:true,central_deep_link:null,private_deep_link:null});
+   const centralResult=await db.rpc("admin_get_central_telegram_credentials");
+   if(centralResult.error)throw centralResult.error;
+   const central=centralResult.data||{};
+   let startKey=String(channelResult.data.telegram_start_key||"");
+   if(central.bot_username){
+    if(!startKey)startKey="sello_"+tenantId.replace(/-/g,"").slice(0,18);
+    const centralLink="https://t.me/"+String(central.bot_username).replace(/^@/,"")+"?start="+startKey;
+    const update=await db.from("tenant_channels").update({
+     connection_mode:"central",telegram_start_key:startKey,
+     telegram_bot_id:String(central.bot_id||""),telegram_bot_username:String(central.bot_username),
+     telegram_deep_link:centralLink,updated_at:new Date().toISOString()
+    }).eq("id",channelResult.data.id).eq("tenant_id",tenantId);
+    if(update.error)throw update.error;
+    return json({ok:true,central_deep_link:centralLink,private_deep_link:channelResult.data.telegram_private_deep_link||null,
+     private_bot_username:channelResult.data.telegram_private_bot_username||null,private_is_active:!!channelResult.data.telegram_private_is_active});
+   }
+   return json({ok:true,central_deep_link:channelResult.data.telegram_deep_link||null,
+    private_deep_link:channelResult.data.telegram_private_deep_link||null,
+    private_bot_username:channelResult.data.telegram_private_bot_username||null,private_is_active:!!channelResult.data.telegram_private_is_active});
+  }
   if(action==="telegram_sync"){
    const channelResult=await db.from("tenant_channels")
     .select("id,telegram_private_bot_id,telegram_private_bot_username,telegram_private_is_active")
