@@ -237,31 +237,10 @@ export async function answerCustomer(db:any,channel:Channel,platform:string,reci
  try{
   const apiKey=Deno.env.get("GEMINI_API_KEY")||Deno.env.get("GOOGLE_GEMINI_API_KEY")||"";
   if(!apiKey)throw new Error("GEMINI_API_KEY is not configured");
+  // Avoid a model-list network round trip on every customer message.
+  // Use the configured production model first, with a known Flash fallback.
   const configuredModel=(Deno.env.get("GEMINI_TELEGRAM_MODEL")||Deno.env.get("GEMINI_MODEL")||"").trim();
-  // Keep only a model confirmed by successful production logs as the fallback.
-  // Prefer models actually advertised by this API key; never guess model IDs.
-  const preferredModels=["gemini-3.5-flash-lite","gemini-2.5-flash"];
-  let listedModels:string[]=[];
-  try{
-   const modelsResponse=await fetch((API.endsWith("/")?API.slice(0,-1):API)+"?key="+encodeURIComponent(apiKey));
-   if(modelsResponse.ok){
-    const modelsData=await modelsResponse.json().catch(()=>({}));
-    listedModels=(Array.isArray(modelsData.models)?modelsData.models:[])
-     .filter((item:any)=>Array.isArray(item.supportedGenerationMethods)&&item.supportedGenerationMethods.includes("generateContent"))
-     .map((item:any)=>String(item.name||"").replace("models/",""))
-     .filter((name:string)=>/^gemini-.*flash/i.test(name));
-   }else console.warn("Gemini model discovery unavailable",modelsResponse.status);
-  }catch(error){console.warn("Gemini model discovery failed",error instanceof Error?error.message:error);}
-  const validConfigured=configuredModel&&(!listedModels.length||listedModels.includes(configuredModel))
-   ?[configuredModel]:[];
-  const discovered=listedModels.filter((name)=>!/(preview|tts|experimental)/i.test(name));
-  const modelCandidates=Array.from(new Set([
-   ...preferredModels.filter((name)=>discovered.includes(name)),
-   ...validConfigured,
-   ...discovered,
-   ...(!discovered.length?preferredModels:[])
-  ])).slice(0,8);
-  if(!modelCandidates.length)throw new Error("No Gemini model supporting generateContent is available for this API key");
+  const modelCandidates=Array.from(new Set([configuredModel,"gemini-2.5-flash"].filter(Boolean))).slice(0,2);
   const model=modelCandidates[0];
   const historyLimit=platform==="telegram"?8:14;
   const historyResult=await db.from("messages")
@@ -284,30 +263,10 @@ export async function answerCustomer(db:any,channel:Channel,platform:string,reci
   }
   const contents=history.slice(-historyLimit).map(({role,parts}:any)=>({role,parts}));
   const terms=extractKnowledgeTerms(text);
-  let plannedQueries:string[]=[];
-  const isSmallTalk=/^(مرحبا|مرحباً|اهلا|أهلاً|السلام عليكم|وعليكم السلام|شكرا|شكراً|تمام|صباح الخير|مساء الخير|hi|hello|hey|thanks)[!.؟\s]*$/i.test(text.trim());
-  if(!isSmallTalk&&text.trim().length>8){
-   try{
-    const planResponse=await fetch(API+model+":generateContent?key="+encodeURIComponent(apiKey),{
-     method:"POST",headers:{"Content-Type":"application/json"},
-     body:JSON.stringify({
-      systemInstruction:{parts:[{text:`حلل رسالة العميل وسياق آخر المحادثة لاستخراج عبارات بحث قصيرة للعثور على الخدمات أو المنتجات أو الأسعار أو السياسات ذات الصلة في قاعدة بيانات الشركة. استخدم مرادفات عربية وإنجليزية عند الحاجة، ولا تجب على العميل. أعد JSON فقط بالشكل {"queries":["عبارة بحث"]}. بحد أقصى 5 عبارات دقيقة، ولا تضع تحيات أو كلمات عامة.`}]},
-      contents,
-      generationConfig:{temperature:0.1,maxOutputTokens:180,responseMimeType:"application/json"}
-     })
-    });
-    if(planResponse.ok){
-     const planData=await planResponse.json().catch(()=>({}));
-     const rawPlan=String(planData?.candidates?.[0]?.content?.parts?.map((part:any)=>part.text||"").join("")||"");
-     const start=rawPlan.indexOf("{");const end=rawPlan.lastIndexOf("}");
-     if(start>=0&&end>start){
-      const parsed=JSON.parse(rawPlan.slice(start,end+1));
-      if(Array.isArray(parsed.queries))plannedQueries=parsed.queries.map((q:any)=>String(q).trim()).filter(Boolean).slice(0,5);
-     }
-    }else console.warn("Gemini search planning unavailable; using local search terms",planResponse.status);
-   }catch(error){console.warn("Gemini search planning failed; using local search terms",error instanceof Error?error.message:error);}
-  }
-  const queries=Array.from(new Set([text.trim().slice(0,120),...plannedQueries,...terms].filter(Boolean))).slice(0,9);
+  // Keep retrieval local and parallel: a second Gemini planning call adds latency
+  // without improving enough over the user's text plus extracted domain terms.
+  const plannedQueries:string[]=[];
+  const queries=Array.from(new Set([text.trim().slice(0,160),...terms].filter(Boolean))).slice(0,4);
   const lookups=await Promise.all(queries.map(async(query)=>{
    const result=await db.rpc("search_tenant_knowledge",{p_tenant_id:channel.tenant_id,p_query:query,p_limit:8});
    if(result.error){console.error("Tenant knowledge lookup failed",result.error.message);return null;}
