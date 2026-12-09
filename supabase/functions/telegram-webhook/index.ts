@@ -461,6 +461,16 @@ Deno.serve(async (req: Request) => {
         "مرحباً بك في Sello. لبدء المحادثة، افتح رابط Telegram الخاص بالشركة التي تريد التواصل معها.");
       return telegramJson({ ok: true, awaiting_company_link: true });
     }
+    // Persist chat routing for both central deep links and direct company-owned bots.
+    const savedRoute = await db.rpc("telegram_upsert_chat_route", {
+      p_telegram_chat_id: chatId,
+      p_tenant_id: route.tenant_id,
+      p_channel_id: route.channel_id,
+      p_telegram_user_id: String(telegramUser.id || ""),
+      p_telegram_username: telegramUser.username || null,
+      p_telegram_first_name: telegramUser.first_name || null,
+    });
+    if (savedRoute.error) throw savedRoute.error;
     const touchedRoute = await db.rpc("telegram_touch_chat_route", {
       p_telegram_chat_id: chatId,
       p_telegram_user_id: String(telegramUser.id || ""),
