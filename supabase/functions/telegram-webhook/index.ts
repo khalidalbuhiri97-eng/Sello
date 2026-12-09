@@ -369,23 +369,8 @@ Deno.serve(async (req: Request) => {
     }
     if (!activeCredentials?.bot_token || !activeCredentials?.webhook_secret) return telegramJson({ ok: false }, 401);
     const central: any = { ...activeCredentials, custom_channel_id: customChannelId };
-    // Keep callback_query enabled for the welcome-card buttons without dropping queued updates.
-    if (messageText.toLowerCase().startsWith("/start")) {
-      const rawSupabaseUrl = String(Deno.env.get("SUPABASE_URL") || "");
-      const supabaseUrl = rawSupabaseUrl.endsWith("/") ? rawSupabaseUrl.slice(0, -1) : rawSupabaseUrl;
-      if (supabaseUrl) {
-        const registration = await fetch(TELEGRAM_API + "/bot" + central.bot_token + "/setWebhook", {
-          method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            url: supabaseUrl + "/functions/v1/telegram-webhook",
-            secret_token: central.webhook_secret,
-            allowed_updates: ["message", "edited_message", "callback_query"],
-            drop_pending_updates: false,
-          }),
-        });
-        if (!registration.ok) console.warn("Telegram callback update registration failed", registration.status);
-      }
-    }
+    // Webhooks are registered during bot setup. Do not call setWebhook on every /start:
+    // this remote round-trip delayed the welcome message and could overwrite bot-specific setup.
 
     let route: any = null;
     const startMatch = messageText.match(/^\/start(?:@[a-z0-9_]+)?(?:\s+([A-Za-z0-9_-]{1,64}))?/i);
