@@ -120,7 +120,7 @@ Deno.serve(async (req: Request) => {
   }
 
   if (action === "list_channels") {
-   const { data, error } = await db.from("tenant_channels").select("id,tenant_id,platform,display_name,pending_phone,display_phone,phone_number_id,waba_id,avatar_url,channel_bio,email_address,telegram_bot_id,telegram_bot_username,telegram_start_key,telegram_deep_link,telegram_welcome_message,connection_mode,onboarding_status,connection_status,is_active,otp_sent_at,verified_at,admin_notes,created_at,tenants(name,slug)").order("created_at", { ascending: false }).limit(500);
+   const { data, error } = await db.from("tenant_channels").select("id,tenant_id,platform,display_name,pending_phone,display_phone,phone_number_id,waba_id,avatar_url,channel_bio,email_address,telegram_bot_id,telegram_bot_username,telegram_private_bot_id,telegram_private_bot_username,telegram_private_deep_link,telegram_private_is_active,telegram_start_key,telegram_deep_link,telegram_welcome_message,connection_mode,onboarding_status,connection_status,is_active,otp_sent_at,verified_at,admin_notes,created_at,tenants(name,slug)").order("created_at", { ascending: false }).limit(500);
    if (error) throw error;
    return response({ ok: true, channels: data || [] });
   }
@@ -228,16 +228,16 @@ Deno.serve(async (req: Request) => {
     p_webhook_secret: webhookSecret, p_admin_user_id: user.id
    });
    if (saved.error) throw saved.error;
+   const privateDeepLink = "https://t.me/" + me.result.username;
    const updated = await db.from("tenant_channels").update({
-    connection_mode: "private", telegram_bot_id: String(me.result.id),
-    telegram_bot_username: String(me.result.username), telegram_start_key: startKey,
-    telegram_deep_link: "https://t.me/" + me.result.username + "?start=" + startKey,
-    is_active: false, connection_status: "pending", onboarding_status: "draft",
+    connection_mode: "central", telegram_private_bot_id: String(me.result.id),
+    telegram_private_bot_username: String(me.result.username),
+    telegram_private_deep_link: privateDeepLink, telegram_private_is_active: false,
     admin_notes: null, updated_at: new Date().toISOString()
    }).eq("id", channelId).eq("tenant_id", tenantId);
    if (updated.error) throw updated.error;
-   return response({ ok: true, bot_username: me.result.username, deep_link: "https://t.me/" + me.result.username + "?start=" + startKey,
-    message: "تم التحقق من البوت وحفظ توكنه بأمان. فعّله من زر التفعيل بعد الحفظ." });
+   return response({ ok: true, bot_username: me.result.username, deep_link: privateDeepLink,
+    message: "تم التحقق من بوت الشركة وحفظه بشكل مستقل. رابط البوت المركزي لم يتغير؛ فعّل البوت الخاص عند الحاجة." });
   }
 
   if (action === "set_private_telegram_status") {
@@ -245,9 +245,9 @@ Deno.serve(async (req: Request) => {
    const channelId = String(body.channel_id || "");
    const enabled = body.is_active === true;
    if (!tenantId || !channelId) return response({ error: "tenant_id and channel_id are required." }, 400);
-   const channel = await db.from("tenant_channels").select("id,tenant_id,telegram_bot_username,connection_mode")
+   const channel = await db.from("tenant_channels").select("id,tenant_id,telegram_private_bot_username,telegram_private_is_active,connection_mode")
     .eq("id", channelId).eq("tenant_id", tenantId).eq("platform", "telegram").maybeSingle();
-   if (channel.error || !channel.data || channel.data.connection_mode !== "private") {
+   if (channel.error || !channel.data || !channel.data.telegram_private_bot_username) {
     return response({ error: "هذه القناة ليست بوت Telegram خاصاً بالشركة." }, 404);
    }
    const credentials = await db.rpc("admin_get_private_telegram_credentials", {
@@ -267,8 +267,7 @@ Deno.serve(async (req: Request) => {
     const result = await registered.json().catch(() => ({}));
     if (!registered.ok || result?.ok !== true) return response({ error: result?.description || "فشل تسجيل Webhook لبوت الشركة." }, 502);
     const updated = await db.from("tenant_channels").update({
-     is_active: true, connection_status: "connected", onboarding_status: "active",
-     admin_notes: null, updated_at: new Date().toISOString()
+     telegram_private_is_active: true, admin_notes: null, updated_at: new Date().toISOString()
     }).eq("id", channelId).eq("tenant_id", tenantId);
     if (updated.error) throw updated.error;
     return response({ ok: true, is_active: true, message: "تم تفعيل بوت الشركة وربط Webhook بنجاح." });
@@ -277,8 +276,7 @@ Deno.serve(async (req: Request) => {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ drop_pending_updates: false })
    }).catch(() => null);
    const updated = await db.from("tenant_channels").update({
-    is_active: false, connection_status: "disconnected", onboarding_status: "suspended",
-    updated_at: new Date().toISOString()
+    telegram_private_is_active: false, updated_at: new Date().toISOString()
    }).eq("id", channelId).eq("tenant_id", tenantId);
    if (updated.error) throw updated.error;
    return response({ ok: true, is_active: false, message: "تم إيقاف بوت الشركة مع الاحتفاظ بالتوكن للتمكين لاحقاً." });
