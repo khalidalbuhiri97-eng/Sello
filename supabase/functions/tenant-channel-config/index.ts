@@ -120,13 +120,19 @@ Deno.serve(async(req:Request)=>{
     p_telegram_bot_token:token,p_telegram_webhook_secret:webhookSecret
    });
    if(save.error)throw save.error;
+   await db.from("tenant_channels").update({telegram_private_is_active:false,updated_at:new Date().toISOString()})
+    .eq("id",channelResult.data.id).eq("tenant_id",tenantId);
    const webhookUrl=url.replace(/\/$/,"")+"/functions/v1/telegram-webhook";
    const set=await fetch("https://api.telegram.org/bot"+token+"/setWebhook",{
     method:"POST",headers:{"Content-Type":"application/json"},
     body:JSON.stringify({url:webhookUrl,secret_token:webhookSecret,allowed_updates:["message","edited_message","callback_query"],drop_pending_updates:false})
    });
    const setData=await set.json().catch(()=>({}));
-   if(!set.ok||!setData.ok)throw new Error(setData.description||"Telegram rejected webhook registration");
+   if(!set.ok||!setData.ok){
+    await db.from("tenant_channels").update({telegram_private_is_active:false,connection_status:"error",updated_at:new Date().toISOString()})
+     .eq("id",channelResult.data.id).eq("tenant_id",tenantId);
+    throw new Error(setData.description||"Telegram rejected webhook registration");
+   }
    const privateDeepLink="https://t.me/"+me.result.username;
    await db.from("tenant_channels").update({
     telegram_private_bot_id:String(me.result.id),telegram_private_bot_username:String(me.result.username),
