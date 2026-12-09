@@ -236,7 +236,7 @@ Deno.serve(async (req: Request) => {
    if (credentials.error || !credentials.data?.bot_token || !credentials.data?.webhook_secret) {
     return response({ error: "احفظ توكن البوت أولاً قبل تفعيله." }, 409);
    }
-   const supabaseUrl = String(Deno.env.get("SUPABASE_URL") || "").replace(/\\/$/, "");
+   const supabaseUrl = String(Deno.env.get("SUPABASE_URL") || "").replace(/\/$/, "");
    const webhookUrl = supabaseUrl + "/functions/v1/telegram-webhook";
    if (enabled) {
     const registered = await fetch("https://api.telegram.org/bot" + credentials.data.bot_token + "/setWebhook", {
