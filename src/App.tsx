@@ -174,7 +174,7 @@ function DashboardApp() {
       setIsPersonalAccount(false);
       let {data:personalProfile,error:personalProfileError}=await supabase.from('personal_assistant_profiles').select('user_id').eq('user_id',session.user.id).maybeSingle();
       if(personalProfileError)throw personalProfileError;
-      if(!personalProfile && session.user.user_metadata?.account_type==='personal'){
+      if(!personalProfile && (session.user.app_metadata?.account_type==='personal'||session.user.user_metadata?.account_type==='personal')){
         const {error:createPersonalError}=await supabase.from('personal_assistant_profiles').insert({user_id:session.user.id,display_name:String(session.user.user_metadata?.full_name||'')});
         if(createPersonalError)throw createPersonalError;
         personalProfile={user_id:session.user.id} as any;
