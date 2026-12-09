@@ -156,7 +156,7 @@ export function PlatformAdminPanel({supabase,permissions=[],isSuperAdmin=false}:
 
  const editCompany=async(id:string)=>{
   setBusy(true);setError("");setNotice("");
-  try{const {data,error}=await supabase.rpc("admin_get_tenant_admin_details",{p_tenant_id:id});if(error)throw error;if(!data)throw new Error("تعذر تحميل بيانات الشركة.");setCompanyDraft(data);setEditingCompanyId(id);}
+  try{const {data,error}=await supabase.rpc("admin_get_tenant_admin_details",{p_tenant_id:id});if(error)throw error;if(!data)throw new Error("تعذر تحميل بيانات الشركة.");setCompanyDraft({...data,logo_url:data.logo_url||data.brand_logo_url||""});setEditingCompanyId(id);}
   catch(e){setError(e instanceof Error?e.message:"تعذر تحميل بيانات الشركة.");}
   finally{setBusy(false);}
  };
@@ -169,7 +169,7 @@ export function PlatformAdminPanel({supabase,permissions=[],isSuperAdmin=false}:
     custom_reply_instructions:companyDraft.custom_reply_instructions||"",owner_phone:companyDraft.owner_phone||"",
     welcome_message:companyDraft.welcome_message||"",assistant_name:companyDraft.assistant_name||"",
     brand_primary_color:companyDraft.brand_primary_color,brand_background_color:companyDraft.brand_background_color,
-    logo_url:companyDraft.logo_url||"",bot_display_name:companyDraft.bot_display_name||"",bot_agent_name:companyDraft.bot_agent_name||"",
+    logo_url:companyDraft.logo_url||"",brand_logo_url:companyDraft.logo_url||"",bot_display_name:companyDraft.bot_display_name||"",bot_agent_name:companyDraft.bot_agent_name||"",
     bot_role:companyDraft.bot_role||"",brand_voice:companyDraft.brand_voice||""};
    const {error}=await supabase.rpc("admin_update_tenant",{p_tenant_id:editingCompanyId,p_patch:patch});if(error)throw error;
    setNotice("تم تحديث بيانات الشركة بنجاح.");setEditingCompanyId(null);setCompanyDraft({});await load();
