@@ -352,7 +352,7 @@ Deno.serve(async (req: Request) => {
       const custom = Array.isArray(customResult.data) ? customResult.data[0] : customResult.data;
       if (custom?.telegram_bot_token) {
         const state = await db.from("tenant_channels")
-          .select("id,tenant_id,telegram_bot_id,telegram_bot_username,is_active,connection_mode")
+          .select("id,tenant_id,telegram_private_bot_id,telegram_private_bot_username,is_active,connection_mode")
           .eq("id", custom.channel_id).eq("tenant_id", custom.tenant_id)
           .eq("telegram_private_is_active", true).eq("is_active", true).maybeSingle();
         if (state.error) throw state.error;
@@ -360,8 +360,8 @@ Deno.serve(async (req: Request) => {
           activeCredentials = {
             bot_token: custom.telegram_bot_token,
             webhook_secret: custom.telegram_webhook_secret,
-            bot_id: state.data.telegram_bot_id,
-            bot_username: state.data.telegram_bot_username,
+            bot_id: state.data.telegram_private_bot_id,
+            bot_username: state.data.telegram_private_bot_username,
           };
           customChannelId = state.data.id;
         }
@@ -423,6 +423,7 @@ Deno.serve(async (req: Request) => {
           p_telegram_user_id: String(telegramUser.id || ""),
           p_telegram_username: telegramUser.username || null,
           p_telegram_first_name: telegramUser.first_name || null,
+          p_telegram_bot_id: String(central.bot_id || ""),
         });
         if (savedRoute.error) throw savedRoute.error;
         route = { tenant_id: target.data.tenant_id, channel_id: target.data.id };
@@ -440,6 +441,7 @@ Deno.serve(async (req: Request) => {
     } else {
       const existingRoute = await db.rpc("telegram_get_chat_route", {
         p_telegram_chat_id: chatId,
+        p_telegram_bot_id: String(central.bot_id || ""),
       });
       if (existingRoute.error) throw existingRoute.error;
       route = Array.isArray(existingRoute.data) ? existingRoute.data[0] || null : existingRoute.data;
@@ -473,6 +475,7 @@ Deno.serve(async (req: Request) => {
     if (savedRoute.error) throw savedRoute.error;
     const touchedRoute = await db.rpc("telegram_touch_chat_route", {
       p_telegram_chat_id: chatId,
+      p_telegram_bot_id: String(central.bot_id || ""),
       p_telegram_user_id: String(telegramUser.id || ""),
       p_telegram_username: telegramUser.username || null,
       p_telegram_first_name: telegramUser.first_name || null,
