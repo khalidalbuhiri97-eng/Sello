@@ -24,6 +24,7 @@ export function TenantChannelsHub({supabase,tenantId}:{supabase:any;tenantId:str
  const [hubReady,setHubReady]=useState(false);
  const [telegramMode,setTelegramMode]=useState<"central"|"private">("central");
  const [telegramToken,setTelegramToken]=useState("");
+ const [canManageTelegram,setCanManageTelegram]=useState(false);
  const [emailAddress,setEmailAddress]=useState("");
  const [emailApiKey,setEmailApiKey]=useState("");
  const [emailBusy,setEmailBusy]=useState(false);
@@ -31,10 +32,19 @@ export function TenantChannelsHub({supabase,tenantId}:{supabase:any;tenantId:str
 
  const load=async()=>{
   setLoading(true);
-  const {data,error}=await supabase.from("tenant_channels")
-   .select("id,tenant_id,platform,display_name,avatar_url,telegram_start_key,telegram_deep_link,telegram_bot_username,telegram_welcome_message,connection_status,is_active,email_address,display_phone,connection_mode,created_at")
-   .eq("tenant_id",tenantId).order("created_at",{ascending:true});
+  const [{data,error},{data:userData}]=await Promise.all([
+   supabase.from("tenant_channels")
+    .select("id,tenant_id,platform,display_name,avatar_url,telegram_start_key,telegram_deep_link,telegram_bot_username,telegram_welcome_message,connection_status,is_active,email_address,display_phone,connection_mode,created_at")
+    .eq("tenant_id",tenantId).order("created_at",{ascending:true}),
+   supabase.auth.getUser()
+  ]);
   if(error)setError(error.message);else setChannels(data||[]);
+  const userId=userData?.user?.id;
+  if(userId){
+   const {data:member,error:memberError}=await supabase.from("tenant_members")
+    .select("role").eq("tenant_id",tenantId).eq("user_id",userId).maybeSingle();
+   setCanManageTelegram(!memberError&&["owner","admin","manager"].includes(String(member?.role||"")));
+  }else setCanManageTelegram(false);
   setLoading(false);
  };
  useEffect(()=>{void load();},[tenantId]);
@@ -51,6 +61,7 @@ export function TenantChannelsHub({supabase,tenantId}:{supabase:any;tenantId:str
  const saveTelegram=async(e:React.FormEvent)=>{
   e.preventDefault();setBusy(true);setError("");setNotice("");
   try{
+   if(!canManageTelegram)throw new Error("إدارة قنوات الشركة متاحة لمالك الشركة أو المدير أو المدير المفوض فقط.");
    let finalAvatarUrl=avatarUrl.trim()||null;
    if(logoFile){
     const extension=logoFile.type==="image/png"?"png":logoFile.type==="image/webp"?"webp":"jpg";
@@ -118,16 +129,17 @@ export function TenantChannelsHub({supabase,tenantId}:{supabase:any;tenantId:str
      <div className="flex items-center gap-3 border-b border-slate-100 pb-4"><span className="grid h-9 w-9 place-items-center rounded-xl bg-sky-50 text-sky-700"><Send size={18}/></span><div><h3 className="font-black">هوية قناة Telegram</h3><p className="mt-1 text-xs text-slate-500">خصص الاسم والشعار ورسالة الترحيب التي تمثل شركتك داخل المحادثة</p></div></div>
      <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-3">
       <label className="block text-sm font-bold text-slate-800">طريقة تشغيل بوت Telegram</label>
-      <select className="field" value={telegramMode} onChange={e=>setTelegramMode(e.target.value as "central"|"private")}>
+      <select className="field" value={telegramMode} disabled={!canManageTelegram} onChange={e=>setTelegramMode(e.target.value as "central"|"private")}>
        <option value="central">بوت Sello المركزي — رابط مستقل لشركتي</option>
        <option value="private">بوت خاص بشركتي — توكن من BotFather</option>
       </select>
-      {telegramMode==="private"&&<label className="block text-sm font-semibold text-slate-700">توكن البوت الخاص<input type="password" autoComplete="new-password" dir="ltr" className="field mt-1" value={telegramToken} onChange={e=>setTelegramToken(e.target.value)} placeholder="123456:ABC..."/><span className="mt-1 block text-xs font-normal text-slate-500">يُحفظ في مخزن الأسرار الخاص ولا يظهر مرة أخرى. سيتحقق Sello من البوت ويضبط Webhook تلقائياً.</span></label>}
+      {telegramMode==="private"&&canManageTelegram&&<label className="block text-sm font-semibold text-slate-700">توكن البوت الخاص<input type="password" autoComplete="new-password" dir="ltr" className="field mt-1" value={telegramToken} onChange={e=>setTelegramToken(e.target.value)} placeholder="123456:ABC..."/><span className="mt-1 block text-xs font-normal text-slate-500">يُحفظ في مخزن الأسرار الخاص ولا يظهر مرة أخرى. سيتحقق Sello من البوت ويضبط Webhook تلقائياً.</span></label>}
+      {!canManageTelegram&&<p className="rounded-lg bg-amber-50 p-3 text-xs leading-5 text-amber-800">يمكنك مشاهدة إعدادات القناة ورابطها، لكن إضافة التوكن أو تعديل الربط متاح لمالك الشركة والمدير والمدير المفوض فقط.</p>}
      </div>
      <div><label className="mb-1.5 block text-sm font-semibold text-slate-700">اسم الشركة الظاهر للعميل</label><input className="field" maxLength={100} value={displayName} onChange={e=>setDisplayName(e.target.value)} placeholder="مثال: خدمة عملاء شركة النور"/></div>
      <div><label className="mb-1.5 block text-sm font-semibold text-slate-700">شعار الشركة</label><label className="flex cursor-pointer items-center gap-3 rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4 transition hover:border-sky-400 hover:bg-sky-50"><span className="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-xl bg-white text-sky-700">{logoFile?<ImageIcon size={20}/>:avatarUrl?<img src={avatarUrl} alt="الشعار الحالي" className="h-full w-full object-cover"/>:<Upload size={20}/>}</span><span className="min-w-0 flex-1"><span className="block text-sm font-semibold text-slate-800">{logoFile?logoFile.name:avatarUrl?"تغيير شعار الشركة":"اضغط لرفع شعار الشركة"}</span><span className="mt-1 block text-xs text-slate-500">PNG أو JPG أو WebP — بحد أقصى 2 ميجابايت</span></span><input className="sr-only" type="file" accept="image/png,image/jpeg,image/webp" onChange={e=>{const file=e.target.files?.[0]||null;if(file&&(file.size>2*1024*1024||!["image/png","image/jpeg","image/webp"].includes(file.type))){setError("اختر صورة PNG أو JPG أو WebP بحجم لا يتجاوز 2 ميجابايت.");e.currentTarget.value="";return;}setError("");setLogoFile(file);}}/></label></div>
      <div><label className="mb-1.5 block text-sm font-semibold text-slate-700">رسالة الترحيب</label><textarea className="field min-h-28" maxLength={1200} value={welcome} onChange={e=>setWelcome(e.target.value)} placeholder="مرحباً بك، يسعدنا خدمتك. كيف يمكننا مساعدتك؟"/></div>
-     <button disabled={busy} className="btn-primary w-full sm:w-auto">{busy?"جارٍ الحفظ…":"حفظ هوية القناة"}</button>
+     <button disabled={busy||!canManageTelegram} className="btn-primary w-full sm:w-auto">{busy?"جارٍ الحفظ…":!canManageTelegram?"صلاحية المدير مطلوبة":"حفظ هوية القناة"}</button>
     </form>
     <aside className="space-y-4 rounded-2xl bg-slate-50 p-4">
      <div className="flex items-center justify-between gap-3"><h4 className="font-bold text-slate-800">حالة الاتصال</h4><span className={"rounded-full px-3 py-1 text-xs font-bold "+status(current,platform).className}>{status(current,platform).label}</span></div>
