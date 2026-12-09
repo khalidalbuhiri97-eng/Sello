@@ -66,7 +66,7 @@ Deno.serve(async (req: Request) => {
 
   const requiredPermission =
    action === "list_channels" ? "manage_channels" :
-   action === "central_telegram_status" || action === "configure_central_telegram" || action === "register_central_telegram_webhook" ? "manage_integrations" :
+   action === "central_telegram_status" || action === "configure_central_telegram" || action === "register_central_telegram_webhook" || action === "configure_private_telegram" || action === "set_private_telegram_status" ? "manage_integrations" :
    action === "configure_whatsapp_credentials" || action === "request_otp" || action === "subscribe_waba" || action === "configure_email" ? "manage_channels" : "";
   if (!requiredPermission || !(await hasPlatformPermission(db, user.id, requiredPermission)))
    return response({ error: "صلاحيات المدير المفوض لا تسمح بتنفيذ هذا الإجراء." }, 403);
@@ -181,6 +181,87 @@ Deno.serve(async (req: Request) => {
    const update = await db.from("tenant_channels").update({ email_address: sender, onboarding_status: "active", connection_status: "connected", is_active: true, verified_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq("id", channelId).eq("tenant_id", tenantId);
    if (update.error) throw update.error;
    return response({ ok: true, message: "Email sender credentials saved securely. Confirm the sender domain is verified with Resend." });
+  }
+
+  if (action === "configure_private_telegram") {
+   const tenantId = String(body.tenant_id || "");
+   const channelId = String(body.channel_id || "");
+   const botToken = String(body.bot_token || "").trim();
+   if (!tenantId || !channelId || !/^\\d{5,}:[A-Za-z0-9_-]{20,}$/.test(botToken)) {
+    return response({ error: "أدخل معرف الشركة والقناة وBot Token صحيحاً من BotFather." }, 400);
+   }
+   const channel = await db.from("tenant_channels")
+    .select("id,tenant_id,telegram_start_key")
+    .eq("id", channelId).eq("tenant_id", tenantId).eq("platform", "telegram").maybeSingle();
+   if (channel.error || !channel.data) return response({ error: "قناة Telegram غير موجودة لهذه الشركة." }, 404);
+   const meResponse = await fetch("https://api.telegram.org/bot" + botToken + "/getMe");
+   const me = await meResponse.json().catch(() => ({}));
+   if (!meResponse.ok || !me.ok || !me.result?.id || !me.result?.username) {
+    return response({ error: me.description || "تعذر التحقق من Bot Token لدى Telegram." }, 422);
+   }
+   const random = new Uint8Array(32);
+   crypto.getRandomValues(random);
+   const webhookSecret = Array.from(random).map(v => v.toString(16).padStart(2, "0")).join("");
+   const startKey = channel.data.telegram_start_key || "workspace-" + Array.from(random.slice(0, 8)).map(v => v.toString(16).padStart(2, "0")).join("");
+   const saved = await db.rpc("admin_save_private_telegram_credentials", {
+    p_channel_id: channelId, p_tenant_id: tenantId, p_bot_token: botToken,
+    p_webhook_secret: webhookSecret, p_admin_user_id: user.id
+   });
+   if (saved.error) throw saved.error;
+   const updated = await db.from("tenant_channels").update({
+    connection_mode: "private", telegram_bot_id: String(me.result.id),
+    telegram_bot_username: String(me.result.username), telegram_start_key: startKey,
+    telegram_deep_link: "https://t.me/" + me.result.username + "?start=" + startKey,
+    is_active: false, connection_status: "pending", onboarding_status: "pending_admin_activation",
+    admin_notes: null, updated_at: new Date().toISOString()
+   }).eq("id", channelId).eq("tenant_id", tenantId);
+   if (updated.error) throw updated.error;
+   return response({ ok: true, bot_username: me.result.username, deep_link: "https://t.me/" + me.result.username + "?start=" + startKey,
+    message: "تم التحقق من البوت وحفظ توكنه بأمان. فعّله من زر التفعيل بعد الحفظ." });
+  }
+
+  if (action === "set_private_telegram_status") {
+   const tenantId = String(body.tenant_id || "");
+   const channelId = String(body.channel_id || "");
+   const enabled = body.is_active === true;
+   if (!tenantId || !channelId) return response({ error: "tenant_id and channel_id are required." }, 400);
+   const channel = await db.from("tenant_channels").select("id,tenant_id,telegram_bot_username,connection_mode")
+    .eq("id", channelId).eq("tenant_id", tenantId).eq("platform", "telegram").maybeSingle();
+   if (channel.error || !channel.data || channel.data.connection_mode !== "private") {
+    return response({ error: "هذه القناة ليست بوت Telegram خاصاً بالشركة." }, 404);
+   }
+   const credentials = await db.rpc("admin_get_private_telegram_credentials", {
+    p_channel_id: channelId, p_tenant_id: tenantId, p_admin_user_id: user.id
+   });
+   if (credentials.error || !credentials.data?.bot_token || !credentials.data?.webhook_secret) {
+    return response({ error: "احفظ توكن البوت أولاً قبل تفعيله." }, 409);
+   }
+   const supabaseUrl = String(Deno.env.get("SUPABASE_URL") || "").replace(/\\/$/, "");
+   const webhookUrl = supabaseUrl + "/functions/v1/telegram-webhook";
+   if (enabled) {
+    const registered = await fetch("https://api.telegram.org/bot" + credentials.data.bot_token + "/setWebhook", {
+     method: "POST", headers: { "Content-Type": "application/json" },
+     body: JSON.stringify({ url: webhookUrl, secret_token: credentials.data.webhook_secret,
+      allowed_updates: ["message", "edited_message", "callback_query"], drop_pending_updates: false })
+    });
+    const result = await registered.json().catch(() => ({}));
+    if (!registered.ok || result?.ok !== true) return response({ error: result?.description || "فشل تسجيل Webhook لبوت الشركة." }, 502);
+    const updated = await db.from("tenant_channels").update({
+     is_active: true, connection_status: "connected", onboarding_status: "active",
+     admin_notes: null, updated_at: new Date().toISOString()
+    }).eq("id", channelId).eq("tenant_id", tenantId);
+    if (updated.error) throw updated.error;
+    return response({ ok: true, is_active: true, message: "تم تفعيل بوت الشركة وربط Webhook بنجاح." });
+   }
+   await fetch("https://api.telegram.org/bot" + credentials.data.bot_token + "/deleteWebhook", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ drop_pending_updates: false })
+   }).catch(() => null);
+   const updated = await db.from("tenant_channels").update({
+    is_active: false, connection_status: "disabled", onboarding_status: "disabled",
+    updated_at: new Date().toISOString()
+   }).eq("id", channelId).eq("tenant_id", tenantId);
+   if (updated.error) throw updated.error;
+   return response({ ok: true, is_active: false, message: "تم إيقاف بوت الشركة مع الاحتفاظ بالتوكن للتمكين لاحقاً." });
   }
 
   return response({ error: "Unsupported action." }, 400);
