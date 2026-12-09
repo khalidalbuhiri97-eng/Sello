@@ -106,13 +106,13 @@ Deno.serve(async (req: Request) => {
    const channels = await db.from("tenant_channels").update({
     telegram_bot_id: String(me.result.id), telegram_bot_username: String(me.result.username),
     connection_status: "connected", updated_at: new Date().toISOString()
-   }).eq("platform", "telegram").eq("is_active", true);
+   }).eq("platform", "telegram").eq("connection_mode", "central").eq("is_active", true);
    if (channels.error) throw channels.error;
    return response({ ok: true, bot_username: me.result.username, webhook_url: webhookUrl, message: "تم ربط البوت المركزي وتسجيل Webhook لجميع الشركات." });
   }
 
   if (action === "list_channels") {
-   const { data, error } = await db.from("tenant_channels").select("id,tenant_id,platform,display_name,pending_phone,display_phone,phone_number_id,waba_id,avatar_url,channel_bio,email_address,telegram_bot_id,telegram_bot_username,telegram_start_key,telegram_welcome_message,onboarding_status,connection_status,is_active,otp_sent_at,verified_at,admin_notes,created_at,tenants(name,slug)").order("created_at", { ascending: false }).limit(500);
+   const { data, error } = await db.from("tenant_channels").select("id,tenant_id,platform,display_name,pending_phone,display_phone,phone_number_id,waba_id,avatar_url,channel_bio,email_address,telegram_bot_id,telegram_bot_username,telegram_start_key,telegram_deep_link,telegram_welcome_message,connection_mode,onboarding_status,connection_status,is_active,otp_sent_at,verified_at,admin_notes,created_at,tenants(name,slug)").order("created_at", { ascending: false }).limit(500);
    if (error) throw error;
    return response({ ok: true, channels: data || [] });
   }
