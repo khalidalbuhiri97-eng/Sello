@@ -220,7 +220,7 @@ Deno.serve(async (req: Request) => {
     connection_mode: "private", telegram_bot_id: String(me.result.id),
     telegram_bot_username: String(me.result.username), telegram_start_key: startKey,
     telegram_deep_link: "https://t.me/" + me.result.username + "?start=" + startKey,
-    is_active: false, connection_status: "pending", onboarding_status: "pending_admin_activation",
+    is_active: false, connection_status: "pending", onboarding_status: "draft",
     admin_notes: null, updated_at: new Date().toISOString()
    }).eq("id", channelId).eq("tenant_id", tenantId);
    if (updated.error) throw updated.error;
@@ -265,7 +265,7 @@ Deno.serve(async (req: Request) => {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ drop_pending_updates: false })
    }).catch(() => null);
    const updated = await db.from("tenant_channels").update({
-    is_active: false, connection_status: "disabled", onboarding_status: "disabled",
+    is_active: false, connection_status: "disconnected", onboarding_status: "suspended",
     updated_at: new Date().toISOString()
    }).eq("id", channelId).eq("tenant_id", tenantId);
    if (updated.error) throw updated.error;
