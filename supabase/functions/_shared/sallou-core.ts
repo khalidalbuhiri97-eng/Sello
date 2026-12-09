@@ -332,7 +332,15 @@ export async function answerCustomer(db:any,channel:Channel,platform:string,reci
    currency_code:row.currency_code||tenant.currency_code||"USD",
    is_available:row.is_available===true||String(row.availability||"").toLowerCase()==="available",
    availability:row.availability||null,keywords:Array.isArray(row.keywords)?row.keywords:[],
-   custom_attributes:safePublicAttributes(row.custom_attributes||{})
+   custom_attributes:safePublicAttributes(row.custom_attributes||{}),
+   document_knowledge:{
+    summary:String(row.metadata?.pdf_summary||row.metadata?.summary||"").slice(0,5000),
+    extracted_text:String(row.metadata?.pdf_extracted_text||row.metadata?.extracted_text||"").slice(0,16000),
+    products:safePublicAttributes(row.metadata?.pdf_products||null),
+    services:safePublicAttributes(row.metadata?.pdf_services||null),
+    prices:safePublicAttributes(row.metadata?.pdf_prices||null),
+    conditions:safePublicAttributes(row.metadata?.pdf_conditions||null)
+   }
   }));
   const publicTrainingDocs=(rows:any[])=>(rows||[]).filter((row:any)=>row?.metadata?.customer_visible!==false&&row?.metadata?.visibility!=="internal")
    .map((row:any)=>({title:row.title||"",document_type:row.document_type||"text",content:String(row.content||"").slice(0,14000),
@@ -399,7 +407,11 @@ export async function answerCustomer(db:any,channel:Channel,platform:string,reci
    payment_terms:tenant.payment_terms||null,delivery_terms:tenant.delivery_terms||null,
    tone:tenant.tone||tenant.reply_style,assistant_name:tenant.bot_agent_name||tenant.assistant_name
   }:{
-   name:tenant.name,industry:tenant.industry,tone:tenant.tone,reply_style:tenant.reply_style,
+   name:tenant.name,legal_name:tenant.legal_name||null,commercial_registration_number:tenant.commercial_registration_number||null,
+   tax_registration_number:tenant.tax_registration_number||null,country:tenant.country||null,city:tenant.city||null,
+   business_address:tenant.business_address||null,public_phone:tenant.public_phone||null,public_email:tenant.public_email||null,
+   website_url:tenant.website_url||null,business_description:tenant.business_description||null,business_hours:tenant.business_hours||null,
+   industry:tenant.industry,tone:tenant.tone,reply_style:tenant.reply_style,
    sales_persona:tenant.sales_persona,payment_terms:tenant.payment_terms,delivery_terms:tenant.delivery_terms,
    currency_code:tenant.currency_code,max_discount_percent:Number(tenant.max_discount_percent||0),default_tax_percent:Number(tenant.default_tax_percent||0),
    owner_phone:tenant.owner_phone,custom_reply_instructions:tenant.custom_reply_instructions,assistant_name:tenant.bot_agent_name||tenant.assistant_name,bot_display_name:tenant.bot_display_name,bot_role:tenant.bot_role,welcome_message:tenant.welcome_message,brand_primary_color:tenant.theme_color||tenant.brand_primary_color,brand_background_color:tenant.brand_background_color,brand_voice_instructions:tenant.brand_voice||tenant.brand_voice_instructions,brand_icon:tenant.brand_icon,
