@@ -150,11 +150,11 @@ function DashboardApp() {
     const key='sello:last-tab:'+authenticatedUserId;
     if(tabRestoredForUser.current!==authenticatedUserId){
       tabRestoredForUser.current=authenticatedUserId;
-      const saved=localStorage.getItem(key) as Tab|null;
+      const saved=sessionStorage.getItem(key) as Tab|null;
       const allowed:Tab[]=['overview','conversations','whatsapp','telegram','bot-customize','channels','catalog','leads','settings','billing','invoices','quotes','knowledge','team','platform-admin','integrations','privacy','terms','data-deletion'];
       if(saved&&allowed.includes(saved)&&saved!==tab){setTab(saved);return;}
     }
-    localStorage.setItem(key,tab);
+    sessionStorage.setItem(key,tab);
   },[authenticatedUserId,tab]);
 
   useEffect(()=>{
