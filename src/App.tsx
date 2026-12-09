@@ -19,6 +19,7 @@ import { CompanyIdentityPanel } from './components/CompanyIdentityPanel';
 import { TelegramBotStudio } from './components/TelegramBotStudio';
 import { TelegramMiniApp } from './components/TelegramMiniApp';
 import { LegalPage } from './components/LegalPages';
+import { PersonalAssistantWorkspace } from './components/PersonalAssistantWorkspace';
 
 type Tenant = { id:string; name:string; slug:string; currency_code:string; max_discount_percent:number; reply_style:string; custom_reply_instructions:string|null; is_active:boolean; industry?:string; tone?:string; payment_terms?:string; delivery_terms?:string; default_tax_percent?:number };
 type Product = { id:string; tenant_id:string; name:string; sku:string|null; description:string|null; item_type:string; unit:string; unit_price:number; currency_code:string; is_available:boolean };
@@ -35,12 +36,13 @@ const slugify = (s:string) => s.toLowerCase().normalize('NFKD').replace(/[\u0300
 
 function AuthScreen() {
   const [mode,setMode]=useState<'signin'|'signup'|'reset'>('signin');
+  const [accountType,setAccountType]=useState<'company'|'personal'>('company');
   const [email,setEmail]=useState(''); const [password,setPassword]=useState('');
   const [name,setName]=useState(''); const [busy,setBusy]=useState(false); const [notice,setNotice]=useState('');
   const submit=async(e:React.FormEvent)=>{e.preventDefault(); if(!supabase)return; setBusy(true);setNotice('');
     try {
       if(mode==='signup'){
-        const {data,error}=await supabase.auth.signUp({email,password,options:{data:{full_name:name}}});
+        const {data,error}=await supabase.auth.signUp({email,password,options:{data:{full_name:name,account_type:accountType}}});
         if(error)throw error;
         setNotice(data.session?'تم إنشاء الحساب.':'تم إنشاء الحساب. تحقق من بريدك الإلكتروني لتأكيده ثم سجّل الدخول.');
       } else if(mode==='signin'){
@@ -56,9 +58,9 @@ function AuthScreen() {
       <div className="flex items-center justify-center mb-8"><img src="/sello-brand.svg" alt="Sello — منصة المبيعات الذكية" className="w-40 h-40 object-contain" /></div>
       <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-7">
         <h1 className="text-2xl font-bold text-slate-900">{mode==='signin'?'مرحباً بعودتك':mode==='signup'?'أنشئ حسابك':'استعادة كلمة المرور'}</h1>
-        <p className="text-sm text-slate-500 mt-2">{mode==='signin'?'سجّل الدخول لإدارة مبيعاتك وعملائك.':mode==='signup'?'ابدأ مساحة عملك وأضف فريقك ومنتجاتك.':'أدخل بريدك لإرسال رابط إعادة التعيين.'}</p>
+        <p className="text-sm text-slate-500 mt-2">{mode==='signin'?'سجّل الدخول إلى حسابك في Sello.':mode==='signup'?'اختر نوع الحساب المناسب لك للبدء.':'أدخل بريدك لإرسال رابط إعادة التعيين.'}</p>
         <form onSubmit={submit} className="mt-6 space-y-4">
-          {mode==='signup'&&<div><label className="text-sm font-semibold">الاسم الكامل</label><input required value={name} onChange={e=>setName(e.target.value)} className="field mt-1" placeholder="اسمك"/></div>}
+          {mode==='signup'&&<><div><label className="text-sm font-semibold">الاسم الكامل</label><input required value={name} onChange={e=>setName(e.target.value)} className="field mt-1" placeholder="اسمك"/></div><div className="grid grid-cols-2 gap-3"><button type="button" onClick={()=>setAccountType('company')} className={'rounded-2xl border p-4 text-right '+(accountType==='company'?'border-emerald-500 bg-emerald-50':'border-slate-200')}><Building2 className="mb-2 text-emerald-700"/><span className="block font-bold">نظام الشركات</span><span className="text-xs text-slate-500">خدمة العملاء والمبيعات والفِرق</span></button><button type="button" onClick={()=>setAccountType('personal')} className={'rounded-2xl border p-4 text-right '+(accountType==='personal'?'border-blue-500 bg-blue-50':'border-slate-200')}><Bot className="mb-2 text-blue-700"/><span className="block font-bold">مساعد شخصي</span><span className="text-xs text-slate-500">مساعد ذكي خاص بك</span></button></div></>}
           <div><label className="text-sm font-semibold">البريد الإلكتروني</label><input required type="email" value={email} onChange={e=>setEmail(e.target.value)} className="field mt-1" placeholder="name@company.com" dir="ltr"/></div>
           {mode!=='reset'&&<div><label className="text-sm font-semibold">كلمة المرور</label><input required minLength={8} type="password" value={password} onChange={e=>setPassword(e.target.value)} className="field mt-1" placeholder="8 أحرف على الأقل" dir="ltr"/></div>}
           {notice&&<div className="rounded-xl bg-emerald-50 text-emerald-800 text-sm p-3">{notice}</div>}
@@ -82,7 +84,7 @@ function Onboarding({onCreated}:{onCreated:()=>void}) {
 
 function DashboardApp() {
   const [session,setSession]=useState<any>(null);const [authLoading,setAuthLoading]=useState(true);
-  const [tenant,setTenant]=useState<Tenant|null>(null);const [tenantRole,setTenantRole]=useState<string|null>(null);const [tenantLoading,setTenantLoading]=useState(true);
+  const [tenant,setTenant]=useState<Tenant|null>(null);const [tenantRole,setTenantRole]=useState<string|null>(null);const [tenantLoading,setTenantLoading]=useState(true);const [isPersonalAccount,setIsPersonalAccount]=useState(false);
   const [tab,setTab]=useState<Tab>('overview');const tabRestoredForUser=useRef<string|null>(null);const [mobileMoreOpen,setMobileMoreOpen]=useState(false);const [sidebarCollapsed,setSidebarCollapsed]=useState(()=>localStorage.getItem('sello-sidebar-collapsed')==='true');const [isPlatformAdmin,setIsPlatformAdmin]=useState(false);const [isSuperAdmin,setIsSuperAdmin]=useState(false);const [platformPermissions,setPlatformPermissions]=useState<string[]>([]);const [language,setLanguage]=useState<'ar'|'en'>('ar');
   const [products,setProducts]=useState<Product[]>([]);const [leads,setLeads]=useState<Lead[]>([]);const [conversations,setConversations]=useState<Conversation[]>([]);
   const [plans,setPlans]=useState<Plan[]>([]);const [subscription,setSubscription]=useState<any>(null);
@@ -132,7 +134,16 @@ function DashboardApp() {
       setIsSuperAdmin(rootAdmin);
       setPlatformPermissions(!permissionError&&Array.isArray(permissionList)?permissionList:[]);
       setIsPlatformAdmin(platformAdmin);
-      if(platformAdmin){setTenant(null);setTenantRole(null);return;}
+      if(platformAdmin){setTenant(null);setTenantRole(null);setIsPersonalAccount(false);return;}
+      setIsPersonalAccount(false);
+      let {data:personalProfile,error:personalProfileError}=await supabase.from('personal_assistant_profiles').select('user_id').eq('user_id',session.user.id).maybeSingle();
+      if(personalProfileError)throw personalProfileError;
+      if(!personalProfile && session.user.user_metadata?.account_type==='personal'){
+        const {error:createPersonalError}=await supabase.from('personal_assistant_profiles').insert({user_id:session.user.id,display_name:String(session.user.user_metadata?.full_name||'')});
+        if(createPersonalError)throw createPersonalError;
+        personalProfile={user_id:session.user.id} as any;
+      }
+      if(personalProfile){setIsPersonalAccount(true);setTenant(null);setTenantRole(null);return;}
       const {data:members,error}=await supabase.from('tenant_members').select('tenant_id,role').eq('user_id',session.user.id).order('created_at',{ascending:true});
       if(error)throw error;
       if(!members?.length){setTenant(null);setTenantRole(null);return;}
@@ -285,7 +296,8 @@ function DashboardApp() {
     </header>
     <main className="mx-auto w-full max-w-[1800px] px-3 py-4 sm:px-6 sm:py-6"><PlatformAdminPanel supabase={supabase!} permissions={platformPermissions} isSuperAdmin={isSuperAdmin}/></main>
   </div>;
-  if(!tenant)return <Onboarding onCreated={loadTenant}/>;
+  if(isPersonalAccount)return <PersonalAssistantWorkspace supabase={supabase!} userId={session.user.id} email={session.user.email} onSignOut={signOut}/>;
+  if(!tenant)return <Onboarding onCreated={loadTenant}/>
   const title=nav.find(n=>n.id===tab)?.[isAr?'label':'en'];
   const Stat=({label,value,icon:Icon,sub}:{label:string;value:string|number;icon:any;sub:string})=><div className="bg-white rounded-2xl border border-slate-200 p-5"><div className="flex items-center justify-between"><span className="text-sm text-slate-500">{label}</span><span className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 grid place-items-center"><Icon size={19}/></span></div><div className="text-2xl font-black mt-3 tabular-nums">{value}</div><div className="text-xs text-slate-400 mt-1">{sub}</div></div>;
   return <div className="h-[100dvh] overflow-hidden bg-[#f6f8f7] text-slate-900 flex" dir={isAr?'rtl':'ltr'}>
