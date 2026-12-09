@@ -25,6 +25,7 @@ export function TenantChannelsHub({supabase,tenantId}:{supabase:any;tenantId:str
  const [telegramMode,setTelegramMode]=useState<"central"|"private">("central");
  const [telegramToken,setTelegramToken]=useState("");
  const [canManageTelegram,setCanManageTelegram]=useState(false);
+ const [telegramSyncBusy,setTelegramSyncBusy]=useState(false);
  const [emailAddress,setEmailAddress]=useState("");
  const [emailApiKey,setEmailApiKey]=useState("");
  const [emailBusy,setEmailBusy]=useState(false);
@@ -97,6 +98,18 @@ export function TenantChannelsHub({supabase,tenantId}:{supabase:any;tenantId:str
   }catch(e){setError(e instanceof Error?e.message:"تعذر حفظ إعدادات Telegram.");}
   finally{setBusy(false);}
  };
+ const syncTelegram=async()=>{
+  if(!canManageTelegram||current?.connection_mode!=="private")return;
+  setTelegramSyncBusy(true);setError("");setNotice("");
+  try{
+   const {data,error}=await supabase.functions.invoke("tenant-channel-config",{body:{action:"telegram_sync",tenant_id:tenantId}});
+   if(error)throw error;
+   if(data?.error)throw new Error(data.error);
+   await load();
+   setNotice(data?.message||"تمت مزامنة البوت وإعادة تسجيل Webhook.");
+  }catch(e){setError(e instanceof Error?e.message:"تعذرت مزامنة البوت الخاص.");}
+  finally{setTelegramSyncBusy(false);}
+ };
  const copyLink=async()=>{
   if(!telegramUrl)return;
   try{await navigator.clipboard.writeText(telegramUrl);setNotice("تم نسخ رابط الشركة.");}
@@ -145,7 +158,8 @@ export function TenantChannelsHub({supabase,tenantId}:{supabase:any;tenantId:str
      <div className="flex items-center justify-between gap-3"><h4 className="font-bold text-slate-800">حالة الاتصال</h4><span className={"rounded-full px-3 py-1 text-xs font-bold "+status(current,platform).className}>{status(current,platform).label}</span></div>
      <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-3"><div className="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-xl bg-sky-50 text-sky-700">{avatarUrl?<img src={avatarUrl} alt="شعار الشركة" className="h-full w-full object-cover"/>:<Send size={19}/>}</div><div className="min-w-0"><div className="truncate text-sm font-bold">{displayName||"اسم شركتك"}</div><div className="mt-1 text-xs text-slate-400">@{String(current?.telegram_bot_username||"Sello bot").replace(/^@/,"")}</div></div></div>
      <div className="rounded-xl border border-slate-200 bg-white p-3"><div className="text-sm font-bold">رابط الشركة</div>{telegramUrl?<><p className="mt-1 text-xs leading-5 text-slate-500">شارك الرابط مع العملاء لفتح البوت وتوجيه المحادثة إلى صندوق شركتك</p><code dir="ltr" className="mt-3 block break-all rounded-lg bg-slate-50 p-3 text-[11px] text-slate-700">{telegramUrl}</code><button type="button" onClick={()=>void copyLink()} className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-semibold text-slate-700"><Copy size={15}/>نسخ رابط الشركة</button></>:<p className="mt-2 text-xs leading-5 text-amber-700">سيظهر الرابط بعد تفعيل البوت المركزي وربط القناة من مدير المنصة</p>}</div>
-     <p className="text-xs leading-5 text-slate-500">{telegramMode==="private"?"هذا البوت مملوك لشركتك، وتصل رسائله مباشرة إلى صندوق محادثات Sello.":"تظهر هوية Sello المركزية للمرسل، مع رابط وهوية محادثة مستقلة لشركتك."}</p>
+     {current?.connection_mode==="private"&&canManageTelegram&&<button type="button" onClick={()=>void syncTelegram()} disabled={telegramSyncBusy||busy} className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-sky-200 bg-white px-3 py-2.5 text-sm font-semibold text-sky-800 disabled:opacity-50"><RefreshCw size={15} className={telegramSyncBusy?"animate-spin":""}/>{telegramSyncBusy?"جارٍ التحقق وإعادة المزامنة…":"إعادة مزامنة البوت والتحقق من Webhook"}</button>}
+     <p className="text-xs leading-5 text-slate-500">{telegramMode==="private"?"هذا البوت مملوك لشركتك، وتصل رسائله مباشرة إلى صندوق محادثات Sello. يمكنك إعادة مزامنته دون إدخال التوكن مرة أخرى.":"تظهر هوية Sello المركزية للمرسل، مع رابط وهوية محادثة مستقلة لشركتك."}</p>
     </aside>
    </div>
   </section>}
