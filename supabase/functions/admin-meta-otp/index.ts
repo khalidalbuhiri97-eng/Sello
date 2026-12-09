@@ -195,7 +195,7 @@ Deno.serve(async (req: Request) => {
    const tenantId = String(body.tenant_id || "");
    const channelId = String(body.channel_id || "");
    const botToken = String(body.bot_token || "").trim();
-   if (!tenantId || !channelId || !/^\\d{5,}:[A-Za-z0-9_-]{20,}$/.test(botToken)) {
+   if (!tenantId || !channelId || !/^\d{5,}:[A-Za-z0-9_-]{20,}$/.test(botToken)) {
     return response({ error: "أدخل معرف الشركة والقناة وBot Token صحيحاً من BotFather." }, 400);
    }
    const channel = await db.from("tenant_channels")
