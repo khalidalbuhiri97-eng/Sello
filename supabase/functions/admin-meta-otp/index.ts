@@ -222,7 +222,6 @@ Deno.serve(async (req: Request) => {
    const random = new Uint8Array(32);
    crypto.getRandomValues(random);
    const webhookSecret = Array.from(random).map(v => v.toString(16).padStart(2, "0")).join("");
-   const startKey = channel.data.telegram_start_key || "workspace-" + Array.from(random.slice(0, 8)).map(v => v.toString(16).padStart(2, "0")).join("");
    const saved = await db.rpc("admin_save_private_telegram_credentials", {
     p_channel_id: channelId, p_tenant_id: tenantId, p_bot_token: botToken,
     p_webhook_secret: webhookSecret, p_admin_user_id: user.id
