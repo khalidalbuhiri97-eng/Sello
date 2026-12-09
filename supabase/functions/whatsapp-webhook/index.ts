@@ -183,7 +183,7 @@ Deno.serve(async(req)=>{
      try{await answerCustomer(db,channel,"whatsapp",external,body,{...conversation,last_inbound_at:new Date().toISOString()},lead,providerId);}
      catch(e){
       console.error("WhatsApp AI reply failed; escalating to team",e);
-      try{await sendOutbound(db,channel,"whatsapp",external,"أبغى أتأكد أني أعطيك إجابة دقيقة 🌷 واجهتني مشكلة مؤقتة أثناء تجهيز الرد. أرسل لي سؤالك مرة ثانية بعد لحظة، والذكاء الاصطناعي وفريق الشركة يقدرون يتابعون معك في نفس المحادثة.",{...conversation,last_inbound_at:new Date().toISOString()},lead,"automatic","service","ai-fallback:"+providerId);}
+      try{await sendOutbound(db,channel,"whatsapp",external,"وصلني سؤالك 🌷 وأحرص أن أعطيك معلومة دقيقة من بيانات الشركة. وضّح لي النقطة التي تهمك أكثر، وسأساعدك بالمعلومات المتاحة، وفريق الشركة يستطيع متابعة التفاصيل معك هنا.",{...conversation,last_inbound_at:new Date().toISOString()},lead,"automatic","service","ai-fallback:"+providerId);}
       catch(sendError){console.error("Could not send WhatsApp AI fallback",sendError);}
      }
     }
