@@ -505,7 +505,7 @@ Deno.serve(async (req: Request) => {
     const command = commandOf(message);
     const from = callbackQuery?.from || message.from || {};
     const externalId = String(from.id || chatId);
-    const providerId = callbackQuery ? "callback:" + String(callbackQuery.id || payload.update_id || "") : chatId + ":" + String(message.message_id || payload.update_id || "");
+    const providerId = String(central.bot_id || "unknown") + ":" + (callbackQuery ? "callback:" + String(callbackQuery.id || payload.update_id || "") : chatId + ":" + String(message.message_id || payload.update_id || ""));
     const incomingText = messageText;
     const displayName = [from.first_name, from.last_name].filter(Boolean).join(" ") || null;
 
