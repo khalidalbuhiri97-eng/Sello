@@ -354,7 +354,7 @@ Deno.serve(async (req: Request) => {
         const state = await db.from("tenant_channels")
           .select("id,tenant_id,telegram_bot_id,telegram_bot_username,is_active,connection_mode")
           .eq("id", custom.channel_id).eq("tenant_id", custom.tenant_id)
-          .eq("connection_mode", "private").eq("is_active", true).maybeSingle();
+          .eq("telegram_private_is_active", true).eq("is_active", true).maybeSingle();
         if (state.error) throw state.error;
         if (state.data) {
           activeCredentials = {
