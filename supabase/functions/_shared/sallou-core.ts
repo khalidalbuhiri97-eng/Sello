@@ -239,8 +239,17 @@ export async function answerCustomer(db:any,channel:Channel,platform:string,reci
   if(!apiKey)throw new Error("GEMINI_API_KEY is not configured");
   // Avoid a model-list network round trip on every customer message.
   // Use the configured production model first, with a known Flash fallback.
-  const configuredModel=(Deno.env.get("GEMINI_TELEGRAM_MODEL")||Deno.env.get("GEMINI_MODEL")||"").trim();
-  const modelCandidates=Array.from(new Set([configuredModel,"gemini-2.5-flash"].filter(Boolean))).slice(0,2);
+  // Telegram may have a dedicated model setting; never let it override other channels.
+  // gemini-2.5-flash is no longer available to new API users, so keep current Flash
+  // models in the fallback chain even when an old model is configured.
+  const configuredModel=(platform==="telegram"
+    ? (Deno.env.get("GEMINI_TELEGRAM_MODEL")||Deno.env.get("GEMINI_MODEL")||"")
+    : (Deno.env.get("GEMINI_MODEL")||"")).trim();
+  const modelCandidates=Array.from(new Set([
+    configuredModel,
+    "gemini-3.5-flash-lite",
+    "gemini-3.5-flash",
+  ].filter(Boolean))).slice(0,3);
   const model=modelCandidates[0];
   const historyLimit=platform==="telegram"?8:14;
   const historyResult=await db.from("messages")
