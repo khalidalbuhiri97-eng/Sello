@@ -403,14 +403,14 @@ Deno.serve(async (req: Request) => {
     } else if (startKey) {
       let target = await db.from("tenant_channels")
         .select("id,tenant_id,display_name,avatar_url,is_active,connection_status,telegram_start_key,telegram_welcome_message,telegram_bot_username")
-        .eq("platform", "telegram").eq("telegram_start_key", startKey).eq("is_active", true).maybeSingle();
+        .eq("platform", "telegram").eq("connection_mode", "central").eq("telegram_start_key", startKey).eq("is_active", true).maybeSingle();
       if (target.error) throw target.error;
       if (!target.data) {
         const alias = startKey.replace(/^workspace-/i, "");
         const aliasTenant = await db.from("tenants").select("id").eq("telegram_store_code", alias).maybeSingle();
         if (aliasTenant.error) throw aliasTenant.error;
         if (aliasTenant.data?.id) {
-          const aliasChannel = await db.from("tenant_channels").select("id,tenant_id,display_name,avatar_url,is_active,connection_status,telegram_start_key,telegram_welcome_message,telegram_bot_username").eq("tenant_id", aliasTenant.data.id).eq("platform", "telegram").eq("is_active", true).maybeSingle();
+          const aliasChannel = await db.from("tenant_channels").select("id,tenant_id,display_name,avatar_url,is_active,connection_status,telegram_start_key,telegram_welcome_message,telegram_bot_username").eq("tenant_id", aliasTenant.data.id).eq("platform", "telegram").eq("connection_mode", "central").eq("is_active", true).maybeSingle();
           if (aliasChannel.error) throw aliasChannel.error;
           target = { ...target, data: aliasChannel.data };
         }
