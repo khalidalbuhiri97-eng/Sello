@@ -41,6 +41,7 @@ export function PlatformAdminPanel({supabase,permissions=[],isSuperAdmin=false}:
  const [delegatePermissions,setDelegatePermissions]=useState<string[]>(["view_companies"]);
  const [showDelegateForm,setShowDelegateForm]=useState(false);
  const [companyQuery,setCompanyQuery]=useState("");
+ const [selectedChannelCompanyId,setSelectedChannelCompanyId]=useState<string|null>(null);
  const [editingCompanyId,setEditingCompanyId]=useState<string|null>(null);
  const [companyDraft,setCompanyDraft]=useState<any>({});
  const [telegramTokens,setTelegramTokens]=useState<Record<string,string>>({});
@@ -200,6 +201,9 @@ export function PlatformAdminPanel({supabase,permissions=[],isSuperAdmin=false}:
  const analyticsDaily=analyticsData?.daily||[];
  const maxDailyActivity=Math.max(1,...analyticsDaily.flatMap((d:any)=>[Number(d.conversations||0),Number(d.messages||0),Number(d.ai_events||0)]));
  const filteredCompanies=companies.filter(c=>[c.name,c.slug].some(v=>String(v||"").toLowerCase().includes(companyQuery.toLowerCase())));
+ const selectedChannelCompany=companies.find(c=>c.id===selectedChannelCompanyId)||null;
+ const selectedCompanyChannels=channels.filter(c=>c.tenant_id===selectedChannelCompanyId);
+ const selectedCompanyUsage=(usageData?.companies||[]).find((c:any)=>c.tenant_id===selectedChannelCompanyId)||null;
  const title=nav.find(n=>n.id===section)?.label||"الرئيسية";
  const copyLink=(value:string)=>{void navigator.clipboard?.writeText(value);setNotice("تم نسخ رابط الشركة.");};
  const navButton=(item:any,compact=false)=>{
@@ -333,7 +337,36 @@ export function PlatformAdminPanel({supabase,permissions=[],isSuperAdmin=false}:
     </div>}
 
     {section==="channels"&&<section className="space-y-4">
-     <div><h2 className="text-lg font-black">مركز قنوات التواصل</h2><p className="mt-1 text-xs leading-6 text-slate-500">إدارة قنوات الشركات من مكان واحد. اختر القناة لمراجعة الربط والإعدادات وحالة التشغيل.</p></div>
+     <div><h2 className="text-lg font-black">مركز قنوات التواصل</h2><p className="mt-1 text-xs leading-6 text-slate-500">ابحث عن الشركة ثم افتح ملفها لمراجعة كل قنواتها وبوتاتها واستخداماتها بشكل مستقل.</p></div>
+     <section className="rounded-2xl border border-slate-200 bg-white p-4 space-y-3">
+      <div className="relative"><Search className="absolute right-3 top-3 text-slate-400" size={17}/><input value={companyQuery} onChange={e=>setCompanyQuery(e.target.value)} className="field pr-10" placeholder="ابحث باسم الشركة أو المعرّف..." /></div>
+      <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">{filteredCompanies.map((company:any)=>{
+       const rows=channels.filter(ch=>ch.tenant_id===company.id);
+       const usage=(usageData?.companies||[]).find((x:any)=>x.tenant_id===company.id);
+       const active=rows.filter(ch=>ch.is_active).length;
+       return <button type="button" key={company.id} onClick={()=>setSelectedChannelCompanyId(company.id)} className={"rounded-xl border p-3 text-right transition "+(selectedChannelCompanyId===company.id?"border-emerald-500 bg-emerald-50":"border-slate-200 hover:border-emerald-300 hover:bg-slate-50")}>
+        <div className="flex items-center justify-between gap-2"><span className="truncate font-black">{company.name||"شركة بدون اسم"}</span><ChevronLeft size={16} className="shrink-0 text-slate-400"/></div>
+        <div className="mt-1 text-[10px] text-slate-400">{company.slug||"—"}</div>
+        <div className="mt-3 flex flex-wrap gap-2 text-[10px] text-slate-600"><span>{rows.length} قناة</span><span>{active} نشطة</span><span>{Number(usage?.messages||0).toLocaleString("en")} رسالة</span><span>AI {Number(usage?.ai_outputs||0).toLocaleString("en")}</span></div>
+       </button>;
+      })}</div>
+      {!filteredCompanies.length&&<div className="rounded-xl border border-dashed border-slate-200 p-6 text-center text-xs text-slate-500">لا توجد شركة تطابق البحث.</div>}
+     </section>
+     {selectedChannelCompany&&<section className="rounded-3xl border border-emerald-200 bg-white p-4 sm:p-5 space-y-4">
+      <div className="flex flex-wrap items-start justify-between gap-3"><div><div className="text-[10px] font-bold text-emerald-700">ملف قنوات الشركة</div><h3 className="mt-1 text-xl font-black">{selectedChannelCompany.name}</h3><p className="mt-1 text-xs text-slate-500">{selectedChannelCompany.slug||selectedChannelCompany.id}</p></div><button type="button" onClick={()=>setSelectedChannelCompanyId(null)} className="btn-secondary">إغلاق التفاصيل</button></div>
+      <div className="grid grid-cols-2 gap-2 xl:grid-cols-4">
+       {metric("القنوات",selectedCompanyChannels.length,"كل القنوات المسجلة",Radio)}
+       {metric("القنوات النشطة",selectedCompanyChannels.filter(ch=>ch.is_active).length,"حسب حالة القناة",Activity)}
+       {metric("الرسائل",selectedCompanyUsage?.messages||0,"خلال "+analyticsDays+" يوماً",MessageCircle)}
+       {metric("مخرجات AI",selectedCompanyUsage?.ai_outputs||0,"ردود الذكاء الاصطناعي",Send)}
+      </div>
+      <div className="space-y-2">{selectedCompanyChannels.map(ch=><article key={ch.id} className="rounded-xl border border-slate-100 p-3">
+       <div className="flex flex-wrap items-center justify-between gap-2"><div className="font-bold">{ch.platform==="telegram"?"Telegram":ch.platform==="whatsapp"?"WhatsApp":ch.platform==="email"?"البريد الإلكتروني":ch.platform} · {ch.display_name||ch.telegram_bot_username||ch.telegram_private_bot_username||ch.email_address||ch.display_phone||"قناة"}</div><StatusPill active={!!ch.is_active&&ch.connection_status==="connected"} label={statusLabel(ch)}/></div>
+       {ch.platform==="telegram"&&<div className="mt-2 flex flex-wrap gap-2 text-[11px] text-slate-500"><span>المركزي: {ch.telegram_bot_username?"@"+ch.telegram_bot_username:"غير مربوط"}</span><span>الخاص: {ch.telegram_private_bot_username?"@"+ch.telegram_private_bot_username:"غير مربوط"}</span><span>الخاص {ch.telegram_private_is_active?"مفعّل":"متوقف"}</span></div>}
+       <div className="mt-2 flex flex-wrap gap-3 text-[11px] text-slate-500">{(selectedCompanyUsage?.channels||[]).filter((u:any)=>u.channel_id===ch.id).map((u:any)=><span key={u.channel_id}>رسائل {u.messages} · وارد {u.inbound_messages} · صادر {u.outbound_messages} · AI {u.ai_outputs}</span>)}</div>
+      </article>)}
+      {!selectedCompanyChannels.length&&<div className="rounded-xl border border-dashed border-slate-200 p-5 text-center text-xs text-slate-500">لا توجد قنوات مسجلة لهذه الشركة.</div>}</div>
+     </section>}
      <div className="grid gap-3 md:grid-cols-3">
       {[{id:"whatsapp" as Section,label:"WhatsApp",description:"قنوات واتساب للأعمال وربط Meta Cloud API",count:whatsappChannels.length,active:whatsappChannels.filter(c=>c.is_active).length,icon:MessageCircle,tone:"bg-emerald-50 text-emerald-700"},{id:"email" as Section,label:"البريد الإلكتروني",description:"عناوين المرسل وربط Resend واستقبال البريد",count:emailChannels.length,active:emailChannels.filter(c=>c.is_active).length,icon:Mail,tone:"bg-violet-50 text-violet-700"},{id:"telegram" as Section,label:"Telegram",description:"بوت مركزي واحد وروابط مستقلة لكل شركة",count:telegramChannels.length,active:telegramChannels.filter(c=>c.is_active).length,icon:Send,tone:"bg-sky-50 text-sky-700"}].map(item=>{const Icon=item.icon;return <button key={item.id} onClick={()=>setSection(item.id)} className="group rounded-2xl border border-slate-200 bg-white p-4 text-right transition hover:-translate-y-0.5 hover:border-emerald-200 hover:shadow-lg"><div className="flex items-start justify-between gap-3"><span className={"grid h-12 w-12 place-items-center rounded-2xl "+item.tone}><Icon size={22}/></span><ChevronLeft className="mt-2 text-slate-300 transition group-hover:-translate-x-1 group-hover:text-emerald-700" size={18}/></div><div className="mt-4 text-base font-black">{item.label}</div><p className="mt-1 min-h-10 text-xs leading-5 text-slate-500">{item.description}</p><div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3"><span className="text-xs text-slate-500">{item.active} متصلة من {item.count}</span><span className="rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-bold text-slate-600">إدارة القناة</span></div></button>})}
      </div>
