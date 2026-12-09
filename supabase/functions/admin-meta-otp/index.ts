@@ -207,6 +207,18 @@ Deno.serve(async (req: Request) => {
    if (!meResponse.ok || !me.ok || !me.result?.id || !me.result?.username) {
     return response({ error: me.description || "تعذر التحقق من Bot Token لدى Telegram." }, 422);
    }
+   const suppliedBotLink = String(body.bot_url || "").trim();
+   if (suppliedBotLink) {
+    let suppliedUsername = "";
+    if (suppliedBotLink.startsWith("@")) suppliedUsername = suppliedBotLink.slice(1);
+    else if (/^https?:\/\/(?:www\.)?t\.me\//i.test(suppliedBotLink)) {
+     try { suppliedUsername = new URL(suppliedBotLink).pathname.split("/").filter(Boolean)[0] || ""; }
+     catch { return response({ error: "رابط البوت غير صحيح. استخدم https://t.me/اسم_البوت أو @اسم_البوت." }, 400); }
+    } else suppliedUsername = suppliedBotLink.replace(/^@/, "");
+    if (!/^[A-Za-z0-9_]{5,32}$/.test(suppliedUsername) || suppliedUsername.toLowerCase() !== String(me.result.username).toLowerCase()) {
+     return response({ error: "رابط البوت لا يطابق اسم البوت الذي أعاده Telegram لهذا التوكن." }, 400);
+    }
+   }
    const random = new Uint8Array(32);
    crypto.getRandomValues(random);
    const webhookSecret = Array.from(random).map(v => v.toString(16).padStart(2, "0")).join("");
