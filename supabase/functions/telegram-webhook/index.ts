@@ -468,12 +468,16 @@ Deno.serve(async (req: Request) => {
     const startKey = startMatch?.[1] || "";
     if (!central.custom_channel_id && startKey.startsWith("pa_")) {
       const personal = await db.from("personal_assistant_profiles")
-        .select("user_id,display_name,assistant_name,telegram_link_code")
+        .select("user_id,display_name,assistant_name,telegram_link_code,telegram_chat_id")
         .eq("telegram_link_code", startKey).maybeSingle();
       if (personal.error) throw personal.error;
       if (!personal.data) {
         await telegramSend(String(central.bot_token), chatId, "رابط المساعد الشخصي غير صالح. افتح رابط الربط من حسابك في Sello.");
         return telegramJson({ ok: true, invalid_personal_link: true });
+      }
+      if (personal.data.telegram_chat_id && String(personal.data.telegram_chat_id) !== chatId) {
+        await telegramSend(String(central.bot_token), chatId, "هذا المساعد مرتبط بالفعل بحساب Telegram آخر. افصل الربط الحالي من إعدادات حسابك أولاً.");
+        return telegramJson({ ok: true, personal_assistant_already_linked: true });
       }
       const linked = await db.from("personal_assistant_profiles").update({
         telegram_chat_id: chatId, telegram_username: telegramUser.username || null, updated_at: new Date().toISOString(),
