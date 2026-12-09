@@ -60,6 +60,9 @@ export function PersonalAssistantWorkspace({ supabase, userId, email, onSignOut 
       const {data,error}=await supabase.functions.invoke('personal-assistant-chat',{body:{conversation_id:conversationId,message:text}});
       if(error)throw error;
       if(data?.error)throw new Error(data.error);
+      const {data:latestMessages,error:messagesError}=await supabase.from('personal_assistant_messages').select('id,role,content,created_at').eq('user_id',userId).eq('conversation_id',conversationId).order('created_at',{ascending:true});
+      if(messagesError)throw messagesError;
+      setMessages(latestMessages||[]);
       await load();
     }catch(err){setDraft(text);setNotice(err instanceof Error?err.message:'تعذر إرسال الرسالة.');}
     finally{setBusy(false);}
