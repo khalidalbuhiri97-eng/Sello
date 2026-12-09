@@ -45,6 +45,73 @@ async function telegramSend(token: string, chatId: string, text: string, replyMa
   return result;
 }
 
+
+async function answerPersonalTelegram(db: any, token: string, chatId: string, profile: any, text: string, updateId: string) {
+  const userId = String(profile.user_id);
+  let conversation = await db.from("personal_assistant_conversations").select("id")
+    .eq("user_id", userId).eq("channel", "telegram").order("last_message_at", { ascending: false }).limit(1).maybeSingle();
+  if (conversation.error) throw conversation.error;
+  let conversationId = conversation.data?.id;
+  if (!conversationId) {
+    const created = await db.from("personal_assistant_conversations")
+      .insert({ user_id: userId, title: text.slice(0, 60) || "محادثة Telegram", channel: "telegram" }).select("id").single();
+    if (created.error) throw created.error;
+    conversationId = created.data.id;
+  }
+  const duplicate = await db.from("personal_assistant_messages").select("id")
+    .eq("user_id", userId).eq("conversation_id", conversationId)
+    .contains("metadata", { telegram_update_id: updateId }).maybeSingle();
+  if (duplicate.data) return;
+  const prior = await db.from("personal_assistant_messages").select("role,content")
+    .eq("user_id", userId).eq("conversation_id", conversationId)
+    .order("created_at", { ascending: true }).limit(20);
+  if (prior.error) throw prior.error;
+  const saved = await db.from("personal_assistant_messages").insert({
+    user_id: userId, conversation_id: conversationId, role: "user", content: text,
+    channel: "telegram", metadata: { telegram_update_id: updateId },
+  });
+  if (saved.error) throw saved.error;
+  const key = Deno.env.get("GEMINI_API_KEY") || Deno.env.get("GOOGLE_GEMINI_API_KEY") || "";
+  if (!key) throw new Error("GEMINI_API_KEY is not configured");
+  const system = [
+    "أنت مساعد شخصي مستقل لصاحب هذا الحساب. لست مساعد شركة ولا بوت مبيعات ولا تمثل أي مؤسسة.",
+    "ساعد المستخدم في الأسئلة العامة والتخطيط والكتابة والتعلم والتنظيم. أجب بوضوح وبأسلوب طبيعي.",
+    "اسم المستخدم: " + String(profile.display_name || "المستخدم"),
+    "اسم المساعد: " + String(profile.assistant_name || "مساعدي"),
+    "اللغة: " + String(profile.language || "ar") + "؛ الأسلوب: " + String(profile.tone || "friendly"),
+    "تعليمات المستخدم: " + String(profile.personal_instructions || "لا توجد."),
+    "لا تدّع الوصول إلى بيانات أو ملفات لم يشاركها المستخدم، ولا تختلق تنفيذ إجراءات خارج المحادثة.",
+    profile.memory_enabled ? "استخدم سجل هذه المحادثة للحفاظ على السياق." : "اعتمد فقط على الرسالة الحالية ولا تستنتج تفضيلات دائمة.",
+  ].join("\n\n");
+  const contents = [
+    ...(prior.data || []).map((m: any) => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: String(m.content || "").slice(0, 5000) }] })),
+    { role: "user", parts: [{ text: text.slice(0, 5000) }] },
+  ];
+  let answer = "";
+  let lastError = "";
+  for (const model of ["gemini-3.5-flash-lite", "gemini-3.5-flash"]) {
+    const response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent?key=" + encodeURIComponent(key), {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents, generationConfig: { temperature: 0.7, maxOutputTokens: 1200 } }),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (response.ok) {
+      answer = String(data?.candidates?.[0]?.content?.parts?.map((p: any) => p.text || "").join("") || "").trim();
+      if (answer) break;
+    }
+    lastError = String(data?.error?.message || "Gemini request failed");
+  }
+  if (!answer) throw new Error(lastError || "Personal assistant returned an empty reply");
+  const inserted = await db.from("personal_assistant_messages").insert({
+    user_id: userId, conversation_id: conversationId, role: "assistant", content: answer, channel: "telegram",
+  });
+  if (inserted.error) throw inserted.error;
+  await db.from("personal_assistant_conversations").update({
+    last_message_at: new Date().toISOString(), updated_at: new Date().toISOString(),
+  }).eq("id", conversationId).eq("user_id", userId);
+  await telegramSend(token, chatId, answer.slice(0, 4000));
+}
+
 async function telegramSendPhoto(token: string, chatId: string, photoUrl: string, caption?: string, replyMarkup?: any) {
   const response = await fetch(`${TELEGRAM_API}/bot${token}/sendPhoto`, {
     method: "POST",
@@ -399,6 +466,38 @@ Deno.serve(async (req: Request) => {
     let route: any = null;
     const startMatch = messageText.match(/^\/start(?:@[a-z0-9_]+)?(?:\s+([A-Za-z0-9_-]{1,64}))?/i);
     const startKey = startMatch?.[1] || "";
+    if (!central.custom_channel_id && startKey.startsWith("pa_")) {
+      const personal = await db.from("personal_assistant_profiles")
+        .select("user_id,display_name,assistant_name,telegram_link_code")
+        .eq("telegram_link_code", startKey).maybeSingle();
+      if (personal.error) throw personal.error;
+      if (!personal.data) {
+        await telegramSend(String(central.bot_token), chatId, "رابط المساعد الشخصي غير صالح. افتح رابط الربط من حسابك في Sello.");
+        return telegramJson({ ok: true, invalid_personal_link: true });
+      }
+      const linked = await db.from("personal_assistant_profiles").update({
+        telegram_chat_id: chatId, telegram_username: telegramUser.username || null, updated_at: new Date().toISOString(),
+      }).eq("user_id", personal.data.user_id);
+      if (linked.error) throw linked.error;
+      await telegramSend(String(central.bot_token), chatId,
+        "مرحباً " + String(personal.data.display_name || "") + " 👋\nأنا " + String(personal.data.assistant_name || "مساعدك الشخصي") + "، تم ربط حسابك. اكتب لي ما تحتاجه وسأساعدك.");
+      return telegramJson({ ok: true, personal_assistant_linked: true });
+    }
+    if (!central.custom_channel_id) {
+      const personal = await db.from("personal_assistant_profiles")
+        .select("user_id,display_name,assistant_name,language,tone,memory_enabled,personal_instructions,telegram_chat_id")
+        .eq("telegram_chat_id", chatId).maybeSingle();
+      if (personal.error) throw personal.error;
+      if (personal.data) {
+        const incoming = String(message.text || message.caption || "").trim();
+        if (!incoming || incoming.startsWith("/start")) {
+          await telegramSend(String(central.bot_token), chatId, "أنا مساعدك الشخصي. أرسل سؤالك أو المهمة التي تريد مساعدتي فيها.");
+          return telegramJson({ ok: true, personal_assistant: true });
+        }
+        await answerPersonalTelegram(db, String(central.bot_token), chatId, personal.data, incoming, String(payload.update_id || message.message_id || crypto.randomUUID()));
+        return telegramJson({ ok: true, personal_assistant: true, reply_sent: true });
+      }
+    }
     if (startKey && central.custom_channel_id) {
       const ownedStart = await db.from("tenant_channels")
         .select("id,tenant_id,telegram_start_key")
