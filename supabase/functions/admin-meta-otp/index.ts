@@ -76,7 +76,10 @@ Deno.serve(async (req: Request) => {
    action === "list_channels" ? "manage_channels" :
    action === "central_telegram_status" || action === "configure_central_telegram" || action === "register_central_telegram_webhook" || action === "configure_private_telegram" || action === "set_private_telegram_status" ? "manage_integrations" :
    action === "configure_whatsapp_credentials" || action === "request_otp" || action === "subscribe_waba" || action === "configure_email" ? "manage_channels" : "";
-  if (!requiredPermission || !(await hasPlatformPermission(db, user.id, requiredPermission)))
+  const permitted = action === "list_channels"
+   ? (await hasPlatformPermission(db, user.id, "manage_channels") || await hasPlatformPermission(db, user.id, "manage_integrations"))
+   : !!requiredPermission && await hasPlatformPermission(db, user.id, requiredPermission);
+  if (!permitted)
    return response({ error: "صلاحيات المدير المفوض لا تسمح بتنفيذ هذا الإجراء." }, 403);
 
   if (action === "central_telegram_status") {
