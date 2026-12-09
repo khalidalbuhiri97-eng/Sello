@@ -87,10 +87,7 @@ Deno.serve(async(req:Request)=>{
    }
    const channelResult=await db.from("tenant_channels").upsert({
     tenant_id:tenantId,platform:"telegram",display_name:String(body.display_name||tenant.data.name||"Telegram"),
-    connection_mode:"private",telegram_bot_id:String(me.result.id),telegram_bot_username:String(me.result.username),
-    is_active:true,connection_status:"pending",onboarding_status:"active",
-    telegram_start_key:"sello_"+tenantId.replace(/-/g,"").slice(0,18),
-    updated_at:new Date().toISOString()
+    connection_mode:"central",is_active:true,updated_at:new Date().toISOString()
    },{onConflict:"tenant_id,platform"}).select("id").single();
    if(channelResult.error)throw channelResult.error;
    const webhookSecret=secret();
@@ -106,8 +103,12 @@ Deno.serve(async(req:Request)=>{
    });
    const setData=await set.json().catch(()=>({}));
    if(!set.ok||!setData.ok)throw new Error(setData.description||"Telegram rejected webhook registration");
-   await db.from("tenant_channels").update({connection_status:"connected",telegram_deep_link:"https://t.me/"+me.result.username+"?start=sello_"+tenantId.replace(/-/g,"").slice(0,18)}).eq("id",channelResult.data.id).eq("tenant_id",tenantId);
-   return json({ok:true,platform:"telegram",bot_username:me.result.username,deep_link:"https://t.me/"+me.result.username+"?start=sello_"+tenantId.replace(/-/g,"").slice(0,18),message:"تم التحقق من البوت وربطه تلقائياً بـ Sello."});
+   const privateDeepLink="https://t.me/"+me.result.username;
+   await db.from("tenant_channels").update({
+    telegram_private_bot_id:String(me.result.id),telegram_private_bot_username:String(me.result.username),
+    telegram_private_deep_link:privateDeepLink,telegram_private_is_active:true
+   }).eq("id",channelResult.data.id).eq("tenant_id",tenantId);
+   return json({ok:true,platform:"telegram",bot_username:me.result.username,private_deep_link:privateDeepLink,message:"تم التحقق من بوت الشركة وربطه بشكل مستقل. رابط Sello المركزي لم يتغير."});
   }
   if(action==="email"){
    const address=String(body.email_address||"").trim().toLowerCase();
