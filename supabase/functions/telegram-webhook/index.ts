@@ -457,11 +457,45 @@ Deno.serve(async (req: Request) => {
           customChannelId = state.data.id;
         }
       }
+      if (!activeCredentials) {
+        const personalResult = await db.rpc("lookup_personal_telegram_credentials", { p_webhook_secret: received });
+        if (personalResult.error) throw personalResult.error;
+        const personalCredential = Array.isArray(personalResult.data) ? personalResult.data[0] : personalResult.data;
+        if (personalCredential?.bot_token && personalCredential?.user_id) {
+          const personalState = await db.from("personal_assistant_profiles")
+            .select("user_id,telegram_private_bot_id,telegram_private_bot_username,telegram_private_is_active")
+            .eq("user_id", personalCredential.user_id).eq("telegram_private_is_active", true).maybeSingle();
+          if (personalState.error) throw personalState.error;
+          if (personalState.data) activeCredentials = {
+            bot_token: personalCredential.bot_token,
+            webhook_secret: personalCredential.webhook_secret,
+            bot_id: personalState.data.telegram_private_bot_id,
+            bot_username: personalState.data.telegram_private_bot_username,
+            personal_user_id: personalState.data.user_id,
+          };
+        }
+      }
     }
     if (!activeCredentials?.bot_token || !activeCredentials?.webhook_secret) return telegramJson({ ok: false }, 401);
     const central: any = { ...activeCredentials, custom_channel_id: customChannelId };
     // Webhooks are registered during bot setup. Do not call setWebhook on every /start:
     // this remote round-trip delayed the welcome message and could overwrite bot-specific setup.
+
+    if (central.personal_user_id) {
+      const personalResult = await db.from("personal_assistant_profiles")
+        .select("user_id,display_name,assistant_name,language,tone,memory_enabled,personal_instructions")
+        .eq("user_id", central.personal_user_id).eq("telegram_private_is_active", true).maybeSingle();
+      if (personalResult.error) throw personalResult.error;
+      if (!personalResult.data) return telegramJson({ ok: true, ignored: true, reason: "personal_assistant_disabled" });
+      const incoming = String(message.text || message.caption || "").trim();
+      if (!incoming || /^\/start(?:@[a-z0-9_]+)?(?:\s|$)/i.test(incoming)) {
+        await telegramSend(String(central.bot_token), chatId,
+          "مرحباً " + String(personalResult.data.display_name || "") + " 👋\nأنا " + String(personalResult.data.assistant_name || "مساعدك الشخصي") + "، اكتب لي ما تحتاجه وسأساعدك.");
+        return telegramJson({ ok: true, personal_assistant: true, linked: true });
+      }
+      await answerPersonalTelegram(db, String(central.bot_token), chatId, personalResult.data, incoming, String(payload.update_id || message.message_id || crypto.randomUUID()));
+      return telegramJson({ ok: true, personal_assistant: true, reply_sent: true });
+    }
 
     let route: any = null;
     const startMatch = messageText.match(/^\/start(?:@[a-z0-9_]+)?(?:\s+([A-Za-z0-9_-]{1,64}))?/i);
