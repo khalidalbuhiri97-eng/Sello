@@ -136,17 +136,30 @@ Deno.serve(async (req: Request) => {
     if (!key || key.length > 180) return json(req, { error: "رابط الشركة غير صالح." }, 400);
 
     const db = adminClient();
-    const { data: central, error: centralError } = await db.rpc("admin_get_central_telegram_credentials");
-    if (centralError) throw centralError;
-    const botToken = String(central?.bot_token || "");
-    if (!botToken) return json(req, { error: "لم يتم إعداد بوت Telegram المركزي بعد." }, 503);
-
-    const identity = await verifyTelegramInitData(String(body?.init_data || ""), botToken);
-    const user = identity.user;
     const { data: channel, error: channelError } = await db.from("tenant_channels").select("*")
       .eq("platform", "telegram").eq("telegram_start_key", key).eq("is_active", true).eq("connection_status", "connected").maybeSingle();
     if (channelError) throw channelError;
     if (!channel) return json(req, { error: "رابط الشركة غير نشط أو لم يعد صالحاً." }, 404);
+
+    const botMode = String(body?.bot_mode || "central") === "private" ? "private" : "central";
+    let botToken = "";
+    if (botMode === "private") {
+      if (channel.telegram_private_is_active !== true) {
+        return json(req, { error: "التطبيق المصغر لهذا البوت الخاص غير مفعّل حالياً." }, 409);
+      }
+      const privateCredentials = await db.rpc("admin_get_tenant_telegram_credentials", { p_tenant_id: channel.tenant_id });
+      if (privateCredentials.error) throw privateCredentials.error;
+      const row = Array.isArray(privateCredentials.data) ? privateCredentials.data[0] : privateCredentials.data;
+      botToken = String(row?.telegram_bot_token || "");
+    } else {
+      const { data: central, error: centralError } = await db.rpc("admin_get_central_telegram_credentials");
+      if (centralError) throw centralError;
+      botToken = String(central?.bot_token || "");
+    }
+    if (!botToken) return json(req, { error: botMode === "private" ? "تعذر العثور على بيانات البوت الخاص لهذه الشركة." : "لم يتم إعداد بوت Telegram المركزي بعد." }, 503);
+
+    const identity = await verifyTelegramInitData(String(body?.init_data || ""), botToken);
+    const user = identity.user;
     const tenant = await getTenant(db, channel.tenant_id);
     const { data: tenantState, error: tenantStateError } = await db.from("tenants").select("is_active").eq("id", channel.tenant_id).maybeSingle();
     if (tenantStateError) throw tenantStateError;
@@ -158,7 +171,7 @@ Deno.serve(async (req: Request) => {
       if (!message || message.length > 4000) return json(req, { error: "اكتب رسالة لا تتجاوز 4000 حرف." }, 400);
       const channelContext = {
         ...channel, channel_id: channel.id, tenant_id: channel.tenant_id, platform: "telegram",
-        telegram_bot_token: null, telegram_webhook_secret: null, access_token: null, verify_token: null,
+        telegram_bot_token: botToken, telegram_webhook_secret: null, access_token: null, verify_token: null,
         email_address: null, smtp_or_api_key: null, email_webhook_secret: null, waba_id: null,
       };
       const lead = await getOrCreateLead(db, channel.tenant_id, "telegram", userId,
