@@ -24,6 +24,7 @@ export function TenantChannelsHub({supabase,tenantId}:{supabase:any;tenantId:str
  const [hubReady,setHubReady]=useState(false);
  const [telegramMode,setTelegramMode]=useState<"central"|"private">("central");
  const [telegramToken,setTelegramToken]=useState("");
+ const [telegramBotLink,setTelegramBotLink]=useState("");
  const [canManageTelegram,setCanManageTelegram]=useState(false);
  const [telegramSyncBusy,setTelegramSyncBusy]=useState(false);
  const [emailAddress,setEmailAddress]=useState("");
@@ -75,7 +76,7 @@ export function TenantChannelsHub({supabase,tenantId}:{supabase:any;tenantId:str
    if(telegramMode==="private"){
     if(!telegramToken.trim()&&current?.connection_mode!=="private")throw new Error("أدخل توكن البوت الخاص الذي أنشأته من BotFather.");
     if(telegramToken.trim()){
-     const {data,error}=await supabase.functions.invoke("tenant-channel-config",{body:{action:"telegram",tenant_id:tenantId,bot_token:telegramToken.trim(),display_name:displayName.trim()||"Telegram"}});
+     const {data,error}=await supabase.functions.invoke("tenant-channel-config",{body:{action:"telegram",tenant_id:tenantId,bot_token:telegramToken.trim(),bot_url:telegramBotLink.trim(),display_name:displayName.trim()||"Telegram"}});
      if(error)throw error;
      if(data?.error)throw new Error(data.error);
     }
@@ -84,7 +85,7 @@ export function TenantChannelsHub({supabase,tenantId}:{supabase:any;tenantId:str
      telegram_welcome_message:welcome.trim()||null
     }).eq("tenant_id",tenantId).eq("platform","telegram");
     if(error)throw error;
-    setTelegramToken("");
+    setTelegramToken("");setTelegramBotLink("");
    }else{
     const {error}=await supabase.rpc("upsert_tenant_telegram_channel",{
      p_tenant_id:tenantId,p_display_name:displayName.trim()||"Telegram",
@@ -146,7 +147,7 @@ export function TenantChannelsHub({supabase,tenantId}:{supabase:any;tenantId:str
        <option value="central">بوت Sello المركزي — رابط مستقل لشركتي</option>
        <option value="private">بوت خاص بشركتي — توكن من BotFather</option>
       </select>
-      {telegramMode==="private"&&canManageTelegram&&<label className="block text-sm font-semibold text-slate-700">توكن البوت الخاص<input type="password" autoComplete="new-password" dir="ltr" className="field mt-1" value={telegramToken} onChange={e=>setTelegramToken(e.target.value)} placeholder="123456:ABC..."/><span className="mt-1 block text-xs font-normal text-slate-500">يُحفظ في مخزن الأسرار الخاص ولا يظهر مرة أخرى. سيتحقق Sello من البوت ويضبط Webhook تلقائياً.</span></label>}
+      {telegramMode==="private"&&canManageTelegram&&<><label className="block text-sm font-semibold text-slate-700">توكن البوت من BotFather<input type="password" autoComplete="new-password" dir="ltr" className="field mt-1" value={telegramToken} onChange={e=>setTelegramToken(e.target.value)} placeholder="123456:ABC..."/><span className="mt-1 block text-xs font-normal text-slate-500">يُحفظ في مخزن الأسرار الخاص ولا يظهر مرة أخرى.</span></label><label className="block text-sm font-semibold text-slate-700">رابط البوت أو اسم المستخدم<input type="text" dir="ltr" className="field mt-1" value={telegramBotLink} onChange={e=>setTelegramBotLink(e.target.value)} placeholder="https://t.me/YourCompanyBot أو @YourCompanyBot"/><span className="mt-1 block text-xs font-normal text-slate-500">يتحقق Sello من تطابق الرابط مع التوكن قبل إكمال الربط.</span></label></>}
       {!canManageTelegram&&<p className="rounded-lg bg-amber-50 p-3 text-xs leading-5 text-amber-800">يمكنك مشاهدة إعدادات القناة ورابطها، لكن إضافة التوكن أو تعديل الربط متاح لمالك الشركة والمدير والمدير المفوض فقط.</p>}
      </div>
      <div><label className="mb-1.5 block text-sm font-semibold text-slate-700">اسم الشركة الظاهر للعميل</label><input className="field" maxLength={100} value={displayName} onChange={e=>setDisplayName(e.target.value)} placeholder="مثال: خدمة عملاء شركة النور"/></div>
