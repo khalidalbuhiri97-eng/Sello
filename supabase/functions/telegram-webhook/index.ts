@@ -483,14 +483,7 @@ Deno.serve(async (req: Request) => {
       p_telegram_bot_id: String(central.bot_id || ""),
     });
     if (savedRoute.error) throw savedRoute.error;
-    const touchedRoute = await db.rpc("telegram_touch_chat_route", {
-      p_telegram_chat_id: chatId,
-      p_telegram_bot_id: String(central.bot_id || ""),
-      p_telegram_user_id: String(telegramUser.id || ""),
-      p_telegram_username: telegramUser.username || null,
-      p_telegram_first_name: telegramUser.first_name || null,
-    });
-    if (touchedRoute.error) throw touchedRoute.error;
+    // upsert above already refreshes user identity and last_message_at; no second RPC is needed.
 
     const [channelState, tenant] = await Promise.all([
       db.from("tenant_channels")
