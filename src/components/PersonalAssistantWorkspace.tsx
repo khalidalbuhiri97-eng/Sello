@@ -15,7 +15,11 @@ export function PersonalAssistantWorkspace({ supabase, userId, email, onSignOut 
   const [busy,setBusy]=useState(false);
   const [loading,setLoading]=useState(true);
   const [settingsOpen,setSettingsOpen]=useState(false);
-  const [notice,setNotice]=useState('');\n  const [telegramToken,setTelegramToken]=useState('');\n  const [telegramBotLink,setTelegramBotLink]=useState('');\n  const [telegramBusy,setTelegramBusy]=useState(false);
+  const [notice,setNotice]=useState('');
+  const [mobileHistoryOpen,setMobileHistoryOpen]=useState(false);
+  const [telegramToken,setTelegramToken]=useState('');
+  const [telegramBotLink,setTelegramBotLink]=useState('');
+  const [telegramBusy,setTelegramBusy]=useState(false);
   const endRef=useRef<HTMLDivElement>(null);
 
   const load=useCallback(async()=>{
