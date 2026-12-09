@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Bot, Send, Plus, MessageCircle, Settings2, Link2, Loader2, Sparkles, UserRound } from 'lucide-react';
 
 type Props = { supabase: any; userId: string; email?: string; onSignOut: () => void };
-type Profile = { user_id: string; display_name: string; assistant_name: string; public_handle: string | null; telegram_link_code: string; telegram_chat_id: string | null; language: string; tone: string; memory_enabled: boolean; personal_instructions: string | null };
+type Profile = { user_id: string; display_name: string; assistant_name: string; public_handle: string | null; telegram_link_code: string; telegram_chat_id: string | null; telegram_private_bot_username?: string | null; telegram_private_deep_link?: string | null; telegram_private_is_active?: boolean; language: string; tone: string; memory_enabled: boolean; personal_instructions: string | null };
 type Conversation = { id: string; title: string; channel: string; last_message_at: string | null };
 type Message = { id: string; role: string; content: string; created_at: string };
 
@@ -15,7 +15,7 @@ export function PersonalAssistantWorkspace({ supabase, userId, email, onSignOut 
   const [busy,setBusy]=useState(false);
   const [loading,setLoading]=useState(true);
   const [settingsOpen,setSettingsOpen]=useState(false);
-  const [notice,setNotice]=useState('');
+  const [notice,setNotice]=useState('');\n  const [telegramToken,setTelegramToken]=useState('');\n  const [telegramBotLink,setTelegramBotLink]=useState('');\n  const [telegramBusy,setTelegramBusy]=useState(false);
   const endRef=useRef<HTMLDivElement>(null);
 
   const load=useCallback(async()=>{
@@ -67,6 +67,19 @@ export function PersonalAssistantWorkspace({ supabase, userId, email, onSignOut 
     }catch(err){setDraft(text);setNotice(err instanceof Error?err.message:'تعذر إرسال الرسالة.');}
     finally{setBusy(false);}
   };
+  const activatePrivateTelegram=async()=>{
+    if(!telegramToken.trim()||!telegramBotLink.trim()){setNotice('أدخل توكن البوت ورابطه معاً.');return;}
+    setTelegramBusy(true);setNotice('');
+    try{
+      const {data,error}=await supabase.functions.invoke('personal-assistant-telegram',{body:{bot_token:telegramToken.trim(),bot_url:telegramBotLink.trim()}});
+      if(error)throw error;
+      if(data?.error)throw new Error(data.error);
+      setTelegramToken('');setTelegramBotLink('');
+      setProfile(prev=>prev?{...prev,telegram_private_bot_username:data.bot_username,telegram_private_deep_link:data.deep_link,telegram_private_is_active:true}:prev);
+      setNotice(data.message||'تم تفعيل بوتك الشخصي تلقائياً.');
+    }catch(e){setNotice(e instanceof Error?e.message:'تعذر تفعيل بوت Telegram الخاص.');}
+    finally{setTelegramBusy(false);}
+  };
   const saveProfile=async(e:React.FormEvent)=>{
     e.preventDefault();if(!profile)return;
     const {error}=await supabase.from('personal_assistant_profiles').update({
@@ -97,7 +110,14 @@ export function PersonalAssistantWorkspace({ supabase, userId, email, onSignOut 
         <label className="text-sm">أسلوب الحديث<select className="field mt-1" value={profile.tone} onChange={e=>setProfile({...profile,tone:e.target.value})}><option value="friendly">ودود</option><option value="professional">احترافي</option><option value="concise">مختصر</option><option value="formal">رسمي</option></select></label>
         <label className="text-sm flex items-center gap-2"><input type="checkbox" checked={profile.memory_enabled} onChange={e=>setProfile({...profile,memory_enabled:e.target.checked})}/> تفعيل الذاكرة الشخصية</label>
         <label className="text-sm sm:col-span-2">تعليمات خاصة<textarea className="field mt-1" value={profile.personal_instructions||''} onChange={e=>setProfile({...profile,personal_instructions:e.target.value})} placeholder="كيف تفضل أن يساعدك؟"/></label>
-        <div className="sm:col-span-2 lg:col-span-3 flex flex-wrap items-center gap-3"><button className="btn-primary">حفظ الإعدادات</button><a href={telegramUrl} target="_blank" rel="noreferrer" className="btn-secondary"><Link2 size={16}/>ربط Telegram</a><span className="text-xs text-slate-500">{profile.telegram_chat_id?'تم ربط Telegram':'افتح الرابط لربط مساعدك بتيليجرام'}</span></div>
+        <div className="sm:col-span-2 lg:col-span-3 flex flex-wrap items-center gap-3"><button className="btn-primary">حفظ الإعدادات</button><a href={telegramUrl} target="_blank" rel="noreferrer" className="btn-secondary"><Link2 size={16}/>ربط عبر بوت Sello المركزي</a></div>
+        <div className="sm:col-span-2 lg:col-span-3 rounded-2xl border border-sky-200 bg-sky-50/60 p-4 space-y-3">
+          <div><div className="font-bold text-slate-900">تفعيل بوت Telegram خاص بك</div><p className="mt-1 text-xs leading-5 text-slate-600">أدخل توكن BotFather ورابط البوت المطابق. سيتحقق Sello منهما ويسجل Webhook تلقائياً دون تدخل مدير النظام.</p></div>
+          <label className="block text-sm">توكن البوت<input type="password" autoComplete="new-password" dir="ltr" className="field mt-1" value={telegramToken} onChange={e=>setTelegramToken(e.target.value)} placeholder="123456:ABC..."/></label>
+          <label className="block text-sm">رابط البوت<input dir="ltr" className="field mt-1" value={telegramBotLink} onChange={e=>setTelegramBotLink(e.target.value)} placeholder="https://t.me/YourAssistantBot أو @YourAssistantBot"/></label>
+          <button type="button" disabled={telegramBusy||!telegramToken.trim()||!telegramBotLink.trim()} onClick={()=>void activatePrivateTelegram()} className="btn-primary">{telegramBusy?'جارٍ التحقق وتفعيل البوت…':'تحقق وفعّل بوتي تلقائياً'}</button>
+          {profile.telegram_private_is_active&&profile.telegram_private_deep_link&&<div className="rounded-xl border border-emerald-200 bg-white p-3"><div className="text-sm font-bold text-emerald-800">البوت الشخصي متصل</div><a dir="ltr" className="mt-1 block break-all text-sm text-sky-700 underline" href={profile.telegram_private_deep_link} target="_blank" rel="noreferrer">{profile.telegram_private_deep_link}</a></div>}
+        </div>
       </form>}
       <section className="flex-1 overflow-y-auto p-4 sm:p-7"><div className="max-w-3xl mx-auto space-y-4">
         {!messages.length&&<div className="text-center py-16"><div className="w-16 h-16 rounded-3xl bg-blue-50 text-blue-700 grid place-items-center mx-auto"><Bot size={30}/></div><h1 className="text-2xl font-black mt-5">مرحباً {profile.display_name||'بك'} 👋</h1><p className="text-slate-500 mt-2">أنا {profile.assistant_name||'مساعدك الشخصي'}، كيف أستطيع مساعدتك اليوم؟</p></div>}
