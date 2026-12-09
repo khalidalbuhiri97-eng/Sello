@@ -322,7 +322,7 @@ async function answerTelegramCustomer(
   } catch (error) {
     // A provider/model error must never disable automatic replies or silently take over the conversation.
     console.error("Telegram AI reply failed; automatic replies remain enabled", error instanceof Error ? error.message : error);
-    const fallback = "خلّيني أكون واضح معك 🌷 واجهتني مشكلة تقنية بسيطة وأنا أجهّز لك الإجابة، وما أبغى أعطيك معلومة غير دقيقة. جرّب ترسل لي سؤالك مرة ثانية بعد لحظة، وفريق الشركة يقدر يتابع معك من لوحة المحادثات بالتوازي.";
+    const fallback = "وصلني سؤالك 🌷 وأحرص أن تكون إجابتي دقيقة ومبنية على معلومات الشركة. وضّح لي النقطة التي تهمك أكثر، وسأساعدك بما هو متاح، ويمكن لفريق الشركة متابعة التفاصيل معك هنا.";
     try {
       await sendOutbound(db, channel, "telegram", chatId, fallback, conversation, lead,
         "automatic", "service", "telegram-ai-fallback:" + providerId);
