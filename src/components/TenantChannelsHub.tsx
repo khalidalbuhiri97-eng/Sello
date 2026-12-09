@@ -1,7 +1,7 @@
 import React,{useEffect,useMemo,useState} from "react";
 import {WhatsAppEmbeddedSignup} from "./WhatsAppEmbeddedSignup";
 import {WhatsAppHubSettings} from "./WhatsAppHubSettings";
-import {MessageCircle,Send,Mail,Copy,CheckCircle2,AlertCircle,RefreshCw,ShieldCheck,Upload,Image as ImageIcon} from "lucide-react";
+import {MessageCircle,Send,Mail,Copy,CheckCircle2,AlertCircle,RefreshCw,ShieldCheck,Upload,ExternalLink,Image as ImageIcon} from "lucide-react";
 
 type Platform="whatsapp"|"telegram"|"email";
 const channelMeta:Record<Platform,{label:string;description:string}> = {
