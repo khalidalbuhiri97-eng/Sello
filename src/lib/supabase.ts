@@ -17,7 +17,15 @@ let client: SupabaseClient | null = null;
 export function getSupabaseClient(): SupabaseClient {
   if (!configured) throw new Error('Supabase environment variables are missing.');
   if (!client) client = createClient(supabaseUrl, supabaseKey, {
-    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
+    auth: {
+      persistSession: true,
+      autoRefreshToken: true,
+      detectSessionInUrl: true,
+      // Each browser tab keeps its own Supabase session so admin and tenant accounts
+      // can stay signed in independently in separate tabs of the same browser.
+      storage: window.sessionStorage,
+      storageKey: 'sello-tab-auth-session',
+    },
     global: { headers: { 'x-application-name': 'sello-saas' } },
   });
   return client;
