@@ -41,11 +41,25 @@ export function TenantChannelsHub({supabase,tenantId}:{supabase:any;tenantId:str
   ]);
   if(error)setError(error.message);else setChannels(data||[]);
   const userId=userData?.user?.id;
+  let canManage=false;
   if(userId){
    const {data:member,error:memberError}=await supabase.from("tenant_members")
     .select("role").eq("tenant_id",tenantId).eq("user_id",userId).maybeSingle();
-   setCanManageTelegram(!memberError&&["owner","admin","manager"].includes(String(member?.role||"")));
+   canManage=!memberError&&["owner","admin","manager"].includes(String(member?.role||""));
+   setCanManageTelegram(canManage);
   }else setCanManageTelegram(false);
+  if(canManage&&(data||[]).some((channel:any)=>channel.platform==="telegram")){
+   const {data:links,error:linksError}=await supabase.functions.invoke("tenant-channel-config",{body:{action:"telegram_links",tenant_id:tenantId}});
+   if(!linksError&&links?.ok){
+    setChannels((previous:any[])=>previous.map(channel=>channel.platform==="telegram"?{
+     ...channel,
+     telegram_deep_link:links.central_deep_link||channel.telegram_deep_link,
+     telegram_private_deep_link:links.private_deep_link||channel.telegram_private_deep_link,
+     telegram_private_bot_username:links.private_bot_username||channel.telegram_private_bot_username,
+     telegram_private_is_active:links.private_is_active??channel.telegram_private_is_active
+    }:channel));
+   }
+  }
   setLoading(false);
  };
  useEffect(()=>{void load();},[tenantId]);
