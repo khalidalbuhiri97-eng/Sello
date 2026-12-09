@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Bot, Send, Plus, MessageCircle, Settings2, Link2, Loader2, Sparkles, UserRound } from 'lucide-react';
+import { Bot, Send, Plus, MessageCircle, Settings2, Link2, Loader2, Sparkles, Menu, X, ShieldCheck } from 'lucide-react';
 
 type Props = { supabase: any; userId: string; email?: string; onSignOut: () => void };
 type Profile = { user_id: string; display_name: string; assistant_name: string; public_handle: string | null; telegram_link_code: string; telegram_chat_id: string | null; telegram_private_bot_username?: string | null; telegram_private_deep_link?: string | null; telegram_private_is_active?: boolean; language: string; tone: string; memory_enabled: boolean; personal_instructions: string | null };
@@ -46,7 +46,7 @@ export function PersonalAssistantWorkspace({ supabase, userId, email, onSignOut 
   const newConversation=async()=>{
     const {data,error}=await supabase.from('personal_assistant_conversations').insert({user_id:userId,title:'محادثة جديدة',channel:'web'}).select('id,title,channel,last_message_at').single();
     if(error){setNotice(error.message);return;}
-    setConversations(prev=>[data,...prev]);setActiveId(data.id);setMessages([]);
+    setConversations(prev=>[data,...prev]);setActiveId(data.id);setMessages([]);setMobileHistoryOpen(false);
   };
   const send=async(e?:React.FormEvent)=>{
     e?.preventDefault();const text=draft.trim();if(!text||busy)return;
@@ -89,21 +89,22 @@ export function PersonalAssistantWorkspace({ supabase, userId, email, onSignOut 
     setNotice(error?.message||'تم حفظ إعدادات المساعد الشخصي.');
   };
 
-  if(loading)return <div className="min-h-screen grid place-items-center"><Loader2 className="animate-spin text-blue-600"/></div>;
+  if(loading)return <div className="min-h-[100dvh] grid place-items-center bg-slate-50"><Loader2 className="animate-spin text-blue-600"/></div>;
   if(!profile)return <div className="min-h-screen grid place-items-center p-6" dir="rtl"><div className="max-w-md panel p-6"><h2 className="text-xl font-bold">إعداد المساعد الشخصي</h2><p className="text-sm text-slate-500 mt-2">لم يكتمل ملف المساعد لهذا الحساب بعد. سجّل الخروج ثم الدخول مرة أخرى، أو تواصل مع الدعم.</p><button onClick={onSignOut} className="btn-primary mt-4">تسجيل الخروج</button></div></div>;
 
   const telegramUrl='https://t.me/CoS00bot?start='+profile.telegram_link_code;
-  return <div className="min-h-screen bg-slate-50 flex" dir="rtl">
+  const conversationList=()=><div className="flex-1 overflow-y-auto px-2 py-2">{conversations.map(c=><button key={c.id} onClick={()=>{setActiveId(c.id);setMobileHistoryOpen(false);}} className={'w-full text-right p-3 rounded-xl mb-1 text-sm transition '+(activeId===c.id?'bg-blue-50 text-blue-800':'text-slate-600 hover:bg-slate-50')}><MessageCircle size={15} className="inline ml-2"/><span className="align-middle">{c.title||'محادثة جديدة'}</span></button>)}{!conversations.length&&<p className="px-3 py-6 text-center text-xs text-slate-400">لا توجد محادثات بعد. ابدأ محادثة جديدة.</p>}</div>;
+  return <div className="h-[100dvh] min-h-[100dvh] bg-slate-50 flex overflow-hidden" dir="rtl">
     <aside className="hidden md:flex w-72 shrink-0 bg-white border-l border-slate-200 flex-col">
       <div className="p-5 border-b border-slate-100"><div className="flex items-center gap-3"><div className="w-11 h-11 rounded-2xl bg-blue-50 text-blue-700 grid place-items-center"><Bot/></div><div><div className="font-black">Sello Personal</div><div className="text-xs text-slate-400">مساعدك الشخصي</div></div></div></div>
       <button onClick={newConversation} className="m-4 btn-primary"><Plus size={17}/>محادثة جديدة</button>
-      <div className="px-3 pb-3 text-xs font-bold text-slate-400">محادثاتك</div>
-      <div className="flex-1 overflow-y-auto px-2">{conversations.map(c=><button key={c.id} onClick={()=>setActiveId(c.id)} className={'w-full text-right p-3 rounded-xl mb-1 text-sm '+(activeId===c.id?'bg-blue-50 text-blue-800':'hover:bg-slate-50')}><MessageCircle size={15} className="inline ml-2"/>{c.title}</button>)}</div>
+      <div className="px-3 pb-1 text-xs font-bold text-slate-400">محادثاتك</div>
+      {conversationList()}
       <div className="p-4 border-t border-slate-100"><div className="text-xs text-slate-400 mb-2 truncate">{email}</div><button onClick={onSignOut} className="text-sm text-rose-600 font-semibold">تسجيل الخروج</button></div>
     </aside>
     <main className="flex-1 min-w-0 flex flex-col h-screen">
-      <header className="bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between gap-3"><div className="flex items-center gap-3"><div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-700 grid place-items-center"><Sparkles/></div><div><div className="font-bold">{profile.assistant_name||'مساعدي الشخصي'}</div><div className="text-xs text-slate-400">محادثة خاصة وآمنة</div></div></div><div className="flex gap-2"><button onClick={()=>setSettingsOpen(v=>!v)} className="btn-secondary"><Settings2 size={17}/>الإعدادات</button><button onClick={newConversation} className="btn-primary md:hidden"><Plus size={17}/></button></div></header>
-      {settingsOpen&&<form onSubmit={saveProfile} className="bg-white border-b border-slate-200 p-4 grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+      <header className="bg-white border-b border-slate-200 px-3 sm:px-5 py-3 flex items-center justify-between gap-2 shrink-0"><div className="flex items-center gap-2 min-w-0"><button type="button" onClick={()=>setMobileHistoryOpen(true)} className="btn-secondary !p-2 md:hidden" aria-label="فتح سجل المحادثات"><Menu size={18}/></button><div className="w-10 h-10 shrink-0 rounded-xl bg-blue-50 text-blue-700 grid place-items-center"><Sparkles/></div><div className="min-w-0"><div className="font-bold truncate">{profile.assistant_name||'مساعدي الشخصي'}</div><div className="text-xs text-slate-400 flex items-center gap-1"><ShieldCheck size={12}/> مساحة شخصية خاصة</div></div></div><div className="flex gap-2 shrink-0"><button onClick={()=>setSettingsOpen(v=>!v)} className="btn-secondary !px-3"><Settings2 size={17}/><span className="hidden sm:inline">الإعدادات</span></button><button onClick={newConversation} className="btn-primary !px-3"><Plus size={17}/><span className="hidden sm:inline">محادثة جديدة</span></button></div></header>
+      {settingsOpen&&<form onSubmit={saveProfile} className="bg-white border-b border-slate-200 p-4 grid sm:grid-cols-2 lg:grid-cols-3 gap-3 max-h-[55dvh] overflow-y-auto shrink-0">
         <label className="text-sm">اسمك<input className="field mt-1" value={profile.display_name||''} onChange={e=>setProfile({...profile,display_name:e.target.value})}/></label>
         <label className="text-sm">اسم المساعد<input className="field mt-1" value={profile.assistant_name||''} onChange={e=>setProfile({...profile,assistant_name:e.target.value})}/></label>
         <label className="text-sm">اللغة<select className="field mt-1" value={profile.language} onChange={e=>setProfile({...profile,language:e.target.value})}><option value="ar">العربية</option><option value="en">English</option><option value="auto">تلقائي</option></select></label>
@@ -119,12 +120,13 @@ export function PersonalAssistantWorkspace({ supabase, userId, email, onSignOut 
           {profile.telegram_private_is_active&&profile.telegram_private_deep_link&&<div className="rounded-xl border border-emerald-200 bg-white p-3"><div className="text-sm font-bold text-emerald-800">البوت الشخصي متصل</div><a dir="ltr" className="mt-1 block break-all text-sm text-sky-700 underline" href={profile.telegram_private_deep_link} target="_blank" rel="noreferrer">{profile.telegram_private_deep_link}</a></div>}
         </div>
       </form>}
-      <section className="flex-1 overflow-y-auto p-4 sm:p-7"><div className="max-w-3xl mx-auto space-y-4">
+      <section className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-7"><div className="max-w-3xl mx-auto space-y-4">
         {!messages.length&&<div className="text-center py-16"><div className="w-16 h-16 rounded-3xl bg-blue-50 text-blue-700 grid place-items-center mx-auto"><Bot size={30}/></div><h1 className="text-2xl font-black mt-5">مرحباً {profile.display_name||'بك'} 👋</h1><p className="text-slate-500 mt-2">أنا {profile.assistant_name||'مساعدك الشخصي'}، كيف أستطيع مساعدتك اليوم؟</p></div>}
         {messages.map(m=><div key={m.id} className={'flex '+(m.role==='user'?'justify-start':'justify-end')}><div className={'max-w-[88%] rounded-2xl px-4 py-3 whitespace-pre-wrap leading-7 '+(m.role==='user'?'bg-blue-600 text-white':'bg-white border border-slate-200 text-slate-800')}><div className="text-[10px] opacity-60 mb-1">{m.role==='user'?'أنت':profile.assistant_name}</div>{m.content}</div></div>)}
         {busy&&<div className="text-sm text-slate-400 flex items-center gap-2"><Loader2 size={15} className="animate-spin"/>يفكر ويرتب لك الإجابة...</div>}<div ref={endRef}/>
       </div></section>
-      <form onSubmit={send} className="bg-white border-t border-slate-200 p-3 sm:p-4"><div className="max-w-3xl mx-auto flex items-end gap-2"><textarea value={draft} onChange={e=>setDraft(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();void send();}}} rows={1} className="field flex-1 resize-none min-h-12 max-h-32" placeholder="اكتب ما تريد من مساعدك الشخصي..."/><button disabled={busy||!draft.trim()} className="btn-primary h-12 w-12 !p-0 justify-center"><Send size={18}/></button></div>{notice&&<p className="max-w-3xl mx-auto text-xs text-rose-600 mt-2">{notice}</p>}</form>
+      <form onSubmit={send} className="bg-white border-t border-slate-200 p-3 sm:p-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] shrink-0"><div className="max-w-3xl mx-auto flex items-end gap-2"><textarea value={draft} onChange={e=>setDraft(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();void send();}}} rows={1} className="field flex-1 resize-none min-h-12 max-h-32" placeholder="اكتب ما تريد من مساعدك الشخصي..."/><button disabled={busy||!draft.trim()} className="btn-primary h-12 w-12 !p-0 justify-center"><Send size={18}/></button></div>{notice&&<p className="max-w-3xl mx-auto text-xs text-rose-600 mt-2">{notice}</p>}</form>
     </main>
+    {mobileHistoryOpen&&<div className="fixed inset-0 z-50 flex md:hidden"><button className="absolute inset-0 bg-slate-950/40" onClick={()=>setMobileHistoryOpen(false)} aria-label="إغلاق سجل المحادثات"/><aside className="relative z-10 flex h-full w-[min(88vw,340px)] flex-col border-l border-slate-200 bg-white shadow-2xl"><div className="flex items-center justify-between border-b border-slate-100 p-4"><div className="font-black">محادثات المساعد</div><button onClick={()=>setMobileHistoryOpen(false)} className="icon-btn" aria-label="إغلاق"><X size={18}/></button></div><button onClick={newConversation} className="btn-primary mx-4 mt-4"><Plus size={17}/>محادثة جديدة</button><div className="px-4 pt-4 text-xs font-bold text-slate-400">سجل المحادثات</div>{conversationList()}<div className="border-t border-slate-100 p-4"><div className="mb-2 truncate text-xs text-slate-400">{email}</div><button onClick={onSignOut} className="text-sm font-semibold text-rose-600">تسجيل الخروج</button></div></aside></div>}
   </div>;
 }
