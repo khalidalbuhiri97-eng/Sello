@@ -30,6 +30,13 @@ export function TenantChannelsHub({supabase,tenantId}:{supabase:any;tenantId:str
  const [emailApiKey,setEmailApiKey]=useState("");
  const [emailBusy,setEmailBusy]=useState(false);
  const [emailWebhookUrl,setEmailWebhookUrl]=useState("");
+ const invokeErrorMessage=async(error:any,fallback:string)=>{
+  const response=error?.context;
+  if(response&&typeof response.clone==="function"){
+   try{const payload=await response.clone().json();if(payload?.error)return String(payload.error);if(payload?.message)return String(payload.message);}catch{}
+  }
+  return error instanceof Error&&error.message?error.message:fallback;
+ };
 
  const load=async()=>{
   setLoading(true);
@@ -74,7 +81,7 @@ export function TenantChannelsHub({supabase,tenantId}:{supabase:any;tenantId:str
   (current?.telegram_bot_username&&current?.telegram_start_key
    ?"https://t.me/"+String(current.telegram_bot_username).replace(/^@/,"")+"?start="+current.telegram_start_key:""));
  const saveTelegram=async(e:React.FormEvent)=>{
-  e.preventDefault();setBusy(true);setError("");setNotice("");
+  e.preventDefault();const connectingPrivateBot=!!telegramToken.trim();setBusy(true);setError("");setNotice("");
   try{
    if(!canManageTelegram)throw new Error("إدارة قنوات الشركة متاحة لمالك الشركة أو المدير أو المدير المفوض فقط.");
    let finalAvatarUrl=avatarUrl.trim()||null;
@@ -101,8 +108,8 @@ export function TenantChannelsHub({supabase,tenantId}:{supabase:any;tenantId:str
    }
    setAvatarUrl(finalAvatarUrl||"");setLogoFile(null);
    await load();
-   setNotice("تم حفظ شعار الشركة وهوية القناة ورسالة الترحيب.");
-  }catch(e){setError(e instanceof Error?e.message:"تعذر حفظ إعدادات Telegram.");}
+   setNotice(connectingPrivateBot?"تم حفظ إعدادات الشركة وربط بوتها الخاص والتحقق من Webhook.":"تم حفظ شعار الشركة وهوية القناة ورسالة الترحيب.");
+  }catch(e){setError(await invokeErrorMessage(e,"تعذر حفظ إعدادات Telegram."));}
   finally{setBusy(false);}
  };
  const syncTelegram=async()=>{
@@ -113,8 +120,9 @@ export function TenantChannelsHub({supabase,tenantId}:{supabase:any;tenantId:str
    if(error)throw error;
    if(data?.error)throw new Error(data.error);
    await load();
-   setNotice(data?.message||"تمت مزامنة البوت وإعادة تسجيل Webhook.");
-  }catch(e){setError(e instanceof Error?e.message:"تعذرت مزامنة البوت الخاص.");}
+   const details=[data?.message,data?.pending_update_count?("رسائل معلقة: "+data.pending_update_count):"",data?.last_error_message?("آخر خطأ من Telegram: "+data.last_error_message):""].filter(Boolean).join(" · ");
+   setNotice(details||"تم فحص اتصال البوت بنجاح.");
+  }catch(e){setError(await invokeErrorMessage(e,"تعذرت مزامنة البوت الخاص."));}
   finally{setTelegramSyncBusy(false);}
  };
  const copyLink=async()=>{
@@ -162,7 +170,7 @@ export function TenantChannelsHub({supabase,tenantId}:{supabase:any;tenantId:str
      <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-3"><div className="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-xl bg-sky-50 text-sky-700">{avatarUrl?<img src={avatarUrl} alt="شعار الشركة" className="h-full w-full object-cover"/>:<Send size={19}/>}</div><div className="min-w-0"><div className="truncate text-sm font-bold">{displayName||"اسم شركتك"}</div><div className="mt-1 text-xs text-slate-400">@{String(current?.telegram_bot_username||"Sello bot").replace(/^@/,"")}</div></div></div>
      <div className="rounded-xl border border-slate-200 bg-white p-3"><div className="text-sm font-bold">رابط البوت المركزي Sello</div>{telegramUrl?<><p className="mt-1 text-xs leading-5 text-slate-500">شارك الرابط مع العملاء لفتح البوت وتوجيه المحادثة إلى صندوق شركتك</p><code dir="ltr" className="mt-3 block break-all rounded-lg bg-slate-50 p-3 text-[11px] text-slate-700">{telegramUrl}</code><button type="button" onClick={()=>void copyLink()} className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-semibold text-slate-700"><Copy size={15}/>نسخ رابط الشركة</button><a href={telegramUrl} target="_blank" rel="noreferrer" className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-sky-600 px-3 py-2.5 text-sm font-semibold text-white"><ExternalLink size={15}/>فتح البوت المركزي</a></>:<p className="mt-2 text-xs leading-5 text-amber-700">سيظهر الرابط بعد تفعيل البوت المركزي وربط القناة من مدير المنصة</p>}</div>
      <div className="rounded-xl border border-slate-200 bg-white p-3"><div className="text-sm font-bold">رابط بوت الشركة الخاص</div>{privateTelegramUrl?<><p className="mt-1 text-xs leading-5 text-slate-500">يفتح بوت شركتك مباشرة باستخدام توكن BotFather الخاص بها.</p><code dir="ltr" className="mt-3 block break-all rounded-lg bg-slate-50 p-3 text-[11px] text-slate-700">{privateTelegramUrl}</code><button type="button" onClick={()=>void navigator.clipboard.writeText(privateTelegramUrl)} className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-semibold text-slate-700"><Copy size={15}/>نسخ رابط البوت الخاص</button><a href={privateTelegramUrl} target="_blank" rel="noreferrer" className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-3 py-2.5 text-sm font-semibold text-white"><ExternalLink size={15}/>فتح بوت الشركة الخاص</a></>:<p className="mt-2 text-xs leading-5 text-amber-700">أدخل توكن بوت BotFather ورابطه ثم احفظ لإظهار الرابط الخاص.</p>}</div>
-     {current?.telegram_private_is_active&&canManageTelegram&&<button type="button" onClick={()=>void syncTelegram()} disabled={telegramSyncBusy||busy} className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-sky-200 bg-white px-3 py-2.5 text-sm font-semibold text-sky-800 disabled:opacity-50"><RefreshCw size={15} className={telegramSyncBusy?"animate-spin":""}/>{telegramSyncBusy?"جارٍ التحقق وإعادة المزامنة…":"إعادة مزامنة البوت والتحقق من Webhook"}</button>}
+     {current?.telegram_private_is_active&&canManageTelegram&&<button type="button" onClick={()=>void syncTelegram()} disabled={telegramSyncBusy||busy} className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-sky-200 bg-white px-3 py-2.5 text-sm font-semibold text-sky-800 disabled:opacity-50"><RefreshCw size={15} className={telegramSyncBusy?"animate-spin":""}/>{telegramSyncBusy?"جارٍ التحقق وإعادة المزامنة…":"فحص حالة البوت وإصلاح Webhook"}</button>}
      <p className="text-xs leading-5 text-slate-500">{current?.telegram_private_is_active?"البوتان يعملان بشكل مستقل: المركزي عبر Sello والخاص عبر توكن شركتك.":"البوت المركزي يعمل عبر Sello؛ يمكنك إضافة بوتك الخاص دون التأثير عليه."}</p>
     </aside>
    </div>
