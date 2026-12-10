@@ -131,6 +131,71 @@ Deno.serve(async(req:Request)=>{
     last_error_date:info.result?.last_error_date||null,checked_at:checkedAt,
     message:repaired?"تم إصلاح Webhook والتحقق من اتصال بوت الشركة بنجاح.":"البوت متصل وWebhook يعمل بشكل صحيح."});
   }
+  if(action==="telegram_private"){
+   const token=String(body.bot_token||"").trim();
+   if(!token)return json(req,{error:"أدخل توكن بوت Telegram الخاص بالشركة."},400);
+   const meResponse=await fetch("https://api.telegram.org/bot"+token+"/getMe");
+   const me=await meResponse.json().catch(()=>({}));
+   if(!meResponse.ok||!me.ok||!me.result?.id||!me.result?.username)
+    return json(req,{error:me.description||"توكن Telegram غير صالح أو لا يمكن الوصول إلى البوت."},400);
+   const suppliedBotLink=String(body.bot_url||"").trim();
+   if(suppliedBotLink){
+    let suppliedUsername="";
+    if(suppliedBotLink.startsWith("@"))suppliedUsername=suppliedBotLink.slice(1);
+    else if(/^https?:\/\/(?:www\.)?t\.me\//i.test(suppliedBotLink)){
+     try{suppliedUsername=new URL(suppliedBotLink).pathname.split("/").filter(Boolean)[0]||"";}
+     catch{return json(req,{error:"رابط البوت غير صحيح. استخدم https://t.me/اسم_البوت أو @اسم_البوت."},400);}
+    }else suppliedUsername=suppliedBotLink.replace(/^@/,"");
+    if(!/^[A-Za-z0-9_]{5,32}$/.test(suppliedUsername)||suppliedUsername.toLowerCase()!==String(me.result.username).toLowerCase())
+     return json(req,{error:"رابط البوت لا يطابق اسم البوت الذي أعاده Telegram لهذا التوكن."},400);
+   }
+   const channelResult=await db.from("tenant_channels").upsert({
+    tenant_id:tenantId,platform:"telegram",display_name:String(body.display_name||tenant.data.name||"Telegram"),
+    is_active:true,updated_at:new Date().toISOString()
+   },{onConflict:"tenant_id,platform"}).select("id,telegram_start_key,telegram_deep_link,telegram_bot_id,telegram_bot_username").single();
+   if(channelResult.error)throw channelResult.error;
+   const webhookSecret=secret();
+   const save=await db.rpc("admin_save_tenant_channel_credentials",{
+    p_channel_id:channelResult.data.id,p_tenant_id:tenantId,
+    p_telegram_bot_token:token,p_telegram_webhook_secret:webhookSecret
+   });
+   if(save.error)throw save.error;
+   const webhookUrl=url.replace(/\/$/,"")+"/functions/v1/telegram-webhook";
+   const setResponse=await fetch("https://api.telegram.org/bot"+token+"/setWebhook",{
+    method:"POST",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({url:webhookUrl,secret_token:webhookSecret,allowed_updates:["message","edited_message","callback_query"],drop_pending_updates:false})
+   });
+   const setData=await setResponse.json().catch(()=>({}));
+   if(!setResponse.ok||setData.ok!==true){
+    await db.from("tenant_channels").update({telegram_private_status:"error",telegram_private_checked_at:new Date().toISOString(),telegram_private_last_error:String(setData.description||"Telegram rejected webhook registration"),updated_at:new Date().toISOString()})
+     .eq("id",channelResult.data.id).eq("tenant_id",tenantId);
+    return json(req,{error:setData.description||"تعذر تسجيل Webhook للبوت الخاص."},502);
+   }
+   const verifyResponse=await fetch("https://api.telegram.org/bot"+token+"/getWebhookInfo");
+   const verifyData=await verifyResponse.json().catch(()=>({}));
+   if(!verifyResponse.ok||verifyData.ok!==true||String(verifyData.result?.url||"")!==webhookUrl){
+    const message=String(verifyData.description||"Telegram لم يؤكد عنوان Webhook المسجل.");
+    await db.from("tenant_channels").update({telegram_private_status:"error",telegram_private_checked_at:new Date().toISOString(),telegram_private_last_error:message,updated_at:new Date().toISOString()})
+     .eq("id",channelResult.data.id).eq("tenant_id",tenantId);
+    return json(req,{error:message},502);
+   }
+   const checkedAt=new Date().toISOString();
+   const privateDeepLink="https://t.me/"+String(me.result.username);
+   const updated=await db.from("tenant_channels").update({
+    telegram_private_bot_id:String(me.result.id),telegram_private_bot_username:String(me.result.username),
+    telegram_private_deep_link:privateDeepLink,telegram_private_is_active:true,
+    telegram_private_status:"connected",telegram_private_checked_at:checkedAt,
+    telegram_private_last_error:verifyData.result?.last_error_message?String(verifyData.result.last_error_message):null,
+    telegram_private_pending_updates:Number(verifyData.result?.pending_update_count||0),
+    is_active:true,updated_at:checkedAt
+   }).eq("id",channelResult.data.id).eq("tenant_id",tenantId)
+    .select("id,telegram_private_is_active,telegram_private_bot_username,telegram_private_deep_link").single();
+   if(updated.error||!updated.data?.telegram_private_is_active)throw updated.error||new Error("تعذر حفظ حالة البوت الخاص بعد تسجيل Webhook.");
+   return json(req,{ok:true,platform:"telegram",mode:"private",bot_username:me.result.username,
+    private_deep_link:privateDeepLink,healthy:true,checked_at:checkedAt,
+    central_deep_link:channelResult.data.telegram_deep_link||null,
+    message:"تم ربط بوت الشركة الخاص وتسجيل Webhook والتحقق منه. لم يتم تغيير البوت المركزي."});
+  }
   if(action==="telegram"){
    const token=String(body.bot_token||"").trim();
    if(!token)return json(req,{error:"أدخل توكن بوت Telegram."},400);
