@@ -58,23 +58,28 @@ async function answerPersonalTelegram(db: any, token: string, chatId: string, pr
     if (created.error) throw created.error;
     conversationId = created.data.id;
   }
-  const duplicate = await db.from("personal_assistant_messages").select("id,role,content")
-    .eq("user_id", userId).eq("conversation_id", conversationId)
+  const priorAnswer = await db.from("personal_assistant_messages").select("id,content")
+    .eq("user_id", userId).eq("conversation_id", conversationId).eq("role", "assistant")
     .contains("metadata", { telegram_update_id: updateId }).maybeSingle();
+  if (priorAnswer.error) throw priorAnswer.error;
   // If the reply was saved but Telegram delivery failed, retry delivery without
   // generating or storing a second answer.
-  if (duplicate.data?.role === "assistant") {
-    const priorAnswer = String(duplicate.data.content || "").trim();
-    if (priorAnswer) await telegramSend(token, chatId, priorAnswer.slice(0, 4000));
+  if (priorAnswer.data) {
+    const savedAnswer = String(priorAnswer.data.content || "").trim();
+    if (savedAnswer) await telegramSend(token, chatId, savedAnswer.slice(0, 4000));
     return;
   }
+  const priorInbound = await db.from("personal_assistant_messages").select("id")
+    .eq("user_id", userId).eq("conversation_id", conversationId).eq("role", "user")
+    .contains("metadata", { telegram_update_id: updateId }).maybeSingle();
+  if (priorInbound.error) throw priorInbound.error;
   const prior = await db.from("personal_assistant_messages").select("role,content,metadata")
     .eq("user_id", userId).eq("conversation_id", conversationId)
     .order("created_at", { ascending: true }).limit(20);
   if (prior.error) throw prior.error;
   // A previous attempt may have stored the inbound message before Gemini timed
   // out. Reuse it and continue generating the missing answer on Telegram retry.
-  const alreadyStoredInbound = duplicate.data?.role === "user";
+  const alreadyStoredInbound = Boolean(priorInbound.data);
   if (!alreadyStoredInbound) {
     const saved = await db.from("personal_assistant_messages").insert({
       user_id: userId, conversation_id: conversationId, role: "user", content: text,
