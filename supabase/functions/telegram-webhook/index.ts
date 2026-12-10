@@ -58,19 +58,30 @@ async function answerPersonalTelegram(db: any, token: string, chatId: string, pr
     if (created.error) throw created.error;
     conversationId = created.data.id;
   }
-  const duplicate = await db.from("personal_assistant_messages").select("id")
+  const duplicate = await db.from("personal_assistant_messages").select("id,role,content")
     .eq("user_id", userId).eq("conversation_id", conversationId)
     .contains("metadata", { telegram_update_id: updateId }).maybeSingle();
-  if (duplicate.data) return;
-  const prior = await db.from("personal_assistant_messages").select("role,content")
+  // If the reply was saved but Telegram delivery failed, retry delivery without
+  // generating or storing a second answer.
+  if (duplicate.data?.role === "assistant") {
+    const priorAnswer = String(duplicate.data.content || "").trim();
+    if (priorAnswer) await telegramSend(token, chatId, priorAnswer.slice(0, 4000));
+    return;
+  }
+  const prior = await db.from("personal_assistant_messages").select("role,content,metadata")
     .eq("user_id", userId).eq("conversation_id", conversationId)
     .order("created_at", { ascending: true }).limit(20);
   if (prior.error) throw prior.error;
-  const saved = await db.from("personal_assistant_messages").insert({
-    user_id: userId, conversation_id: conversationId, role: "user", content: text,
-    channel: "telegram", metadata: { telegram_update_id: updateId },
-  });
-  if (saved.error) throw saved.error;
+  // A previous attempt may have stored the inbound message before Gemini timed
+  // out. Reuse it and continue generating the missing answer on Telegram retry.
+  const alreadyStoredInbound = duplicate.data?.role === "user";
+  if (!alreadyStoredInbound) {
+    const saved = await db.from("personal_assistant_messages").insert({
+      user_id: userId, conversation_id: conversationId, role: "user", content: text,
+      channel: "telegram", metadata: { telegram_update_id: updateId },
+    });
+    if (saved.error) throw saved.error;
+  }
   const key = Deno.env.get("GEMINI_API_KEY") || Deno.env.get("GOOGLE_GEMINI_API_KEY") || "";
   if (!key) throw new Error("GEMINI_API_KEY is not configured");
   const system = [
@@ -84,7 +95,9 @@ async function answerPersonalTelegram(db: any, token: string, chatId: string, pr
     profile.memory_enabled ? "استخدم سجل هذه المحادثة للحفاظ على السياق." : "اعتمد فقط على الرسالة الحالية ولا تستنتج تفضيلات دائمة.",
   ].join("\n\n");
   const contents = [
-    ...(prior.data || []).map((m: any) => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: String(m.content || "").slice(0, 5000) }] })),
+    ...(prior.data || [])
+      .filter((m: any) => String(m.metadata?.telegram_update_id || "") !== updateId)
+      .map((m: any) => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: String(m.content || "").slice(0, 5000) }] })),
     { role: "user", parts: [{ text: text.slice(0, 5000) }] },
   ];
   let answer = "";
@@ -103,7 +116,8 @@ async function answerPersonalTelegram(db: any, token: string, chatId: string, pr
   }
   if (!answer) throw new Error(lastError || "Personal assistant returned an empty reply");
   const inserted = await db.from("personal_assistant_messages").insert({
-    user_id: userId, conversation_id: conversationId, role: "assistant", content: answer, channel: "telegram",
+    user_id: userId, conversation_id: conversationId, role: "assistant", content: answer,
+    channel: "telegram", metadata: { telegram_update_id: updateId },
   });
   if (inserted.error) throw inserted.error;
   await db.from("personal_assistant_conversations").update({
@@ -426,6 +440,7 @@ Deno.serve(async (req: Request) => {
   const messageText = String(callbackQuery?.data || message.text || message.caption || "").trim();
   const telegramUser = callbackQuery?.from || message.from || {};
 
+  let diagnosticBotId: string | null = null;
   try {
     const db = adminClient();
     const centralResult = await db.rpc("admin_get_central_telegram_credentials");
@@ -478,6 +493,7 @@ Deno.serve(async (req: Request) => {
     }
     if (!activeCredentials?.bot_token || !activeCredentials?.webhook_secret) return telegramJson({ ok: false }, 401);
     const central: any = { ...activeCredentials, custom_channel_id: customChannelId };
+    diagnosticBotId = String(central.bot_id || central.bot_username || "unknown");
     // Webhooks are registered during bot setup. Do not call setWebhook on every /start:
     // this remote round-trip delayed the welcome message and could overwrite bot-specific setup.
 
@@ -721,8 +737,15 @@ Deno.serve(async (req: Request) => {
     }
     return telegramJson({ ok: true });
   } catch (error) {
-    // Authenticated Telegram updates are acknowledged to avoid Telegram retry storms.
-    console.error("telegram-webhook processing error", error);
-    return telegramJson({ ok: true, accepted: true });
+    // Return a retryable status. Personal and company handlers are idempotent,
+    // so Telegram can redeliver updates after transient Gemini/DB/Telegram errors.
+    const detail = error instanceof Error ? error.message : String(error);
+    console.error("telegram-webhook processing error", {
+      error: detail,
+      update_id: payload?.update_id ?? null,
+      chat_id: chatId,
+      bot: diagnosticBotId,
+    });
+    return telegramJson({ ok: false, error: "telegram_update_processing_failed" }, 500);
   }
 });
