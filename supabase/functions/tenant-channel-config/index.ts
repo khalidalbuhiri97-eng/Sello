@@ -78,8 +78,12 @@ Deno.serve(async(req:Request)=>{
    const apiBase="https://api.telegram.org/bot"+token+"/";
    const meResponse=await fetch(apiBase+"getMe");
    const me=await meResponse.json().catch(()=>({}));
-   if(!meResponse.ok||!me.ok||!me.result?.id||!me.result?.username)
-    return json(req,{error:me.description||"تعذر التحقق من البوت المحفوظ في Telegram."},502);
+   if(!meResponse.ok||!me.ok||!me.result?.id||!me.result?.username){
+    const message=String(me.description||"تعذر التحقق من البوت المحفوظ في Telegram.");
+    await db.from("tenant_channels").update({telegram_private_status:"error",telegram_private_checked_at:new Date().toISOString(),telegram_private_last_error:message,updated_at:new Date().toISOString()})
+     .eq("id",channelResult.data.id).eq("tenant_id",tenantId);
+    return json(req,{error:message},502);
+   }
    const webhookUrl=url.replace(/\/$/,"")+"/functions/v1/telegram-webhook";
    const infoResponse=await fetch(apiBase+"getWebhookInfo");
    let info=await infoResponse.json().catch(()=>({}));
@@ -89,7 +93,7 @@ Deno.serve(async(req:Request)=>{
     return json(req,{error:info.description||"تعذر قراءة حالة Webhook من Telegram."},502);
    }
    let repaired=false;
-   if(String(info.result?.url||"")!==webhookUrl){
+   if(String(info.result?.url||"")!==webhookUrl||Boolean(info.result?.last_error_message)){
     const setResponse=await fetch(apiBase+"setWebhook",{
      method:"POST",headers:{"Content-Type":"application/json"},
      body:JSON.stringify({url:webhookUrl,secret_token:webhookSecret,allowed_updates:["message","edited_message","callback_query"],drop_pending_updates:false})
@@ -115,7 +119,7 @@ Deno.serve(async(req:Request)=>{
     telegram_private_bot_id:String(me.result.id),telegram_private_bot_username:String(me.result.username),
     telegram_private_deep_link:privateDeepLink,telegram_private_is_active:true,
     telegram_private_status:"connected",telegram_private_checked_at:checkedAt,
-    telegram_private_last_error:null,telegram_private_pending_updates:Number(info.result?.pending_update_count||0),
+    telegram_private_last_error:info.result?.last_error_message?String(info.result.last_error_message):null,telegram_private_pending_updates:Number(info.result?.pending_update_count||0),
     onboarding_status:"active",verified_at:checkedAt,updated_at:checkedAt
    }).eq("id",channelResult.data.id).eq("tenant_id",tenantId)
     .select("id,telegram_private_is_active,connection_status").single();
