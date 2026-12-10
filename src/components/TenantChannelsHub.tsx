@@ -99,7 +99,7 @@ export function TenantChannelsHub({supabase,tenantId}:{supabase:any;tenantId:str
    });
    if(centralError)throw centralError;
    if(telegramToken.trim()){
-    const {data,error}=await supabase.functions.invoke("tenant-channel-config",{body:{action:"telegram",tenant_id:tenantId,bot_token:telegramToken.trim(),bot_url:telegramBotLink.trim(),display_name:displayName.trim()||"Telegram"}});
+    const {data,error}=await supabase.functions.invoke("tenant-channel-config",{body:{action:"telegram_private",tenant_id:tenantId,bot_token:telegramToken.trim(),bot_url:telegramBotLink.trim(),display_name:displayName.trim()||"Telegram"}});
     if(error)throw error;
     if(data?.error)throw new Error(data.error);
     setTelegramToken("");setTelegramBotLink("");
