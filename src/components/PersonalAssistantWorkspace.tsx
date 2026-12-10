@@ -84,6 +84,17 @@ export function PersonalAssistantWorkspace({ supabase, userId, email, onSignOut 
     }catch(e){setNotice(e instanceof Error?e.message:'تعذر تفعيل بوت Telegram الخاص.');}
     finally{setTelegramBusy(false);}
   };
+  const checkPrivateTelegram=async()=>{
+    setTelegramBusy(true);setNotice('');
+    try{
+      const {data,error}=await supabase.functions.invoke('personal-assistant-telegram',{body:{action:'sync'}});
+      if(error)throw error;
+      if(data?.error)throw new Error(data.error);
+      const details=[data?.message,data?.pending_update_count?('رسائل معلقة: '+data.pending_update_count):'',data?.last_error_message?('آخر خطأ: '+data.last_error_message):''].filter(Boolean).join(' · ');
+      setNotice(details||'تم فحص اتصال البوت بنجاح.');
+    }catch(e){setNotice(e instanceof Error?e.message:'تعذر فحص اتصال بوت Telegram.');}
+    finally{setTelegramBusy(false);}
+  };
   const saveProfile=async(e:React.FormEvent)=>{
     e.preventDefault();if(!profile)return;
     const {error}=await supabase.from('personal_assistant_profiles').update({
@@ -121,7 +132,7 @@ export function PersonalAssistantWorkspace({ supabase, userId, email, onSignOut 
           <label className="block text-sm">توكن البوت<input type="password" autoComplete="new-password" dir="ltr" className="field mt-1" value={telegramToken} onChange={e=>setTelegramToken(e.target.value)} placeholder="123456:ABC..."/></label>
           <label className="block text-sm">رابط البوت<input dir="ltr" className="field mt-1" value={telegramBotLink} onChange={e=>setTelegramBotLink(e.target.value)} placeholder="https://t.me/YourAssistantBot أو @YourAssistantBot"/></label>
           <button type="button" disabled={telegramBusy||!telegramToken.trim()||!telegramBotLink.trim()} onClick={()=>void activatePrivateTelegram()} className="btn-primary">{telegramBusy?'جارٍ التحقق وتفعيل البوت…':'تحقق وفعّل بوتي تلقائياً'}</button>
-          {profile.telegram_private_is_active&&profile.telegram_private_deep_link&&<div className="rounded-xl border border-emerald-200 bg-white p-3"><div className="text-sm font-bold text-emerald-800">البوت الشخصي متصل</div><a dir="ltr" className="mt-1 block break-all text-sm text-sky-700 underline" href={profile.telegram_private_deep_link} target="_blank" rel="noreferrer">{profile.telegram_private_deep_link}</a></div>}
+          {profile.telegram_private_is_active&&profile.telegram_private_deep_link&&<div className="rounded-xl border border-emerald-200 bg-white p-3 space-y-3"><div><div className="text-sm font-bold text-emerald-800">البوت الشخصي متصل</div><a dir="ltr" className="mt-1 block break-all text-sm text-sky-700 underline" href={profile.telegram_private_deep_link} target="_blank" rel="noreferrer">{profile.telegram_private_deep_link}</a></div><button type="button" disabled={telegramBusy} onClick={()=>void checkPrivateTelegram()} className="btn-secondary w-full justify-center"><Loader2 size={15} className={telegramBusy?'animate-spin':''}/>{telegramBusy?'جارٍ فحص البوت وإصلاح الاتصال…':'فحص الاتصال وإصلاح Webhook'}</button></div>}
         </div>
       </form>}
       <section className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-7"><div className="max-w-3xl mx-auto space-y-4">
