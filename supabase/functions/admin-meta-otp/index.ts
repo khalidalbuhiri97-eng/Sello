@@ -127,8 +127,8 @@ Deno.serve(async (req: Request) => {
       if (!setResponse.ok || set.ok !== true) throw new Error(set.description || "فشل إصلاح Webhook.");
       const verifyResponse = await fetch(api + "getWebhookInfo");
       info = await verifyResponse.json().catch(() => ({}));
-      if (!verifyResponse.ok || info.ok !== true || String(info.result?.url || "") !== webhookUrl)
-       throw new Error("لم يؤكد Telegram اكتمال إصلاح Webhook.");
+      if (!verifyResponse.ok || info.ok !== true || String(info.result?.url || "") !== webhookUrl || Boolean(info.result?.last_error_message))
+       throw new Error(info.result?.last_error_message || "لم يؤكد Telegram اكتمال إصلاح Webhook.");
       item.repaired = true;
      }
      item.healthy = true;
@@ -148,6 +148,7 @@ Deno.serve(async (req: Request) => {
       if (updated.error) throw updated.error;
      }
     } catch (error) {
+     item.healthy = false;
      item.error = error instanceof Error ? error.message : String(error);
      if (bot.bot_kind === "company" && bot.channel_id) {
       await db.from("tenant_channels").update({
