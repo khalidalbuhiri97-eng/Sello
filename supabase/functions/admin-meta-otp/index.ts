@@ -74,7 +74,7 @@ Deno.serve(async (req: Request) => {
 
   const requiredPermission =
    action === "list_channels" ? "manage_channels" :
-   action === "central_telegram_status" || action === "central_telegram_sync" || action === "configure_central_telegram" || action === "register_central_telegram_webhook" || action === "configure_private_telegram" || action === "set_private_telegram_status" ? "manage_integrations" :
+   action === "central_telegram_status" || action === "central_telegram_sync" || action === "sync_all_telegram_bots" || action === "configure_central_telegram" || action === "register_central_telegram_webhook" || action === "configure_private_telegram" || action === "set_private_telegram_status" ? "manage_integrations" :
    action === "configure_whatsapp_credentials" || action === "request_otp" || action === "subscribe_waba" || action === "configure_email" ? "manage_channels" : "";
   const permitted = action === "list_channels"
    ? (await hasPlatformPermission(db, user.id, "manage_channels") || await hasPlatformPermission(db, user.id, "manage_integrations"))
@@ -96,6 +96,80 @@ Deno.serve(async (req: Request) => {
    const saved = await db.rpc("admin_save_central_telegram_credentials", { p_bot_token: botToken, p_webhook_secret: webhookSecret, p_configured_by: user.id });
    if (saved.error) throw saved.error;
    return response({ ok: true, message: "تم حفظ بيانات البوت المركزي بأمان. الخطوة التالية تسجيل Webhook." });
+  }
+
+  if (action === "sync_all_telegram_bots") {
+   const { data: bots, error: botsError } = await db.rpc("admin_list_telegram_bot_credentials");
+   if (botsError) throw botsError;
+   const baseRaw = String(Deno.env.get("SUPABASE_URL") || "");
+   const base = baseRaw.endsWith("/") ? baseRaw.slice(0, -1) : baseRaw;
+   const webhookUrl = base + "/functions/v1/telegram-webhook";
+   const results: any[] = [];
+   for (const bot of (bots || [])) {
+    const item: any = { kind: bot.bot_kind, username: bot.bot_username, healthy: false, repaired: false };
+    try {
+     if (!bot.bot_token || !bot.webhook_secret || !bot.bot_id) throw new Error("بيانات البوت غير مكتملة.");
+     const api = "https://api.telegram.org/bot" + bot.bot_token + "/";
+     const meResponse = await fetch(api + "getMe");
+     const me = await meResponse.json().catch(() => ({}));
+     if (!meResponse.ok || !me.ok || String(me.result?.id) !== String(bot.bot_id))
+      throw new Error(me.description || "هوية البوت لا تطابق بيانات الربط المحفوظة.");
+     item.username = String(me.result.username || bot.bot_username || "");
+     const infoResponse = await fetch(api + "getWebhookInfo");
+     let info = await infoResponse.json().catch(() => ({}));
+     if (!infoResponse.ok || info.ok !== true) throw new Error(info.description || "تعذر قراءة Webhook.");
+     if (String(info.result?.url || "") !== webhookUrl || Boolean(info.result?.last_error_message)) {
+      const setResponse = await fetch(api + "setWebhook", {
+       method: "POST", headers: { "Content-Type": "application/json" },
+       body: JSON.stringify({ url: webhookUrl, secret_token: bot.webhook_secret, allowed_updates: ["message", "edited_message", "callback_query"], drop_pending_updates: false })
+      });
+      const set = await setResponse.json().catch(() => ({}));
+      if (!setResponse.ok || set.ok !== true) throw new Error(set.description || "فشل إصلاح Webhook.");
+      const verifyResponse = await fetch(api + "getWebhookInfo");
+      info = await verifyResponse.json().catch(() => ({}));
+      if (!verifyResponse.ok || info.ok !== true || String(info.result?.url || "") !== webhookUrl)
+       throw new Error("لم يؤكد Telegram اكتمال إصلاح Webhook.");
+      item.repaired = true;
+     }
+     item.healthy = true;
+     item.pending_update_count = Number(info.result?.pending_update_count || 0);
+     item.last_error_message = info.result?.last_error_message || null;
+     if (bot.bot_kind === "company" && bot.channel_id) {
+      const updated = await db.from("tenant_channels").update({
+       telegram_private_status: "connected", telegram_private_checked_at: new Date().toISOString(),
+       telegram_private_last_error: null, telegram_private_pending_updates: item.pending_update_count,
+       updated_at: new Date().toISOString()
+      }).eq("id", bot.channel_id).eq("tenant_id", bot.owner_id);
+      if (updated.error) throw updated.error;
+     } else if (bot.bot_kind === "central") {
+      const updated = await db.from("tenant_channels").update({
+       connection_status: "connected", updated_at: new Date().toISOString()
+      }).eq("platform", "telegram").eq("connection_mode", "central").eq("is_active", true);
+      if (updated.error) throw updated.error;
+     }
+    } catch (error) {
+     item.error = error instanceof Error ? error.message : String(error);
+     if (bot.bot_kind === "company" && bot.channel_id) {
+      await db.from("tenant_channels").update({
+       telegram_private_status: "error", telegram_private_checked_at: new Date().toISOString(),
+       telegram_private_last_error: item.error, updated_at: new Date().toISOString()
+      }).eq("id", bot.channel_id).eq("tenant_id", bot.owner_id);
+     } else if (bot.bot_kind === "central") {
+      await db.from("tenant_channels").update({
+       connection_status: "error", updated_at: new Date().toISOString()
+      }).eq("platform", "telegram").eq("connection_mode", "central").eq("is_active", true);
+     }
+    }
+    results.push(item);
+   }
+   const healthy = results.filter(x => x.healthy).length;
+   const repaired = results.filter(x => x.repaired).length;
+   return response({
+    ok: results.length > 0 && healthy === results.length,
+    checked: results.length, healthy, repaired,
+    failed: results.length - healthy, results,
+    message: "تم فحص " + results.length + " بوتات؛ " + healthy + " متصلة، " + repaired + " تم إصلاحها، " + (results.length - healthy) + " تحتاج معالجة."
+   });
   }
 
   if (action === "central_telegram_sync") {
