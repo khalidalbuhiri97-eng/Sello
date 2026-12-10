@@ -84,7 +84,7 @@ Deno.serve(async(req:Request)=>{
    const infoResponse=await fetch(apiBase+"getWebhookInfo");
    let info=await infoResponse.json().catch(()=>({}));
    if(!infoResponse.ok||info.ok!==true){
-    await db.from("tenant_channels").update({connection_status:"error",updated_at:new Date().toISOString()})
+    await db.from("tenant_channels").update({telegram_private_status:"error",telegram_private_checked_at:new Date().toISOString(),telegram_private_last_error:String(info.description||"تعذر فحص Webhook"),updated_at:new Date().toISOString()})
      .eq("id",channelResult.data.id).eq("tenant_id",tenantId);
     return json(req,{error:info.description||"تعذر قراءة حالة Webhook من Telegram."},502);
    }
@@ -96,7 +96,7 @@ Deno.serve(async(req:Request)=>{
     });
     const setData=await setResponse.json().catch(()=>({}));
     if(!setResponse.ok||setData.ok!==true){
-     await db.from("tenant_channels").update({connection_status:"error",updated_at:new Date().toISOString()})
+     await db.from("tenant_channels").update({telegram_private_status:"error",telegram_private_checked_at:new Date().toISOString(),telegram_private_last_error:String(setData.description||"رفض Telegram إصلاح Webhook"),updated_at:new Date().toISOString()})
       .eq("id",channelResult.data.id).eq("tenant_id",tenantId);
      return json(req,{error:setData.description||"رفض Telegram إصلاح Webhook."},502);
     }
@@ -104,7 +104,7 @@ Deno.serve(async(req:Request)=>{
     const verifyResponse=await fetch(apiBase+"getWebhookInfo");
     info=await verifyResponse.json().catch(()=>({}));
     if(!verifyResponse.ok||info.ok!==true||String(info.result?.url||"")!==webhookUrl){
-     await db.from("tenant_channels").update({connection_status:"error",updated_at:new Date().toISOString()})
+     await db.from("tenant_channels").update({telegram_private_status:"error",telegram_private_checked_at:new Date().toISOString(),telegram_private_last_error:"لم يؤكد Telegram اكتمال إصلاح Webhook",updated_at:new Date().toISOString()})
       .eq("id",channelResult.data.id).eq("tenant_id",tenantId);
      return json(req,{error:"لم يؤكد Telegram اكتمال إصلاح Webhook."},502);
     }
@@ -114,7 +114,9 @@ Deno.serve(async(req:Request)=>{
    const updated=await db.from("tenant_channels").update({
     telegram_private_bot_id:String(me.result.id),telegram_private_bot_username:String(me.result.username),
     telegram_private_deep_link:privateDeepLink,telegram_private_is_active:true,
-    connection_status:"connected",onboarding_status:"active",verified_at:checkedAt,updated_at:checkedAt
+    telegram_private_status:"connected",telegram_private_checked_at:checkedAt,
+    telegram_private_last_error:null,telegram_private_pending_updates:Number(info.result?.pending_update_count||0),
+    onboarding_status:"active",verified_at:checkedAt,updated_at:checkedAt
    }).eq("id",channelResult.data.id).eq("tenant_id",tenantId)
     .select("id,telegram_private_is_active,connection_status").single();
    if(updated.error||!updated.data?.telegram_private_is_active)throw updated.error||new Error("تعذر تثبيت حالة اتصال البوت في قاعدة البيانات.");
@@ -153,7 +155,7 @@ Deno.serve(async(req:Request)=>{
     p_telegram_bot_token:token,p_telegram_webhook_secret:webhookSecret
    });
    if(save.error)throw save.error;
-   await db.from("tenant_channels").update({telegram_private_is_active:false,updated_at:new Date().toISOString()})
+   await db.from("tenant_channels").update({telegram_private_is_active:false,telegram_private_status:"pending",telegram_private_last_error:null,updated_at:new Date().toISOString()})
     .eq("id",channelResult.data.id).eq("tenant_id",tenantId);
    const webhookUrl=url.replace(/\/$/,"")+"/functions/v1/telegram-webhook";
    const set=await fetch("https://api.telegram.org/bot"+token+"/setWebhook",{
@@ -162,7 +164,7 @@ Deno.serve(async(req:Request)=>{
    });
    const setData=await set.json().catch(()=>({}));
    if(!set.ok||!setData.ok){
-    await db.from("tenant_channels").update({telegram_private_is_active:false,connection_status:"error",updated_at:new Date().toISOString()})
+    await db.from("tenant_channels").update({telegram_private_is_active:false,telegram_private_status:"error",telegram_private_checked_at:new Date().toISOString(),telegram_private_last_error:String(setData.description||"Telegram rejected webhook registration"),updated_at:new Date().toISOString()})
      .eq("id",channelResult.data.id).eq("tenant_id",tenantId);
     throw new Error(setData.description||"Telegram rejected webhook registration");
    }
