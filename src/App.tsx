@@ -36,7 +36,7 @@ const slugify = (s:string) => s.toLowerCase().normalize('NFKD').replace(/[\u0300
 
 function AuthScreen() {
   const [mode,setMode]=useState<'signin'|'signup'|'reset'>('signin');
-  const [accountType,setAccountType]=useState<'store'|'partner'>('store');
+  const [accountType,setAccountType]=useState<'store'|'partner'>('partner');
   const [email,setEmail]=useState(''); const [password,setPassword]=useState('');
   const [name,setName]=useState(''); const [busy,setBusy]=useState(false); const [notice,setNotice]=useState('');
   const chooseMode=(next:'signin'|'signup'|'reset')=>{setMode(next);setNotice('');};
