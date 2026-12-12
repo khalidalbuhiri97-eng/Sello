@@ -7,5 +7,7 @@
   "display": "standalone",
   "background_color": "#102044",
   "theme_color": "#102f2a",
-  "icons": []
+  "icons": [
+    {"src": "/sello-logo.png", "sizes": "any", "type": "image/png", "purpose": "any maskable"}
+  ]
 }
