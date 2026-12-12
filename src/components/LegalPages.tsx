@@ -14,7 +14,7 @@ function PageShell({page,children,standalone=true}:{page:LegalPageKey;children:R
  return <main dir="rtl" className={standalone?"min-h-screen bg-slate-50 text-slate-900":"w-full space-y-5"}>
   <header className="border-b border-slate-200 bg-white">
    <div className="mx-auto flex max-w-4xl items-center justify-between gap-4 px-5 py-5">
-    <a href="/" className="flex items-center gap-3 no-underline"><img src="/sello-logo.svg" alt="Sello" className="h-10 w-10 object-contain"/><span className="font-black text-xl text-slate-900">Sello</span></a>
+    <a href="/" className="flex items-center gap-3 no-underline"><span className="font-black text-xl text-slate-900">Sello</span></a>
     {standalone&&<a href="/" className="text-sm font-semibold text-emerald-700 hover:underline">العودة إلى المنصة <ArrowLeft size={15} className="inline"/></a>}
    </div>
   </header>
