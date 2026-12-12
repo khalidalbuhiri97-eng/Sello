@@ -49,9 +49,9 @@ function AuthScreen() {
         if(error)throw error;
         setNotice(data.session?'تم إنشاء الحساب بنجاح.':'تم إنشاء الحساب. تحقق من بريدك الإلكتروني لتأكيده ثم سجّل الدخول.');
       } else if(mode==='signin'){
+        sessionStorage.setItem('sello:preferred-account-type',accountType);
         const {error}=await supabase.auth.signInWithPassword({email,password});
         if(error)throw error;
-        sessionStorage.setItem('sello:preferred-account-type',accountType);
       } else {
         const {error}=await supabase.auth.resetPasswordForEmail(email,{redirectTo:location.origin}); if(error)throw error;
         setNotice('أرسلنا رابط استعادة كلمة المرور إلى بريدك إذا كان الحساب موجوداً.');
@@ -172,7 +172,10 @@ function DashboardApp() {
       if(personalProfile&&!['store','partner'].includes(sessionStorage.getItem('sello:preferred-account-type')||'')){setIsPersonalAccount(true);setTenant(null);setTenantRole(null);return;}
       const {data:members,error}=await supabase.from('tenant_members').select('tenant_id,role').eq('user_id',session.user.id).order('created_at',{ascending:true});
       if(error)throw error;
-      if(!members?.length){setTenant(null);setTenantRole(null);return;}
+      if(!members?.length){
+        if(personalProfile){setIsPersonalAccount(true);setTenant(null);setTenantRole(null);return;}
+        setTenant(null);setTenantRole(null);return;
+      }
       const ids=members.map((m:any)=>m.tenant_id);
       const {data,error:te}=await supabase.from('tenants').select('*').in('id',ids).order('created_at',{ascending:true});
       if(te)throw te;
