@@ -12,7 +12,7 @@ function normalizeTenant(row: Record<string, unknown>): Tenant {
     id: String(row.id),
     name: String(row.name ?? ""),
     slug: String(row.slug ?? ""),
-    currency_code: String(row.currency_code ?? "USD").trim(),
+    currency_code: String(row.currency_code ?? "SAR").trim(),
     max_discount_percent: Number(row.max_discount_percent ?? 0),
     reply_style: String(row.reply_style ?? "professional"),
     custom_reply_instructions: row.custom_reply_instructions ? String(row.custom_reply_instructions) : null,
@@ -42,7 +42,7 @@ export async function createTenant(payload: TenantInsert): Promise<Tenant> {
   const { data: tenantId, error: createError } = await supabase.rpc("create_tenant_with_owner", {
     p_name: payload.name.trim(),
     p_slug: slug,
-    p_currency_code: (payload.currency_code || "USD").toUpperCase(),
+    p_currency_code: (payload.currency_code || "SAR").toUpperCase(),
   });
   if (createError) throw createError;
 
