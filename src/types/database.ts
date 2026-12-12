@@ -28,6 +28,7 @@ export interface Tenant {
   id: string;
   name: string;
   slug: string;
+  account_type: "store" | "partner";
   currency_code: string;
   max_discount_percent: number;
   reply_style: string;
@@ -43,7 +44,7 @@ export interface Tenant {
   updated_at: string;
 }
 export type TenantInsert = Pick<Tenant, "name" | "slug" | "currency_code"> &
-  Partial<Pick<Tenant, "industry" | "sales_persona" | "tone" | "max_discount_percent" | "reply_style" | "custom_reply_instructions" | "payment_terms" | "delivery_terms" | "default_tax_percent">>;
+  Partial<Pick<Tenant, "account_type" | "industry" | "sales_persona" | "tone" | "max_discount_percent" | "reply_style" | "custom_reply_instructions" | "payment_terms" | "delivery_terms" | "default_tax_percent">>;
 export type TenantUpdate = Partial<Omit<Tenant, "id" | "slug" | "created_at" | "updated_at">>;
 
 export interface TenantMember {
