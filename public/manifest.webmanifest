@@ -7,12 +7,5 @@
   "display": "standalone",
   "background_color": "#102044",
   "theme_color": "#102f2a",
-  "icons": [
-    {
-      "src": "/sello-logo.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
-      "purpose": "any maskable"
-    }
-  ]
+  "icons": []
 }
