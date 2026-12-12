@@ -10,9 +10,9 @@ const channelMeta:Record<Platform,{label:string;description:string}> = {
  email:{label:"البريد الإلكتروني",description:"استقبال رسائل العملاء والرد عليها من صندوق الوارد."}
 };
 
-export function TenantChannelsHub({supabase,tenantId}:{supabase:any;tenantId:string}){
+export function TenantChannelsHub({supabase,tenantId,initialPlatform="telegram"}:{supabase:any;tenantId:string;initialPlatform?:Platform}){
  const [channels,setChannels]=useState<any[]>([]);
- const [platform,setPlatform]=useState<Platform>("telegram");
+ const [platform,setPlatform]=useState<Platform>(initialPlatform);
  const [displayName,setDisplayName]=useState("");
  const [avatarUrl,setAvatarUrl]=useState("");
  const [logoFile,setLogoFile]=useState<File|null>(null);
