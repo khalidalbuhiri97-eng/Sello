@@ -4,7 +4,6 @@ const config: CapacitorConfig = {
   appId: 'com.sello.app',
   appName: 'Sello',
   webDir: 'dist',
-  bundledWebRuntime: false,
   server: {
     androidScheme: 'https'
   },
