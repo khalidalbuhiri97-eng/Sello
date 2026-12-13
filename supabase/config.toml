@@ -13,7 +13,7 @@ verify_jwt = false
 verify_jwt = true
 
 [functions.extract-invoice]
-verify_jwt = true
+verify_jwt = false
 
 [functions.export-excel-template]
 verify_jwt = true
