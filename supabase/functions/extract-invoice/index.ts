@@ -66,7 +66,7 @@ Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return optionsResponse();
   if (req.method !== "POST") return jsonResponse({ error: "Method not allowed" }, 405);
   const authorization = req.headers.get("Authorization") || "";
-  const bearer = authorization.replace(/^Bearer\\s+/i, "").trim();
+  const bearer = authorization.replace(/^Bearer\s+/i, "").trim();
   const supabaseUrl = Deno.env.get("SUPABASE_URL") || "";
   const anonKey = Deno.env.get("SUPABASE_ANON_KEY") || Deno.env.get("SUPABASE_PUBLISHABLE_KEY") || "";
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
@@ -100,7 +100,7 @@ Deno.serve(async (req: Request) => {
   let originalName = String(body?.file_name || "invoice");
   if (body?.file_base64) {
     try {
-      const raw = String(body.file_base64).replace(/^data:[^;]+;base64,/, "").replace(/\\s/g, "");
+      const raw = String(body.file_base64).replace(/^data:[^;]+;base64,/, "").replace(/\s/g, "");
       const binary = atob(raw);
       bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
     } catch { return jsonResponse({ error: "file_base64 is invalid." }, 400); }
@@ -160,7 +160,7 @@ Deno.serve(async (req: Request) => {
       "احسب القيم المقروءة كما هي؛ لا تصلح الأخطاء الحسابية بنفسك في مرحلة الاستخراج.",
       "ضع الحقول غير المقروءة في unclear_fields، وامنح الثقة بين 0 و1.",
       "احرص على quantity وunit_price وline_total لكل بند.",
-    ].join("\\n");
+    ].join("\n");
     const firstExtraction = await extractWithGemini(geminiKey, flashModels, bytes, mimeType, prompt);
     let extracted = firstExtraction.invoice;
     let finalModel = firstExtraction.model;
@@ -169,7 +169,7 @@ Deno.serve(async (req: Request) => {
     let escalated = false;
     if (!mathAudit.passed || confidence < 0.82 || (extracted.unclear_fields || []).length > 0) {
       escalated = true;
-      const reviewPrompt = prompt + "\\n\\nهذه محاولة تدقيق ثانية. راجع كل الأرقام والبنود ومجموع الأصناف والضريبة والخصم والإجمالي. أصلح فقط ما تؤيده الصورة. أعد JSON كاملاً.";
+      const reviewPrompt = prompt + "\n\nهذه محاولة تدقيق ثانية. راجع كل الأرقام والبنود ومجموع الأصناف والضريبة والخصم والإجمالي. أصلح فقط ما تؤيده الصورة. أعد JSON كاملاً.";
       const reviewed = await extractWithGemini(geminiKey, reviewModels, bytes, mimeType, reviewPrompt);
       extracted = reviewed.invoice;
       finalModel = reviewed.model;
@@ -185,7 +185,7 @@ Deno.serve(async (req: Request) => {
     const currencyCode = String(extracted.currency_code || "USD").toUpperCase().slice(0, 3);
     const invoiceInsert = await admin.from("invoices").insert({
       tenant_id: tenantId, invoice_number: invoiceNumber, supplier_name: supplierName,
-      issue_date: /^\\d{4}-\\d{2}-\\d{2}$/.test(String(extracted.issue_date || "")) ? extracted.issue_date : null,
+      issue_date: /^\d{4}-\d{2}-\d{2}$/.test(String(extracted.issue_date || "")) ? extracted.issue_date : null,
       currency_code: currencyCode, subtotal: roundMoney(Number(extracted.subtotal || 0)),
       tax_amount: roundMoney(Number(extracted.tax_amount || 0)), discount_amount: roundMoney(Number(extracted.discount_amount || 0)),
       total: roundMoney(Number(extracted.total || 0)), status: invoiceStatus,
