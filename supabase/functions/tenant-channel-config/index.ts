@@ -51,7 +51,7 @@ Deno.serve(async(req:Request)=>{
     const centralLink="https://t.me/"+String(central.bot_username).replace(/^@/,"")+"?start="+startKey;
     const update=await db.from("tenant_channels").update({
      connection_mode:"central",telegram_start_key:startKey,
-     telegram_bot_id:String(central.bot_id||""),telegram_bot_username:String(central.bot_username),
+     telegram_bot_id:null,telegram_bot_username:String(central.bot_username),
      telegram_deep_link:centralLink,updated_at:new Date().toISOString()
     }).eq("id",channelResult.data.id).eq("tenant_id",tenantId);
     if(update.error)throw update.error;
