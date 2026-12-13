@@ -342,7 +342,6 @@ async function processInvoice(
   const extraction = await fetch(`${supabaseUrl}/functions/v1/extract-invoice`, {
     method: "POST",
     headers: {
-      Authorization: `Bearer ${serviceKey}`,
       apikey: serviceKey,
       "Content-Type": "application/json",
     },
