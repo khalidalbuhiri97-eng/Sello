@@ -38,30 +38,47 @@ const invoiceSchema = {
   },
   required: ["supplier_name", "currency_code", "subtotal", "tax_amount", "discount_amount", "total", "confidence", "overall_confidence", "unclear_fields", "items"],
 };
-async function extractWithGemini(apiKey: string, model: string, bytes: Uint8Array, mimeType: string, prompt: string) {
-  const data = await geminiGenerateContent(apiKey, model, {
-    contents: [{ role: "user", parts: [{ text: prompt }, { inlineData: { mimeType, data: bytesToBase64(bytes) } }] }],
-    generationConfig: { temperature: 0.1, responseMimeType: "application/json", responseSchema: invoiceSchema },
-  });
-  const text = data?.candidates?.[0]?.content?.parts?.map((p: any) => p.text || "").join("").trim();
-  if (!text) throw new Error("Gemini returned no invoice data.");
-  return JSON.parse(text);
+function safeEqual(a: string, b: string): boolean {
+  if (!a || a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+async function extractWithGemini(apiKey: string, models: string[], bytes: Uint8Array, mimeType: string, prompt: string) {
+  let lastError = "";
+  for (const model of [...new Set(models.map((value) => String(value || "").trim()).filter(Boolean))]) {
+    try {
+      const data = await geminiGenerateContent(apiKey, model, {
+        contents: [{ role: "user", parts: [{ text: prompt }, { inlineData: { mimeType, data: bytesToBase64(bytes) } }] }],
+        generationConfig: { temperature: 0.1, responseMimeType: "application/json", responseSchema: invoiceSchema },
+      });
+      const text = data?.candidates?.[0]?.content?.parts?.map((p: any) => p.text || "").join("").trim();
+      if (!text) throw new Error("Gemini returned no invoice data.");
+      return { invoice: JSON.parse(text), model };
+    } catch (error) {
+      lastError = error instanceof Error ? error.message : String(error);
+      console.warn("Invoice Gemini model failed; trying the next supported model", model, lastError);
+    }
+  }
+  throw new Error("All invoice Gemini models failed: " + (lastError || "no model available"));
 }
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return optionsResponse();
   if (req.method !== "POST") return jsonResponse({ error: "Method not allowed" }, 405);
   const authorization = req.headers.get("Authorization") || "";
   const bearer = authorization.replace(/^Bearer\\s+/i, "").trim();
-  if (!bearer) return jsonResponse({ error: "Authentication required" }, 401);
-
   const supabaseUrl = Deno.env.get("SUPABASE_URL") || "";
-  const anonKey = Deno.env.get("SUPABASE_ANON_KEY") || "";
+  const anonKey = Deno.env.get("SUPABASE_ANON_KEY") || Deno.env.get("SUPABASE_PUBLISHABLE_KEY") || "";
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
   const geminiKey = Deno.env.get("GEMINI_API_KEY") || "";
   if (!supabaseUrl || !serviceKey) return jsonResponse({ error: "Supabase server configuration is incomplete." }, 503);
   if (!geminiKey) return jsonResponse({ error: "GEMINI_API_KEY is not configured." }, 503);
+  const internalServiceCall = safeEqual(req.headers.get("apikey") || "", serviceKey);
+  if (!bearer && !internalServiceCall) return jsonResponse({ error: "Authentication required." }, 401);
   const admin = createAdminClient(supabaseUrl, serviceKey);
-  const caller = await validateCaller(bearer, supabaseUrl, anonKey);
+  const caller = internalServiceCall
+    ? { actorId: null as string | null, isServiceRole: true, error: null as string | null }
+    : await validateCaller(bearer, supabaseUrl, anonKey);
   if (caller.error) return jsonResponse({ error: caller.error }, caller.error.includes("not configured") ? 503 : 401);
   const actorId = caller.actorId;
 
@@ -127,8 +144,16 @@ Deno.serve(async (req: Request) => {
   let uploadedPath: string | null = null;
   let invoiceId: string | null = null;
   try {
-    const flashModel = Deno.env.get("GEMINI_INVOICE_FLASH_MODEL") || "gemini-2.5-flash";
-    const proModel = Deno.env.get("GEMINI_INVOICE_PRO_MODEL") || "gemini-2.5-pro";
+    const flashModels = [
+      Deno.env.get("GEMINI_INVOICE_FLASH_MODEL") || "",
+      "gemini-3.5-flash-lite",
+      "gemini-3.5-flash",
+    ];
+    const reviewModels = [
+      Deno.env.get("GEMINI_INVOICE_PRO_MODEL") || "",
+      "gemini-3.5-flash",
+      "gemini-3.5-flash-lite",
+    ];
     const prompt = [
       "استخرج بيانات الفاتورة بدقة من الصورة أو PDF. لا تخمن أي رقم غير واضح.",
       "أعد JSON مطابقاً للمخطط. استخدم الأرقام كقيم رقمية، العملة ISO من 3 أحرف.",
@@ -136,14 +161,18 @@ Deno.serve(async (req: Request) => {
       "ضع الحقول غير المقروءة في unclear_fields، وامنح الثقة بين 0 و1.",
       "احرص على quantity وunit_price وline_total لكل بند.",
     ].join("\\n");
-    let extracted = await extractWithGemini(geminiKey, flashModel, bytes, mimeType, prompt);
+    const firstExtraction = await extractWithGemini(geminiKey, flashModels, bytes, mimeType, prompt);
+    let extracted = firstExtraction.invoice;
+    let finalModel = firstExtraction.model;
     let mathAudit = auditInvoiceMath(extracted);
     const confidence = Number(extracted.overall_confidence ?? extracted.confidence ?? 0);
     let escalated = false;
     if (!mathAudit.passed || confidence < 0.82 || (extracted.unclear_fields || []).length > 0) {
       escalated = true;
       const reviewPrompt = prompt + "\\n\\nهذه محاولة تدقيق ثانية. راجع كل الأرقام والبنود ومجموع الأصناف والضريبة والخصم والإجمالي. أصلح فقط ما تؤيده الصورة. أعد JSON كاملاً.";
-      extracted = await extractWithGemini(geminiKey, proModel, bytes, mimeType, reviewPrompt);
+      const reviewed = await extractWithGemini(geminiKey, reviewModels, bytes, mimeType, reviewPrompt);
+      extracted = reviewed.invoice;
+      finalModel = reviewed.model;
       mathAudit = auditInvoiceMath(extracted);
     }
 
@@ -163,7 +192,7 @@ Deno.serve(async (req: Request) => {
       source: ["upload", "whatsapp", "api"].includes(body?.source) ? body.source : "upload",
       fingerprint, idempotency_key: idempotencyKey, extracted_data: extracted,
       confidence: Number(extracted.confidence ?? finalConfidence), overall_confidence: finalConfidence,
-      unclear_fields: unclearFields, math_audit: { ...mathAudit, escalated_to_pro: escalated, final_model: escalated ? proModel : flashModel },
+      unclear_fields: unclearFields, math_audit: { ...mathAudit, escalated_to_pro: escalated, final_model: finalModel },
       needs_human_review: needsHumanReview, created_by: actorId,
     }).select("id").single();
     if (invoiceInsert.error) {
