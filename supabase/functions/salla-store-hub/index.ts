@@ -215,6 +215,25 @@ Deno.serve(async (req: Request) => {
     const user = await authenticate(req);
     const body = await req.json().catch(() => ({}));
     const action = String(body.action || "");
+    if (action === "prepare_easy_mode") {
+      const tenantId = String(body.tenant_id || "");
+      if (!tenantId) return json({ error: "حدد مساحة العمل أولاً." }, 400);
+      await assertTenantRole(user.id, tenantId);
+      const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+      const bytes = crypto.getRandomValues(new Uint8Array(12));
+      const linkCode = Array.from(bytes).map(x => alphabet[x % alphabet.length]).join("");
+      const expiresAt = new Date(Date.now() + 30 * 60 * 1000).toISOString();
+      const { error } = await admin.from("salla_link_codes").insert({
+        tenant_id: tenantId, code_hash: await sha256(linkCode),
+        expires_at: expiresAt, created_by: user.id,
+      });
+      if (error) throw error;
+      return json({
+        success: true, link_code: linkCode, expires_at: expiresAt,
+        settings_key: "sello_connection_code",
+        instructions: "أدخل الرمز في إعدادات تطبيق Sello داخل لوحة متجر سلة ثم احفظ الإعدادات. يجب أن يكون اسم الحقل البرمجي sello_connection_code.",
+      });
+    }
     if (action === "start") {
       const tenantId = String(body.tenant_id || "");
       if (!tenantId) return json({ error: "حدد مساحة العمل أولاً." }, 400);
