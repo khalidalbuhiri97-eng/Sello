@@ -98,6 +98,93 @@ Deno.serve(async (req: Request) => {
   }
   if (!savedEvent) return json({ success: true, received: true, duplicate: true });
 
+  const now = new Date().toISOString();
+  const merchantKey = merchantId || "";
+  if (eventName === "app.store.authorize" && merchantKey) {
+    const expiresAt = data.expires
+      ? new Date(Number(data.expires) * 1000).toISOString()
+      : new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString();
+    const scopes = String(data.scope || "").split(/[ ,]+/).filter(Boolean);
+    const authRecord = {
+      merchant_id: merchantKey, access_token: String(data.access_token || ""),
+      refresh_token: data.refresh_token ? String(data.refresh_token) : null,
+      token_expires_at: expiresAt, granted_scopes: scopes, updated_at: now,
+    };
+    if (!authRecord.access_token) return json({ error: "authorization_token_missing" }, 400);
+    const { data: linked } = await admin.from("store_connections").select("id,tenant_id")
+      .eq("provider", "salla").eq("external_store_id", merchantKey).maybeSingle();
+    if (linked) {
+      const { error: secretError } = await admin.from("store_connection_secrets").upsert({
+        connection_id: linked.id, access_token: authRecord.access_token,
+        refresh_token: authRecord.refresh_token, token_expires_at: expiresAt,
+        token_updated_at: now, updated_at: now,
+      }, { onConflict: "connection_id" });
+      if (secretError) return json({ error: "authorization_storage_failed" }, 500);
+      await admin.from("store_connections").update({
+        connection_status: "connected", granted_scopes: scopes, last_error: null, updated_at: now,
+      }).eq("id", linked.id);
+    } else {
+      const { error: pendingError } = await admin.from("salla_pending_authorizations").upsert(authRecord, { onConflict: "merchant_id" });
+      if (pendingError) return json({ error: "authorization_pending_storage_failed" }, 500);
+    }
+    await admin.from("salla_webhook_events").update({ processing_status: "processed", processed_at: now }).eq("id", savedEvent.id);
+    return json({ success: true, authorized: true, linked: Boolean(linked) });
+  }
+
+  if (eventName === "app.settings.updated" && merchantKey) {
+    const settings = (data.settings && typeof data.settings === "object" ? data.settings : {}) as Record<string, unknown>;
+    const rawCode = String(settings.sello_connection_code || settings.sello_link_code || "").trim().toUpperCase();
+    if (rawCode) {
+      const codeHash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(rawCode));
+      const hash = Array.from(new Uint8Array(codeHash)).map(x => x.toString(16).padStart(2, "0")).join("");
+      const { data: link, error: linkError } = await admin.from("salla_link_codes")
+        .select("id,tenant_id").eq("code_hash", hash).is("consumed_at", null)
+        .gt("expires_at", now).maybeSingle();
+      if (linkError) return json({ error: "link_code_lookup_failed" }, 500);
+      if (!link) {
+        await admin.from("salla_webhook_events").update({ processing_status: "ignored", processed_at: now }).eq("id", savedEvent.id);
+        return json({ success: true, linked: false, reason: "invalid_or_expired_link_code" });
+      }
+      const { data: pendingAuth } = await admin.from("salla_pending_authorizations")
+        .select("*").eq("merchant_id", merchantKey).maybeSingle();
+      const connectionStatus = pendingAuth ? "connected" : "pending";
+      const { data: linkedConnection, error: connectionError } = await admin.from("store_connections").upsert({
+        tenant_id: link.tenant_id, provider: "salla", external_store_id: merchantKey,
+        store_name: String(settings.store_name || settings.name || "متجر سلة"),
+        store_url: settings.store_url ? String(settings.store_url) : null,
+        connection_status: connectionStatus,
+        granted_scopes: pendingAuth?.granted_scopes || [],
+        metadata: { merchant_id: merchantKey, linked_via: "salla_app_settings" },
+        last_error: null, updated_at: now,
+      }, { onConflict: "tenant_id,provider,external_store_id" }).select("id").single();
+      if (connectionError || !linkedConnection) return json({ error: "tenant_store_link_failed" }, 500);
+      if (pendingAuth?.access_token) {
+        const { error: secretError } = await admin.from("store_connection_secrets").upsert({
+          connection_id: linkedConnection.id, access_token: pendingAuth.access_token,
+          refresh_token: pendingAuth.refresh_token, token_expires_at: pendingAuth.token_expires_at,
+          token_updated_at: now, updated_at: now,
+        }, { onConflict: "connection_id" });
+        if (secretError) return json({ error: "authorization_storage_failed" }, 500);
+        await admin.from("salla_pending_authorizations").delete().eq("merchant_id", merchantKey);
+      }
+      await admin.from("salla_link_codes").update({ consumed_at: now }).eq("id", link.id);
+      await admin.from("salla_webhook_events").update({ processing_status: "processed", processed_at: now }).eq("id", savedEvent.id);
+      return json({ success: true, linked: true, connection_id: linkedConnection.id, authorization_ready: Boolean(pendingAuth) });
+    }
+  }
+
+  if (eventName === "app.uninstalled" && merchantKey) {
+    const { data: linkedRows } = await admin.from("store_connections").select("id")
+      .eq("provider", "salla").eq("external_store_id", merchantKey);
+    for (const row of linkedRows || []) {
+      await admin.from("store_connections").update({ connection_status: "disconnected", updated_at: now }).eq("id", row.id);
+      await admin.from("store_connection_secrets").delete().eq("connection_id", row.id);
+    }
+    await admin.from("salla_pending_authorizations").delete().eq("merchant_id", merchantKey);
+    await admin.from("salla_webhook_events").update({ processing_status: "processed", processed_at: now }).eq("id", savedEvent.id);
+    return json({ success: true, disconnected: (linkedRows || []).length });
+  }
+
   const { data: connection } = await admin.from("store_connections")
     .select("id,tenant_id").eq("provider", "salla").eq("external_store_id", merchantId || "")
     .eq("connection_status", "connected").maybeSingle();
