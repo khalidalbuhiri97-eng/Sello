@@ -365,7 +365,7 @@ function DashboardApp() {
         {tab==='bot-customize'&&<TelegramBotStudio supabase={supabase!} tenantId={tenant.id} tenantName={tenant.name}/>}
         {tab==='team'&&tenantRole&&['owner','admin','manager'].includes(tenantRole)&&<TeamMembersPanel supabase={supabase!} tenantId={tenant.id} actorRole={tenantRole} currentUserId={session.user.id}/> }
         {tab==='catalog'&&<CatalogAndDynamicFieldsManager supabase={supabase!} tenantId={tenant.id} currencyCode={tenant.currency_code}/>}
-        {tab==='stores'&&tenantRole&&['owner','admin','manager'].includes(tenantRole)&&<StoreHubPanel supabase={supabase!} tenantId={tenant.id}/ >}
+        {tab==='stores'&&tenantRole&&['owner','admin','manager'].includes(tenantRole)&&<StoreHubPanel supabase={supabase!} tenantId={tenant.id}/>}
         {tab==='invoices'&&<InvoiceAuditAndExportView supabase={supabase!} tenantId={tenant.id} userId={session.user.id} currencyCode={tenant.currency_code}/>}
       {tab==='quotes'&&<QuotesScreen supabase={supabase!} tenantId={tenant.id}/>}
       {tab==='knowledge'&&<KnowledgeBaseScreen supabase={supabase!} tenantId={tenant.id} userId={session.user.id}/>}
