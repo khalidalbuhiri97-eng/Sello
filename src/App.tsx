@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity, ArrowDownLeft, ArrowUpRight, Bot, Boxes, Building2, Check,
   ChevronDown, CircleDollarSign, CreditCard, FileSpreadsheet, FileText, BookOpen, Globe2, LayoutDashboard,
-  Loader2, LogOut, MessageCircle, Package, Plus, RefreshCw, Search, Home, Menu,
+  Loader2, LogOut, Mail, MessageCircle, Package, Plus, RefreshCw, Search, Home, Menu,
   Send, Settings, ShieldCheck, Sparkles, Users, Wallet, X, Moon, Sun, PanelRightClose, PanelRightOpen
 } from 'lucide-react';
 import { getSupabaseClient, supabaseEnvStatus } from './lib/supabase';
