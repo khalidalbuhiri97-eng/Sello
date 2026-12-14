@@ -325,7 +325,7 @@ function DashboardApp() {
     {id:'billing',label:'الاشتراك والفوترة',en:'Billing',icon:CreditCard},
   ];
   useEffect(()=>{
-    if(!canViewCompanyPrivateData&&['conversations','leads','invoices','quotes','integrations','stores','store-assistant','store-dashboard'].includes(tab))setTab('overview');
+    if(!canViewCompanyPrivateData&&['conversations','leads','invoices','quotes','integrations','stores','store-assistant'].includes(tab))setTab('overview');
   },[canViewCompanyPrivateData,tab]);
   const activeConv=activeLead?conversations.find(c=>c.lead_id===activeLead.id):null;
   if(!supabaseEnvStatus.isConfigured)return <div className="min-h-screen grid place-items-center p-8 text-center" dir="rtl"><div><ShieldCheck className="mx-auto text-amber-600" size={42}/><h1 className="text-xl font-bold mt-3">إعداد الاتصال مطلوب</h1><p className="text-slate-500 mt-2">أضف VITE_SUPABASE_URL و VITE_SUPABASE_ANON_KEY إلى بيئة النشر.</p></div></div>;
@@ -359,7 +359,7 @@ function DashboardApp() {
       <div className="lg:hidden h-11 shrink-0 border-b border-slate-100 bg-white px-3 flex items-center justify-start"><button type="button" onClick={()=>setMobileMoreOpen(true)} className="inline-flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50" title="القائمة الجانبية" aria-label="فتح القائمة الجانبية"><Menu size={18}/><span>القائمة الجانبية</span></button></div>
       {notice&&<div className="shrink-0 mx-4 sm:mx-7 mt-4 rounded-xl bg-emerald-50 border border-emerald-100 text-emerald-800 p-3 text-sm flex justify-between gap-3"><span>{notice}</span><button onClick={()=>setNotice('')}><X size={16}/></button></div>}
       <div className={tab==='conversations'?'flex-1 min-h-0 p-0 pb-[calc(5rem+env(safe-area-inset-bottom))] max-w-none overflow-hidden':'px-4 pt-4 pb-[calc(7rem+env(safe-area-inset-bottom))] sm:px-7 sm:pt-7 sm:pb-[calc(7rem+env(safe-area-inset-bottom))] max-w-[1500px] mx-auto space-y-6'}>
-        {tab==='store-dashboard'&&canViewCompanyPrivateData&&<StoreManagementWorkspace supabase={supabase!} tenantId={tenant.id} onNavigate={(next)=>setTab(next as Tab)}/>}
+        {tab==='store-dashboard'&&tenantRole&&<StoreManagementWorkspace supabase={supabase!} tenantId={tenant.id} onNavigate={(next)=>setTab(next as Tab)}/>}
         {tab==='privacy'&&<LegalPage page="privacy" standalone={false}/>}
         {tab==='terms'&&<LegalPage page="terms" standalone={false}/>}
         {tab==='data-deletion'&&<LegalPage page="data-deletion" standalone={false}/>}
