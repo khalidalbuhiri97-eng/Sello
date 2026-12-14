@@ -25,6 +25,8 @@ export function StoreManagementWorkspace({supabase,tenantId,onNavigate}:{supabas
    if(ce)throw ce;const rows=(cs||[]) as Conn[];setConnections(rows);
    const active=rows.find(x=>x.id===selected)||rows.find(x=>x.connection_status==="connected")||rows[0];
    const [lr,cr]=await Promise.all([
+    allRows(supabase.from("leads").select("id,full_name,phone_e164,email,stage,source,created_at").eq("tenant_id",tenantId).order("created_at",{ascending:false})),
+    allRows(supabase.from("conversations").select("id,status,channel_type,last_message_at,is_human_takeover,lead_id").eq("tenant_id",tenantId).order("last_message_at",{ascending:false}))
    ]);
    setLeads(lr as Lead[]);setConversations(cr as Conv[]);
    if(!active){setProducts([]);setOrders([]);setCustomers([]);setSyncRuns([]);setLoading(false);return;}
