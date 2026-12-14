@@ -3,7 +3,7 @@ import {
   Activity, ArrowDownLeft, ArrowUpRight, Bot, Boxes, Building2, Check,
   ChevronDown, CircleDollarSign, CreditCard, FileSpreadsheet, FileText, BookOpen, Globe2, LayoutDashboard,
   Loader2, LogOut, Mail, MessageCircle, Package, Plus, RefreshCw, Search, Home, Menu,
-  Send, Settings, ShieldCheck, Sparkles, Users, Wallet, X, Moon, Sun, PanelRightClose, PanelRightOpen
+  Send, Settings, ShieldCheck, Sparkles, Users, Wallet, X, Moon, Sun, PanelRightClose, PanelRightOpen, Store
 } from 'lucide-react';
 import { getSupabaseClient, supabaseEnvStatus } from './lib/supabase';
 import { InvoiceAuditAndExportView } from './components/InvoiceAuditAndExportView';
@@ -20,6 +20,7 @@ import { TelegramBotStudio } from './components/TelegramBotStudio';
 import { TelegramMiniApp } from './components/TelegramMiniApp';
 import { LegalPage } from './components/LegalPages';
 import { PersonalAssistantWorkspace } from './components/PersonalAssistantWorkspace';
+import { StoreHubPanel } from './components/StoreHubPanel';
 
 type Tenant = { id:string; name:string; slug:string; currency_code:string; max_discount_percent:number; reply_style:string; custom_reply_instructions:string|null; is_active:boolean; industry?:string; tone?:string; payment_terms?:string; delivery_terms?:string; default_tax_percent?:number };
 type Product = { id:string; tenant_id:string; name:string; sku:string|null; description:string|null; item_type:string; unit:string; unit_price:number; currency_code:string; is_available:boolean };
@@ -27,7 +28,7 @@ type Lead = { id:string; tenant_id:string; full_name:string|null; phone_e164:str
 type Conversation = { id:string; tenant_id:string; lead_id:string; status:string; is_human_takeover:boolean; last_message_at:string|null };
 type Message = { id:string; body:string|null; direction:string; sender_type:string; created_at:string; status:string };
 type Plan = { code:string; name_en:string; name_ar:string; monthly_price:number; currency_code:string; max_members:number; max_channels:number; monthly_ai_messages:number; features:Record<string,unknown> };
-type Tab = 'overview'|'conversations'|'whatsapp'|'telegram'|'email'|'bot-customize'|'channels'|'catalog'|'leads'|'settings'|'billing'|'invoices'|'quotes'|'knowledge'|'team'|'platform-admin'|'integrations'|'privacy'|'terms'|'data-deletion';
+type Tab = 'overview'|'conversations'|'whatsapp'|'telegram'|'email'|'bot-customize'|'channels'|'catalog'|'leads'|'settings'|'billing'|'invoices'|'quotes'|'knowledge'|'team'|'platform-admin'|'integrations'|'stores'|'privacy'|'terms'|'data-deletion';
 
 const supabase = supabaseEnvStatus.isConfigured ? getSupabaseClient() : null;
 const money = (n:number,c='SAR') => new Intl.NumberFormat(undefined,{style:'currency',currency:c,maximumFractionDigits:2}).format(Number(n||0));
@@ -308,6 +309,7 @@ function DashboardApp() {
     {id:'overview',label:'الرئيسية',en:'Home',icon:Home},
     ...(canViewCompanyPrivateData?[{id:'conversations' as Tab,label:'المحادثات',en:'Inbox',icon:MessageCircle},{id:'leads' as Tab,label:'العملاء',en:'Customers',icon:Users}]:[]),
     {id:'catalog',label:'المنتجات',en:'Catalog',icon:Package},
+    ...(canViewCompanyPrivateData?[{id:'stores' as Tab,label:'المتاجر والتكاملات',en:'Stores & integrations',icon:Store}]:[]),
     {id:'whatsapp',label:'إضافة قناة WhatsApp',en:'Connect WhatsApp',icon:MessageCircle},
     {id:'telegram',label:'إضافة قناة Telegram',en:'Connect Telegram',icon:Send},
     {id:'email',label:'إضافة قناة البريد الإلكتروني',en:'Connect Email',icon:Mail},
@@ -319,7 +321,7 @@ function DashboardApp() {
     {id:'billing',label:'الاشتراك والفوترة',en:'Billing',icon:CreditCard},
   ];
   useEffect(()=>{
-    if(!canViewCompanyPrivateData&&['conversations','leads','invoices','quotes','integrations'].includes(tab))setTab('overview');
+    if(!canViewCompanyPrivateData&&['conversations','leads','invoices','quotes','integrations','stores'].includes(tab))setTab('overview');
   },[canViewCompanyPrivateData,tab]);
   const activeConv=activeLead?conversations.find(c=>c.lead_id===activeLead.id):null;
   if(!supabaseEnvStatus.isConfigured)return <div className="min-h-screen grid place-items-center p-8 text-center" dir="rtl"><div><ShieldCheck className="mx-auto text-amber-600" size={42}/><h1 className="text-xl font-bold mt-3">إعداد الاتصال مطلوب</h1><p className="text-slate-500 mt-2">أضف VITE_SUPABASE_URL و VITE_SUPABASE_ANON_KEY إلى بيئة النشر.</p></div></div>;
@@ -363,6 +365,7 @@ function DashboardApp() {
         {tab==='bot-customize'&&<TelegramBotStudio supabase={supabase!} tenantId={tenant.id} tenantName={tenant.name}/>}
         {tab==='team'&&tenantRole&&['owner','admin','manager'].includes(tenantRole)&&<TeamMembersPanel supabase={supabase!} tenantId={tenant.id} actorRole={tenantRole} currentUserId={session.user.id}/> }
         {tab==='catalog'&&<CatalogAndDynamicFieldsManager supabase={supabase!} tenantId={tenant.id} currencyCode={tenant.currency_code}/>}
+        {tab==='stores'&&tenantRole&&['owner','admin','manager'].includes(tenantRole)&&<StoreHubPanel supabase={supabase!} tenantId={tenant.id}/ >}
         {tab==='invoices'&&<InvoiceAuditAndExportView supabase={supabase!} tenantId={tenant.id} userId={session.user.id} currencyCode={tenant.currency_code}/>}
       {tab==='quotes'&&<QuotesScreen supabase={supabase!} tenantId={tenant.id}/>}
       {tab==='knowledge'&&<KnowledgeBaseScreen supabase={supabase!} tenantId={tenant.id} userId={session.user.id}/>}
