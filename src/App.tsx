@@ -201,7 +201,8 @@ function DashboardApp() {
       tabRestoredForUser.current=authenticatedUserId;
       const saved=sessionStorage.getItem(key) as Tab|null;
       const allowed:Tab[]=['store-dashboard','overview','conversations','whatsapp','telegram','bot-customize','channels','catalog','leads','settings','billing','invoices','quotes','knowledge','team','platform-admin','integrations','privacy','terms','data-deletion'];
-      if(saved&&allowed.includes(saved)&&saved!==tab){setTab(saved);return;}
+      const restored=saved==='overview'?'store-dashboard':saved;
+      if(restored&&allowed.includes(restored)&&restored!==tab){setTab(restored);return;}
     }
     sessionStorage.setItem(key,tab);
   },[authenticatedUserId,tab]);
