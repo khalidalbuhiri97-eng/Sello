@@ -35,9 +35,7 @@ export function StoreManagementWorkspace({supabase,tenantId,onNavigate}:{supabas
     allRows(supabase.from("store_products").select("id,external_id,name,sku,price,currency_code,quantity_available,quantity_on_hand,quantity_reserved,is_active,image_url,vendor,product_type,updated_at").eq("tenant_id",tenantId).eq("connection_id",active.id).order("updated_at",{ascending:false})),
     allRows(supabase.from("store_orders").select("id,order_number,customer_name,customer_phone,status,payment_status,fulfillment_status,grand_total,subtotal,discount_total,shipping_total,tax_total,currency_code,placed_at,items").eq("tenant_id",tenantId).eq("connection_id",active.id).order("placed_at",{ascending:false})),
     allRows(supabase.from("store_customers").select("id,full_name,email,phone,orders_count,total_spent,currency_code,city,country").eq("tenant_id",tenantId).eq("connection_id",active.id).order("updated_at",{ascending:false})),
-    supabase.from("store_sync_runs").select("id,sync_type,status,products_seen,orders_seen,customers_seen,error_count,started_at,finished_at").eq("tenant_id",tenantId).eq("connection_id",active.id).order("started_at",{ascending:false}).limit(30),
-    allRows(supabase.from("leads").select("id,full_name,phone_e164,email,stage,source,created_at").eq("tenant_id",tenantId).order("created_at",{ascending:false})),
-    allRows(supabase.from("conversations").select("id,status,channel_type,last_message_at,is_human_takeover,lead_id").eq("tenant_id",tenantId).order("last_message_at",{ascending:false}))
+    supabase.from("store_sync_runs").select("id,sync_type,status,products_seen,orders_seen,customers_seen,error_count,started_at,finished_at").eq("tenant_id",tenantId).eq("connection_id",active.id).order("started_at",{ascending:false}).limit(30)
    ]);
    if(sr.error)throw sr.error;setProducts(pr as Product[]);setOrders(or as Order[]);setCustomers(cu as Customer[]);setSyncRuns((sr.data||[]) as SyncRun[]);
   }catch(e){setError(e instanceof Error?e.message:"تعذر تحميل بيانات المتجر. حاول التحديث مرة أخرى.");}
@@ -57,6 +55,7 @@ export function StoreManagementWorkspace({supabase,tenantId,onNavigate}:{supabas
  const outStock=products.filter(p=>p.is_active&&p.quantity_available!==null&&p.quantity_available<=0);
  const totalUnits=products.reduce((n,p)=>n+Number(p.quantity_available||0),0);
  const days=period==="7"?7:period==="90"?90:30;
+ const monthly=period==="90";
  const daily=Array.from({length:period==="7"?7:period==="90"?12:30},(_,i)=>{const d=new Date();if(period==="90")d.setMonth(d.getMonth()-(11-i));else d.setDate(d.getDate()-(days-1-i));const key=period==="90"?d.toISOString().slice(0,7):d.toISOString().slice(0,10);return {key,label:period==="90"?d.toLocaleDateString("ar-SA",{month:"short"}):d.toLocaleDateString("ar-SA",{day:"numeric",month:"short"}),value:periodOrders.filter(o=>o.placed_at&&(period==="90"?o.placed_at.slice(0,7):o.placed_at.slice(0,10))===key).reduce((n,o)=>n+Number(o.grand_total||0),0)};});
  const maxDaily=Math.max(1,...daily.map(x=>x.value));
  const orderStatuses=Object.entries(orders.reduce((a,o)=>{const k=statusLabel(o.status);a[k]=(a[k]||0)+1;return a;},{} as Record<string,number>)).sort((a,b)=>b[1]-a[1]).slice(0,6);
