@@ -48,3 +48,28 @@
 .dark .border-amber-200 { border-color:#8b5e22 !important; }
 .dark .text-amber-900 { color:#fde68a !important; }
 .dark .modal-backdrop { background:rgb(2 6 23 / .72); }
+
+
+/* Responsive layout refinements */
+* { min-width: 0; }
+img, video, canvas, svg { max-width: 100%; }
+input, select, textarea, button { max-width: 100%; }
+.panel, .modal, main { min-width: 0; }
+@media (max-width: 1023px) {
+  .panel-head { flex-wrap: wrap; align-items: flex-start; }
+  .panel-head > :last-child { max-width: 100%; }
+}
+@media (max-width: 639px) {
+  .modal-backdrop { align-items: end; padding: 0; }
+  .modal { width: 100%; max-width: none; max-height: 88dvh; border-radius: 22px 22px 0 0; padding: 18px 16px calc(18px + env(safe-area-inset-bottom, 0px)); }
+  .panel { border-radius: 15px; }
+  .panel-head { padding: 14px; }
+  .empty { padding: 30px 14px; }
+  .field { font-size: 16px; }
+  .pb-safe { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 8px); }
+  table { font-size: 12px; }
+  th, td { white-space: nowrap; }
+}
+@media (max-width: 380px) {
+  .btn-primary, .btn-secondary { padding-inline: 11px; font-size: 12px; }
+}
