@@ -39,7 +39,9 @@ if (!rootElement) {
 } else {
   createRoot(rootElement).render(
     <React.StrictMode>
-      <AppErrorBoundary><App /></AppErrorBoundary>
+      <React.Suspense fallback={<main dir="rtl" style={{minHeight:'100dvh',display:'grid',placeItems:'center',fontFamily:'system-ui,sans-serif',color:'#64748b'}}>جارٍ تحميل Sello…</main>}>
+        <AppErrorBoundary><App /></AppErrorBoundary>
+      </React.Suspense>
     </React.StrictMode>
   );
 }
