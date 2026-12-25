@@ -1,4 +1,26 @@
+let cachedModels: { expiresAt: number; models: string[] } | null = null;
+let modelDiscoveryInFlight: Promise<string[]> | null = null;
+
 export async function geminiModelCandidates(apiKey: string, preferred = ""): Promise<string[]> {
+  const configured = String(preferred || "").trim();
+  if (cachedModels && cachedModels.expiresAt > Date.now()) {
+    return Array.from(new Set([configured, ...cachedModels.models])).filter(Boolean).slice(0, 4);
+  }
+  if (modelDiscoveryInFlight) {
+    const shared = await modelDiscoveryInFlight;
+    return Array.from(new Set([configured, ...shared])).filter(Boolean).slice(0, 4);
+  }
+  modelDiscoveryInFlight = discoverGeminiModels(apiKey, configured);
+  try {
+    const models = await modelDiscoveryInFlight;
+    cachedModels = { expiresAt: Date.now() + 30 * 60 * 1000, models };
+    return models;
+  } finally {
+    modelDiscoveryInFlight = null;
+  }
+}
+
+async function discoverGeminiModels(apiKey: string, configured: string): Promise<string[]> {
   const configured = String(preferred || "").trim();
   try {
     const response = await fetch(
@@ -21,12 +43,12 @@ export async function geminiModelCandidates(apiKey: string, preferred = ""): Pro
         const bv = Number((b.match(/gemini-(\d+(?:\.\d+)?)/i) || [])[1] || 0);
         return bv - av || a.localeCompare(b);
       });
-      return Array.from(new Set([configured, ...ordered])).filter(Boolean).slice(0, 6);
+      return Array.from(new Set([configured, ...ordered])).filter(Boolean).slice(0, 4);
     }
   } catch (error) {
     console.warn("Gemini model discovery unavailable; using stable fallbacks", error);
   }
-  return Array.from(new Set([configured, "gemini-2.5-flash", "gemini-2.0-flash"])).filter(Boolean).slice(0, 3);
+  return Array.from(new Set([configured, "gemini-2.5-flash", "gemini-2.0-flash"])).filter(Boolean).slice(0, 2);
 }
 
 export async function geminiGenerateContent(apiKey: string, model: string, payload: unknown) {
