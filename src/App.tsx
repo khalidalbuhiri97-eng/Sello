@@ -11,7 +11,6 @@ const QuotesScreen = lazy(() => import('./components/QuotesScreen').then(module 
 const KnowledgeBaseScreen = lazy(() => import('./components/KnowledgeBaseScreen').then(module => ({ default: module.KnowledgeBaseScreen })));
 const SallouInboxWorkspace = lazy(() => import('./components/SallouInboxWorkspace').then(module => ({ default: module.SallouInboxWorkspace })));
 const PlatformAdminPanel = lazy(() => import('./components/PlatformAdminPanel').then(module => ({ default: module.PlatformAdminPanel })));
-const DeveloperPortal = lazy(() => import('./components/DeveloperPortal').then(module => ({ default: module.DeveloperPortal })));
 const TenantChannelsHub = lazy(() => import('./components/TenantChannelsHub').then(module => ({ default: module.TenantChannelsHub })));
 const CatalogAndDynamicFieldsManager = lazy(() => import('./components/CatalogAndDynamicFieldsManager').then(module => ({ default: module.CatalogAndDynamicFieldsManager })));
 const TeamMembersPanel = lazy(() => import('./components/TeamMembersPanel').then(module => ({ default: module.TeamMembersPanel })));
@@ -254,7 +253,7 @@ function DashboardApp() {
   const saveWhatsApp=async(e:React.FormEvent)=>{
     e.preventDefault();if(!supabase||!tenant)return;
     const {data:{session:current}}=await supabase.auth.getSession();if(!current)return;
-    const response=await fetch(import.meta.env.VITE_SUPABASE_URL+'/functions/v1/tenant-whatsapp-config',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+current.access_token,'apikey':import.meta.env.VITE_SUPABASE_ANON_KEY||import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY},body:JSON.stringify({tenant_id:tenant.id,...waForm})});
+    const response=await fetch(import.meta.env.VITE_SUPABASE_URL+'/functions/v1/tenant-whatsapp-config',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+current.access_token,'apikey':import.meta.env.VITE_SUPABASE_ANON_KEY||import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY||''},body:JSON.stringify({tenant_id:tenant.id,...waForm})});
     const result=await response.json();if(!response.ok)throw new Error(result.error||'تعذر حفظ إعدادات واتساب');setNotice('تم حفظ بيانات قناة واتساب بأمان.');setWaForm({whatsapp_phone_id:'',display_phone_number:'',access_token:''});
   };
   const sendReply=async(e:React.FormEvent)=>{
@@ -264,7 +263,7 @@ function DashboardApp() {
       if(!current)throw new Error('انتهت جلسة الدخول.');
       const response=await fetch(import.meta.env.VITE_SUPABASE_URL+'/functions/v1/sello-send-whatsapp',{
         method:'POST',
-        headers:{'Content-Type':'application/json','Authorization':'Bearer '+current.access_token,'apikey':import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY||import.meta.env.VITE_SUPABASE_ANON_KEY},
+        headers:{'Content-Type':'application/json','Authorization':'Bearer '+current.access_token,'apikey':import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY||import.meta.env.VITE_SUPABASE_ANON_KEY||''},
         body:JSON.stringify({tenant_id:tenant.id,lead_id:activeLead.id,body:reply.trim()})
       });
       const result=await response.json();if(!response.ok)throw new Error(result.error||'تعذر إرسال رسالة WhatsApp');
@@ -284,7 +283,7 @@ function DashboardApp() {
         headers:{
           'Content-Type':'application/json',
           'Authorization':'Bearer '+current.access_token,
-          'apikey':import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY||import.meta.env.VITE_SUPABASE_ANON_KEY
+          'apikey':import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY||import.meta.env.VITE_SUPABASE_ANON_KEY||''
         },
         body:JSON.stringify({
           tenant_id:tenant.id,
@@ -327,7 +326,6 @@ function DashboardApp() {
   if(!supabaseEnvStatus.isConfigured)return <div className="min-h-screen grid place-items-center p-8 text-center" dir="rtl"><div><ShieldCheck className="mx-auto text-amber-600" size={42}/><h1 className="text-xl font-bold mt-3">إعداد الاتصال مطلوب</h1><p className="text-slate-500 mt-2">أضف VITE_SUPABASE_URL و VITE_SUPABASE_ANON_KEY إلى بيئة النشر.</p></div></div>;
   if(authLoading||tenantLoading)return <div className="min-h-screen grid place-items-center"><Loader2 className="animate-spin text-emerald-700" size={32}/></div>;
   if(!session)return <AuthScreen/>;
-  if(session.user?.app_metadata?.sello_role==="integration_developer")return <DeveloperPortal/>;
   if(isPlatformAdmin)return <div className="min-h-screen bg-[#f4f7fb] text-slate-900" dir={isAr?'rtl':'ltr'}>
     <header className="sticky top-0 z-40 flex h-[68px] items-center justify-between border-b border-slate-200 bg-white/95 px-3 shadow-sm backdrop-blur sm:px-6">
       <div className="flex min-w-0 items-center gap-3"><div className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-slate-950 text-white"><ShieldCheck size={21}/></div><div className="min-w-0"><div className="truncate text-base font-black tracking-tight sm:text-lg">Sello Control</div><div className="text-[10px] font-semibold tracking-wider text-slate-400">PLATFORM ADMINISTRATION</div></div><span className="hidden rounded-full border border-emerald-100 bg-emerald-50 px-3 py-1 text-[10px] font-bold text-emerald-700 md:inline-flex">{isSuperAdmin?'المدير الأعلى':'مدير مفوض'}</span></div>
@@ -389,7 +387,6 @@ function DashboardApp() {
 }
 function App() {
   if (window.location.pathname.replace(/\/+$/, '') === '/telegram-mini') return <TelegramMiniApp />;
-  if (window.location.pathname.replace(/\/+$/, '') === '/developer-portal') return <DeveloperPortal />;
   const legalPath = window.location.pathname.replace(/\/+$/, '');
   if (legalPath === '/privacy') return <LegalPage page="privacy" />;
   if (legalPath === '/terms') return <LegalPage page="terms" />;
