@@ -53,9 +53,8 @@ export function PlatformAdminPanel({supabase,permissions=[],isSuperAdmin=false}:
  const canChannels=isSuperAdmin||permissions.includes("manage_channels");
  const canIntegrations=isSuperAdmin||permissions.includes("manage_integrations");
  const nav=useMemo(()=>[
-  {id:"overview" as Section,label:"الرئيسية",icon:LayoutDashboard,show:true,group:"الرئيسية"},
-  {id:"companies" as Section,label:"الشركات",icon:Building2,show:canCompanies,group:"إدارة المنصة"},
   {id:"channels" as Section,label:"مركز القنوات",icon:Radio,show:canChannels||canIntegrations,group:"القنوات والتكاملات"},
+  {id:"companies" as Section,label:"الشركات",icon:Building2,show:canCompanies,group:"إدارة المنصة"},
   {id:"whatsapp" as Section,label:"WhatsApp",icon:MessageCircle,show:canChannels,group:"القنوات والتكاملات"},
   {id:"telegram" as Section,label:"Telegram",icon:Send,show:canIntegrations||canChannels,group:"القنوات والتكاملات"},
   {id:"integrations" as Section,label:"الشراكات والتكاملات",icon:Handshake,show:isSuperAdmin,group:"إدارة المنصة"},
@@ -78,10 +77,9 @@ export function PlatformAdminPanel({supabase,permissions=[],isSuperAdmin=false}:
    }
   };
   const tasks:Promise<void>[]=[];
-  if(canChannels)tasks.push(capture("القنوات",supabase.functions.invoke("admin-meta-otp",{body:{action:"list_channels"}}),data=>setChannels(data?.channels||[])));
+  if(canChannels)tasks.push(capture("القنوات",supabase.functions.invoke("admin-meta-otp",{body:{action:"list_channels"}}),data=>setChannels((data?.channels||[]).filter((channel:any)=>["whatsapp","telegram"].includes(String(channel.platform))))));
   if(canCompanies){
    tasks.push(capture("الشركات",supabase.rpc("admin_list_tenants"),data=>setCompanies(data||[])));
-   tasks.push(capture("التحليلات العامة",supabase.rpc("admin_platform_analytics",{p_days:analyticsDays}),data=>setAnalyticsData(data||null)));
    tasks.push(capture("استخدام الشركات والقنوات",supabase.rpc("admin_platform_usage_by_tenant",{p_days:analyticsDays}),data=>setUsageData(data||null)));
   }
   if(canIntegrations)tasks.push(capture("حالة Telegram",supabase.functions.invoke("admin-meta-otp",{body:{action:"central_telegram_status"}}),data=>setCentralStatus(data||null)));
@@ -224,7 +222,7 @@ export function PlatformAdminPanel({supabase,permissions=[],isSuperAdmin=false}:
  const maxDailyActivity=Math.max(1,...analyticsDaily.flatMap((d:any)=>[Number(d.conversations||0),Number(d.messages||0),Number(d.ai_events||0)]));
  const filteredCompanies=companies.filter(c=>[c.name,c.slug].some(v=>String(v||"").toLowerCase().includes(companyQuery.toLowerCase())));
  const selectedChannelCompany=companies.find(c=>c.id===selectedChannelCompanyId)||null;
- const selectedCompanyChannels=channels.filter(c=>c.tenant_id===selectedChannelCompanyId);
+ const selectedCompanyChannels=channels.filter(c=>c.tenant_id===selectedChannelCompanyId&&["whatsapp","telegram"].includes(String(c.platform)));
  const selectedCompanyUsage=(usageData?.companies||[]).find((c:any)=>c.tenant_id===selectedChannelCompanyId)||null;
  const title=nav.find(n=>n.id===section)?.label||"الرئيسية";
  const copyLink=(value:string)=>{void navigator.clipboard?.writeText(value);setNotice("تم نسخ رابط الشركة.");};
@@ -363,7 +361,7 @@ export function PlatformAdminPanel({supabase,permissions=[],isSuperAdmin=false}:
      <section className="rounded-2xl border border-slate-200 bg-white p-4 space-y-3">
       <div className="relative"><Search className="absolute right-3 top-3 text-slate-400" size={17}/><input value={companyQuery} onChange={e=>setCompanyQuery(e.target.value)} className="field pr-10" placeholder="ابحث باسم الشركة أو المعرّف..." /></div>
       <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">{filteredCompanies.map((company:any)=>{
-       const rows=channels.filter(ch=>ch.tenant_id===company.id);
+       const rows=channels.filter(ch=>ch.tenant_id===company.id&&["whatsapp","telegram"].includes(String(ch.platform)));
        const usage=(usageData?.companies||[]).find((x:any)=>x.tenant_id===company.id);
        const active=rows.filter(ch=>ch.is_active).length;
        return <button type="button" key={company.id} onClick={()=>setSelectedChannelCompanyId(company.id)} className={"rounded-xl border p-3 text-right transition "+(selectedChannelCompanyId===company.id?"border-emerald-500 bg-emerald-50":"border-slate-200 hover:border-emerald-300 hover:bg-slate-50")}>
