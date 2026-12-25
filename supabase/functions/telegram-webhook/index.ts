@@ -111,7 +111,7 @@ async function answerPersonalTelegram(db: any, token: string, chatId: string, pr
   for (const model of await geminiModelCandidates(key, Deno.env.get("GEMINI_PERSONAL_MODEL") || Deno.env.get("GEMINI_TELEGRAM_MODEL") || Deno.env.get("GEMINI_MODEL") || "")) {
     const response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent?key=" + encodeURIComponent(key), {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents, generationConfig: { temperature: 0.7, maxOutputTokens: 1200 } }),
+      body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents, generationConfig: { temperature: 0.7, maxOutputTokens: 700 } }),
     });
     const data = await response.json().catch(() => ({}));
     if (response.ok) {
@@ -418,6 +418,20 @@ async function answerTelegramCustomer(
   }
 }
 
+function queuePersonalTelegramAnswer(db: any, token: string, chatId: string, profile: any, text: string, updateId: string) {
+  const task = answerPersonalTelegram(db, token, chatId, profile, text, updateId).catch(async (error) => {
+    console.error("Personal Telegram reply failed", error instanceof Error ? error.message : error);
+    try {
+      await telegramSend(token, chatId, "وصلتني رسالتك، لكن تأخر تجهيز الرد. أرسلها مرة أخرى بعد لحظة وسأتابع معك.");
+    } catch (sendError) {
+      console.error("Personal Telegram fallback delivery failed", sendError);
+    }
+  });
+  const runtime = (globalThis as any).EdgeRuntime;
+  if (typeof runtime?.waitUntil === "function") runtime.waitUntil(task);
+  else void task;
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", {
@@ -514,8 +528,8 @@ Deno.serve(async (req: Request) => {
           "مرحباً " + String(personalResult.data.display_name || "") + " 👋\nأنا " + String(personalResult.data.assistant_name || "مساعدك الشخصي") + "، اكتب لي ما تحتاجه وسأساعدك.");
         return telegramJson({ ok: true, personal_assistant: true, linked: true });
       }
-      await answerPersonalTelegram(db, String(central.bot_token), chatId, personalResult.data, incoming, String(payload.update_id || message.message_id || crypto.randomUUID()));
-      return telegramJson({ ok: true, personal_assistant: true, reply_sent: true });
+      queuePersonalTelegramAnswer(db, String(central.bot_token), chatId, personalResult.data, incoming, String(payload.update_id || message.message_id || crypto.randomUUID()));
+      return telegramJson({ ok: true, personal_assistant: true, queued: true });
     }
 
     let route: any = null;
