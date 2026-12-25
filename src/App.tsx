@@ -253,7 +253,7 @@ function DashboardApp() {
   const saveWhatsApp=async(e:React.FormEvent)=>{
     e.preventDefault();if(!supabase||!tenant)return;
     const {data:{session:current}}=await supabase.auth.getSession();if(!current)return;
-    const response=await fetch(import.meta.env.VITE_SUPABASE_URL+'/functions/v1/tenant-whatsapp-config',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+current.access_token,'apikey':import.meta.env.VITE_SUPABASE_ANON_KEY||import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY},body:JSON.stringify({tenant_id:tenant.id,...waForm})});
+    const response=await fetch(import.meta.env.VITE_SUPABASE_URL+'/functions/v1/tenant-whatsapp-config',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+current.access_token,'apikey':import.meta.env.VITE_SUPABASE_ANON_KEY||import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY||''},body:JSON.stringify({tenant_id:tenant.id,...waForm})});
     const result=await response.json();if(!response.ok)throw new Error(result.error||'تعذر حفظ إعدادات واتساب');setNotice('تم حفظ بيانات قناة واتساب بأمان.');setWaForm({whatsapp_phone_id:'',display_phone_number:'',access_token:''});
   };
   const sendReply=async(e:React.FormEvent)=>{
@@ -263,7 +263,7 @@ function DashboardApp() {
       if(!current)throw new Error('انتهت جلسة الدخول.');
       const response=await fetch(import.meta.env.VITE_SUPABASE_URL+'/functions/v1/sello-send-whatsapp',{
         method:'POST',
-        headers:{'Content-Type':'application/json','Authorization':'Bearer '+current.access_token,'apikey':import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY||import.meta.env.VITE_SUPABASE_ANON_KEY},
+        headers:{'Content-Type':'application/json','Authorization':'Bearer '+current.access_token,'apikey':import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY||import.meta.env.VITE_SUPABASE_ANON_KEY||''},
         body:JSON.stringify({tenant_id:tenant.id,lead_id:activeLead.id,body:reply.trim()})
       });
       const result=await response.json();if(!response.ok)throw new Error(result.error||'تعذر إرسال رسالة WhatsApp');
@@ -283,7 +283,7 @@ function DashboardApp() {
         headers:{
           'Content-Type':'application/json',
           'Authorization':'Bearer '+current.access_token,
-          'apikey':import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY||import.meta.env.VITE_SUPABASE_ANON_KEY
+          'apikey':import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY||import.meta.env.VITE_SUPABASE_ANON_KEY||''
         },
         body:JSON.stringify({
           tenant_id:tenant.id,
