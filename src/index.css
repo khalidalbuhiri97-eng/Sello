@@ -73,3 +73,12 @@ input, select, textarea, button { max-width: 100%; }
 @media (max-width: 380px) {
   .btn-primary, .btn-secondary { padding-inline: 11px; font-size: 12px; }
 }
+
+
+/* Native-app feel for compact screens */
+.mobile-bottom-nav { min-height: calc(68px + env(safe-area-inset-bottom, 0px)); }
+.mobile-bottom-nav button { touch-action: manipulation; }
+@media (max-width: 639px) {
+  .mobile-bottom-nav { padding-left: max(8px, env(safe-area-inset-left, 0px)); padding-right: max(8px, env(safe-area-inset-right, 0px)); }
+  main { scroll-padding-bottom: calc(82px + env(safe-area-inset-bottom, 0px)); }
+}
