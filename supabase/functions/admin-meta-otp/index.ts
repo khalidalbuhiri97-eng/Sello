@@ -105,15 +105,22 @@ Deno.serve(async (req: Request) => {
    const meta=await graph.json().catch(()=>({}));
    if(!graph.ok||String(meta?.id||"")!==phoneNumberId)
     return response({error:meta?.error?.message||"Meta لم يؤكد Phone Number ID بهذا الرمز. تحقق من الرقم وصلاحيات الرمز."},422);
+   const subscription=await fetch("https://graph.facebook.com/"+GRAPH+"/"+encodeURIComponent(wabaId)+"/subscribed_apps",{
+    method:"POST",headers:{Authorization:"Bearer "+accessToken}
+   });
+   const subscriptionData=await subscription.json().catch(()=>({}));
+   const webhookSubscribed=subscription.ok&&subscriptionData?.success===true;
    const {error}=await db.schema("private").from("central_whatsapp_credentials").upsert({
     id:"central",phone_number_id:phoneNumberId,waba_id:wabaId,access_token:accessToken,verify_token:verifyToken,
     display_phone_number:meta.display_phone_number||null,verified_name:meta.verified_name||null,
     configured_by:user.id,updated_at:new Date().toISOString()
    },{onConflict:"id"});
    if(error)throw error;
-   return response({ok:true,configured:true,phone_number_id:phoneNumberId,waba_id:wabaId,
+   return response({ok:true,configured:true,webhook_subscribed:webhookSubscribed,phone_number_id:phoneNumberId,waba_id:wabaId,
     display_phone_number:meta.display_phone_number||null,verified_name:meta.verified_name||null,
-    message:"تم التحقق من Phone Number ID لدى Meta وحفظ إعدادات واتساب المركزي بأمان. استخدم Verify Token نفسه في إعداد Webhook داخل Meta."});
+    message:webhookSubscribed
+     ?"تم التحقق من الرقم وحفظ بيانات واتساب المركزي، كما تم ربط تطبيق Sello باشتراك Webhook لحساب WABA."
+     :"تم التحقق من الرقم وحفظ بيانات واتساب المركزي، لكن Meta لم تؤكد اشتراك Webhook تلقائياً: "+String(subscriptionData?.error?.message||"راجع صلاحية whatsapp_business_management وإعداد Webhook في لوحة Meta.")});
   }
 
   if (action === "central_telegram_status") {
