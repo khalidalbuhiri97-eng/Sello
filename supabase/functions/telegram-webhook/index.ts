@@ -567,8 +567,8 @@ Deno.serve(async (req: Request) => {
           await telegramSend(String(central.bot_token), chatId, "أنا مساعدك الشخصي. أرسل سؤالك أو المهمة التي تريد مساعدتي فيها.");
           return telegramJson({ ok: true, personal_assistant: true });
         }
-        await answerPersonalTelegram(db, String(central.bot_token), chatId, personal.data, incoming, String(payload.update_id || message.message_id || crypto.randomUUID()));
-        return telegramJson({ ok: true, personal_assistant: true, reply_sent: true });
+        queuePersonalTelegramAnswer(db, String(central.bot_token), chatId, personal.data, incoming, String(payload.update_id || message.message_id || crypto.randomUUID()));
+        return telegramJson({ ok: true, personal_assistant: true, queued: true });
       }
     }
     if (startKey && central.custom_channel_id) {
