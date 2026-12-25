@@ -429,7 +429,7 @@ export async function answerCustomer(db:any,channel:Channel,platform:string,reci
   for(const candidateModel of modelCandidates){
    response=await fetch(API+candidateModel+":generateContent?key="+encodeURIComponent(apiKey),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({
     systemInstruction:{parts:[{text:system}]},contents,
-    generationConfig:{temperature:0.72,maxOutputTokens:1200,responseMimeType:"application/json"}
+    generationConfig:{temperature:0.72,maxOutputTokens:700,responseMimeType:"application/json"}
    })});
    data=await response.json().catch(()=>({}));
    if(response.ok){selectedModel=candidateModel;break;}
