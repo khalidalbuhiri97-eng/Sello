@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity, ArrowDownLeft, ArrowUpRight, Bot, Boxes, Building2, Check,
   ChevronDown, CircleDollarSign, CreditCard, FileSpreadsheet, FileText, BookOpen, Globe2, LayoutDashboard,
@@ -6,20 +6,20 @@ import {
   Send, Settings, ShieldCheck, Sparkles, Users, Wallet, X, Moon, Sun, PanelRightClose, PanelRightOpen
 } from 'lucide-react';
 import { getSupabaseClient, supabaseEnvStatus } from './lib/supabase';
-import { InvoiceAuditAndExportView } from './components/InvoiceAuditAndExportView';
-import { QuotesScreen } from './components/QuotesScreen';
-import { KnowledgeBaseScreen } from './components/KnowledgeBaseScreen';
-import { SallouInboxWorkspace } from './components/SallouInboxWorkspace';
-import { PlatformAdminPanel } from './components/PlatformAdminPanel';
-import { DeveloperPortal } from './components/DeveloperPortal';
-import { TenantChannelsHub } from './components/TenantChannelsHub';
-import { CatalogAndDynamicFieldsManager } from './components/CatalogAndDynamicFieldsManager';
-import { TeamMembersPanel } from './components/TeamMembersPanel';
-import { CompanyIdentityPanel } from './components/CompanyIdentityPanel';
-import { TelegramBotStudio } from './components/TelegramBotStudio';
-import { TelegramMiniApp } from './components/TelegramMiniApp';
-import { LegalPage } from './components/LegalPages';
-import { PersonalAssistantWorkspace } from './components/PersonalAssistantWorkspace';
+const InvoiceAuditAndExportView = lazy(() => import('./components/InvoiceAuditAndExportView').then(module => ({ default: module.InvoiceAuditAndExportView })));
+const QuotesScreen = lazy(() => import('./components/QuotesScreen').then(module => ({ default: module.QuotesScreen })));
+const KnowledgeBaseScreen = lazy(() => import('./components/KnowledgeBaseScreen').then(module => ({ default: module.KnowledgeBaseScreen })));
+const SallouInboxWorkspace = lazy(() => import('./components/SallouInboxWorkspace').then(module => ({ default: module.SallouInboxWorkspace })));
+const PlatformAdminPanel = lazy(() => import('./components/PlatformAdminPanel').then(module => ({ default: module.PlatformAdminPanel })));
+const DeveloperPortal = lazy(() => import('./components/DeveloperPortal').then(module => ({ default: module.DeveloperPortal })));
+const TenantChannelsHub = lazy(() => import('./components/TenantChannelsHub').then(module => ({ default: module.TenantChannelsHub })));
+const CatalogAndDynamicFieldsManager = lazy(() => import('./components/CatalogAndDynamicFieldsManager').then(module => ({ default: module.CatalogAndDynamicFieldsManager })));
+const TeamMembersPanel = lazy(() => import('./components/TeamMembersPanel').then(module => ({ default: module.TeamMembersPanel })));
+const CompanyIdentityPanel = lazy(() => import('./components/CompanyIdentityPanel').then(module => ({ default: module.CompanyIdentityPanel })));
+const TelegramBotStudio = lazy(() => import('./components/TelegramBotStudio').then(module => ({ default: module.TelegramBotStudio })));
+const TelegramMiniApp = lazy(() => import('./components/TelegramMiniApp').then(module => ({ default: module.TelegramMiniApp })));
+const LegalPage = lazy(() => import('./components/LegalPages').then(module => ({ default: module.LegalPage })));
+const PersonalAssistantWorkspace = lazy(() => import('./components/PersonalAssistantWorkspace').then(module => ({ default: module.PersonalAssistantWorkspace })));
 
 type Tenant = { id:string; name:string; slug:string; currency_code:string; max_discount_percent:number; reply_style:string; custom_reply_instructions:string|null; is_active:boolean; industry?:string; tone?:string; payment_terms?:string; delivery_terms?:string; default_tax_percent?:number };
 type Product = { id:string; tenant_id:string; name:string; sku:string|null; description:string|null; item_type:string; unit:string; unit_price:number; currency_code:string; is_available:boolean };
