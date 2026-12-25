@@ -1,4 +1,5 @@
 import { jsonResponse as json } from "./http.ts";
+import { geminiModelCandidates } from "./gemini.ts";
 export { json };
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 const API = "https://generativelanguage.googleapis.com/v1beta/models/";
@@ -245,11 +246,7 @@ export async function answerCustomer(db:any,channel:Channel,platform:string,reci
   const configuredModel=(platform==="telegram"
     ? (Deno.env.get("GEMINI_TELEGRAM_MODEL")||Deno.env.get("GEMINI_MODEL")||"")
     : (Deno.env.get("GEMINI_MODEL")||"")).trim();
-  const modelCandidates=Array.from(new Set([
-    configuredModel,
-    "gemini-3.5-flash-lite",
-    "gemini-3.5-flash",
-  ].filter(Boolean))).slice(0,3);
+  const modelCandidates=await geminiModelCandidates(apiKey,configuredModel);
   const model=modelCandidates[0];
   const historyLimit=platform==="telegram"?8:14;
   const historyResult=await db.from("messages")
