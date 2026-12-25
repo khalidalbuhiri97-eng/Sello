@@ -75,12 +75,46 @@ Deno.serve(async (req: Request) => {
   const requiredPermission =
    action === "list_channels" ? "manage_channels" :
    action === "central_telegram_status" || action === "central_telegram_sync" || action === "sync_all_telegram_bots" || action === "configure_central_telegram" || action === "register_central_telegram_webhook" || action === "configure_private_telegram" || action === "set_private_telegram_status" ? "manage_integrations" :
-   action === "configure_whatsapp_credentials" || action === "request_otp" || action === "subscribe_waba" || action === "configure_email" ? "manage_channels" : "";
+   action === "configure_whatsapp_credentials" || action === "request_otp" || action === "subscribe_waba" || action === "configure_email" || action === "central_whatsapp_status" || action === "configure_central_whatsapp" ? "manage_channels" : "";
   const permitted = action === "list_channels"
    ? (await hasPlatformPermission(db, user.id, "manage_channels") || await hasPlatformPermission(db, user.id, "manage_integrations"))
    : !!requiredPermission && await hasPlatformPermission(db, user.id, requiredPermission);
   if (!permitted)
    return response({ error: "صلاحيات المدير المفوض لا تسمح بتنفيذ هذا الإجراء." }, 403);
+
+  if (action === "central_whatsapp_status") {
+   const { data, error } = await db.schema("private").from("central_whatsapp_credentials")
+    .select("phone_number_id,waba_id,display_phone_number,verified_name,updated_at").eq("id","central").maybeSingle();
+   if (error) throw error;
+   return response({ ok:true, configured:!!data, phone_number_id:data?.phone_number_id||null, waba_id:data?.waba_id||null,
+    display_phone_number:data?.display_phone_number||null, verified_name:data?.verified_name||null, updated_at:data?.updated_at||null });
+  }
+
+  if (action === "configure_central_whatsapp") {
+   const phoneNumberId=String(body.phone_number_id||"").trim();
+   const wabaId=String(body.waba_id||"").trim();
+   const accessToken=String(body.access_token||"").trim();
+   const verifyToken=String(body.verify_token||"").trim();
+   if(!/^\d{5,30}$/.test(phoneNumberId)||!/^\d{5,30}$/.test(wabaId))
+    return response({error:"أدخل Phone Number ID وWABA ID رقميين من لوحة Meta."},400);
+   if(accessToken.length<30) return response({error:"أدخل Meta Access Token صالحاً."},400);
+   if(verifyToken.length<8||verifyToken.length>256) return response({error:"Verify Token يجب أن يكون بين 8 و256 حرفاً."},400);
+   const graph=await fetch("https://graph.facebook.com/"+GRAPH+"/"+encodeURIComponent(phoneNumberId)+"?fields=id,display_phone_number,verified_name",{
+    headers:{Authorization:"Bearer "+accessToken}
+   });
+   const meta=await graph.json().catch(()=>({}));
+   if(!graph.ok||String(meta?.id||"")!==phoneNumberId)
+    return response({error:meta?.error?.message||"Meta لم يؤكد Phone Number ID بهذا الرمز. تحقق من الرقم وصلاحيات الرمز."},422);
+   const {error}=await db.schema("private").from("central_whatsapp_credentials").upsert({
+    id:"central",phone_number_id:phoneNumberId,waba_id:wabaId,access_token:accessToken,verify_token:verifyToken,
+    display_phone_number:meta.display_phone_number||null,verified_name:meta.verified_name||null,
+    configured_by:user.id,updated_at:new Date().toISOString()
+   },{onConflict:"id"});
+   if(error)throw error;
+   return response({ok:true,configured:true,phone_number_id:phoneNumberId,waba_id:wabaId,
+    display_phone_number:meta.display_phone_number||null,verified_name:meta.verified_name||null,
+    message:"تم التحقق من Phone Number ID لدى Meta وحفظ إعدادات واتساب المركزي بأمان. استخدم Verify Token نفسه في إعداد Webhook داخل Meta."});
+  }
 
   if (action === "central_telegram_status") {
    const { data, error } = await db.rpc("admin_get_central_telegram_credentials");
