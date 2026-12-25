@@ -1,10 +1,36 @@
+export async function geminiModelCandidates(apiKey: string, preferred = ""): Promise<string[]> {
+  const configured = String(preferred || "").trim();
+  try {
+    const response = await fetch(
+      "https://generativelanguage.googleapis.com/v1beta/models?key=" + encodeURIComponent(apiKey),
+      { headers: { "Accept": "application/json" }, signal: AbortSignal.timeout(4500) },
+    );
+    if (response.ok) {
+      const data = await response.json().catch(() => ({}));
+      const available = (Array.isArray(data?.models) ? data.models : [])
+        .filter((item: any) =>
+          Array.isArray(item.supportedGenerationMethods) &&
+          item.supportedGenerationMethods.includes("generateContent") &&
+          /gemini-.*flash/i.test(String(item.name || "")) &&
+          !/(embedding|tts|aqa|robotics|experimental|preview)/i.test(String(item.name || ""))
+        )
+        .map((item: any) => String(item.name || "").replace(/^models\//, ""))
+        .filter(Boolean);
+      const ordered = available.sort((a: string, b: string) => {
+        const av = Number((a.match(/gemini-(\d+(?:\.\d+)?)/i) || [])[1] || 0);
+        const bv = Number((b.match(/gemini-(\d+(?:\.\d+)?)/i) || [])[1] || 0);
+        return bv - av || a.localeCompare(b);
+      });
+      return Array.from(new Set([configured, ...ordered])).filter(Boolean).slice(0, 6);
+    }
+  } catch (error) {
+    console.warn("Gemini model discovery unavailable; using stable fallbacks", error);
+  }
+  return Array.from(new Set([configured, "gemini-2.5-flash", "gemini-2.0-flash"])).filter(Boolean).slice(0, 3);
+}
+
 export async function geminiGenerateContent(apiKey: string, model: string, payload: unknown) {
-  const preferred = String(model || "").trim() || "gemini-2.5-flash";
-  const candidates = Array.from(new Set([
-    preferred,
-    "gemini-2.5-flash",
-    "gemini-3.5-flash-lite",
-  ]));
+  const candidates = await geminiModelCandidates(apiKey, model);
   let lastError = "Gemini request failed.";
   for (const candidate of candidates) {
     const response = await fetch(
@@ -20,6 +46,10 @@ export async function geminiGenerateContent(apiKey: string, model: string, paylo
     if (response.ok) return data;
     lastError = data?.error?.message || "Gemini request failed with status " + response.status;
     if ([400, 403, 404].includes(response.status)) continue;
+    if (response.status === 429 || response.status >= 500) {
+      await new Promise((resolve) => setTimeout(resolve, 450));
+      continue;
+    }
     throw new Error(lastError);
   }
   throw new Error(lastError);
