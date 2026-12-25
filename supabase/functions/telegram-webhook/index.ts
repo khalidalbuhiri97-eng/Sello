@@ -1,4 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { geminiModelCandidates } from "../_shared/gemini.ts";
 import {
   adminClient, findChannel, getOrCreateLead, getConversation,
   saveInbound, sendOutbound, getTenant, answerCustomer, json,
@@ -107,7 +108,7 @@ async function answerPersonalTelegram(db: any, token: string, chatId: string, pr
   ];
   let answer = "";
   let lastError = "";
-  for (const model of ["gemini-3.5-flash-lite", "gemini-3.5-flash"]) {
+  for (const model of await geminiModelCandidates(key, Deno.env.get("GEMINI_PERSONAL_MODEL") || Deno.env.get("GEMINI_TELEGRAM_MODEL") || Deno.env.get("GEMINI_MODEL") || "")) {
     const response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent?key=" + encodeURIComponent(key), {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents, generationConfig: { temperature: 0.7, maxOutputTokens: 1200 } }),
