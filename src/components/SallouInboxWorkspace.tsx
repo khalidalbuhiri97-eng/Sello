@@ -2,14 +2,13 @@ import React,{useCallback,useEffect,useMemo,useRef,useState} from "react";
 import {getFunctionErrorMessage} from "../lib/functionError";
 import {Mail,MessageCircle,Send,Settings,ArrowLeft,CheckCircle2,Clock3,ShieldCheck,Paperclip,RefreshCw,Menu,UserRound,Bot,Hand,Power,Save,AlertCircle,ExternalLink,UserPlus,X,Inbox,Trash2} from "lucide-react";
 
-type ChannelPlatform="whatsapp"|"telegram"|"email";
+type ChannelPlatform="whatsapp"|"telegram";
 type Platform="all"|ChannelPlatform;
 type Channel=any;
 type Conversation=any;
 const channelMeta:Record<ChannelPlatform,{label:string;icon:any;color:string}>={
  whatsapp:{label:"واتساب",icon:MessageCircle,color:"text-emerald-700"},
  telegram:{label:"تيليجرام",icon:Send,color:"text-sky-600"},
- email:{label:"البريد الإلكتروني",icon:Mail,color:"text-violet-600"}
 };
 const SUPABASE_URL=String(import.meta.env.VITE_SUPABASE_URL||"").replace(/\/$/,"");
 
@@ -293,7 +292,7 @@ export function SallouInboxWorkspace({supabase,tenantId,tenantName}:{supabase:an
    <div className="flex items-center justify-between gap-3 mb-2">
     <div><div className="text-xs text-slate-400">صندوق الوارد الموحد</div><h2 className="font-black text-lg">{tenantName}</h2></div>
    </div>
-   <div className="grid grid-cols-4 gap-1">{(["all","whatsapp","telegram","email"] as Platform[]).map(p=>{const m=p==="all"?{label:"الكل",icon:Inbox,color:"text-slate-700"}:channelMeta[p],Icon=m.icon,c=p==="all"?null:channels.find(x=>x.platform===p);return <button key={p} onClick={()=>choosePlatform(p)} aria-label={m.label} title={m.label} className={"relative grid h-10 w-10 shrink-0 place-items-center rounded-xl border transition "+(platform===p?"border-emerald-300 bg-emerald-50 shadow-sm":"border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50")}><Icon size={21} strokeWidth={2.2} className={m.color}/>{p!=="all"&&<span className={"absolute -left-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border-2 border-white "+(c?.is_active?"bg-emerald-500":"bg-slate-300")}/>}<span className="sr-only">{m.label}</span></button>;})}</div>
+   <div className="grid grid-cols-3 gap-1">{(["all","whatsapp","telegram"] as Platform[]).map(p=>{const m=p==="all"?{label:"الكل",icon:Inbox,color:"text-slate-700"}:channelMeta[p],Icon=m.icon,c=p==="all"?null:channels.find(x=>x.platform===p);return <button key={p} onClick={()=>choosePlatform(p)} aria-label={m.label} title={m.label} className={"relative grid h-10 w-10 shrink-0 place-items-center rounded-xl border transition "+(platform===p?"border-emerald-300 bg-emerald-50 shadow-sm":"border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50")}><Icon size={21} strokeWidth={2.2} className={m.color}/>{p!=="all"&&<span className={"absolute -left-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border-2 border-white "+(c?.is_active?"bg-emerald-500":"bg-slate-300")}/>}<span className="sr-only">{m.label}</span></button>;})}</div>
    <div className="mt-2 flex items-center justify-between gap-2">
     <span className="text-[11px] text-slate-500">الاتصال الفوري: <b className={realtimeStatus==="SUBSCRIBED"?"text-emerald-700":"text-amber-700"}>{realtimeStatus==="SUBSCRIBED"?"متصل":"جارٍ الاتصال"}</b></span>
 
