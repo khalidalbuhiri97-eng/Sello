@@ -128,24 +128,7 @@ async function processInvoiceMedia(db:any,channel:any,external:string,providerId
  await db.from("messages").update({media_url:storagePath,payload:{...m,invoice_extraction:data}}).eq("tenant_id",channel.tenant_id).eq("provider_message_id",providerId);
 }
 
-Deno.serve(async(req)=>{
- if(req.method==="OPTIONS")return new Response("ok",{headers:{"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"authorization,apikey,content-type,x-hub-signature-256"}});
- const db=adminClient();
- if(req.method==="GET"){
-  const u=new URL(req.url),mode=u.searchParams.get("hub.mode"),token=u.searchParams.get("hub.verify_token"),challenge=u.searchParams.get("hub.challenge"),phone=u.searchParams.get("phone_number_id");
-  if(mode!=="subscribe"||!token||!challenge)return new Response("Forbidden",{status:403});
-  const globalVerify=Deno.env.get("WHATSAPP_HUB_VERIFY_TOKEN")||Deno.env.get("WHATSAPP_VERIFY_TOKEN")||"";
-  if(globalVerify&&equal(token,globalVerify))return new Response(challenge,{headers:{"Content-Type":"text/plain"}});
-  try{
-   if(phone){const channel=await findChannel(db,"whatsapp",phone);if(channel?.verify_token&&equal(token,channel.verify_token))return new Response(challenge,{headers:{"Content-Type":"text/plain"}});}
-   else{const secrets=await db.schema("private").from("tenant_channel_credentials").select("verify_token").not("verify_token","is",null).limit(500);if((secrets.data||[]).some((x:any)=>x.verify_token&&equal(token,x.verify_token)))return new Response(challenge,{headers:{"Content-Type":"text/plain"}});}
-  }catch(e){console.error("Meta webhook verification lookup failed",e);}
-  return new Response("Forbidden",{status:403});
- }
- if(req.method!=="POST")return json({error:"Method not allowed"},405);
- const raw=await req.text(),secret=Deno.env.get("META_APP_SECRET")||"";
- if(!await validSignature(raw,req.headers.get("x-hub-signature-256")||"",secret))return json({error:"Invalid webhook signature"},401);
- let payload:any;try{payload=JSON.parse(raw);}catch{return json({error:"Invalid JSON"},400);}
+async function processWhatsAppPayload(db: any, payload: any) {
  let processed=0,ignored=0;
  for(const entry of payload.entry||[])for(const change of entry.changes||[]){
   if(change.field!=="messages")continue;
@@ -190,5 +173,34 @@ Deno.serve(async(req)=>{
    }catch(e){console.error("WhatsApp message processing failed",e);ignored++;}
   }
  }
- return json({received:true,processed,ignored});
+
+ console.info("WhatsApp webhook batch processed", { processed, ignored });
+}
+
+Deno.serve(async(req)=>{
+ if(req.method==="OPTIONS")return new Response("ok",{headers:{"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"authorization,apikey,content-type,x-hub-signature-256"}});
+ const db=adminClient();
+ if(req.method==="GET"){
+  const u=new URL(req.url),mode=u.searchParams.get("hub.mode"),token=u.searchParams.get("hub.verify_token"),challenge=u.searchParams.get("hub.challenge"),phone=u.searchParams.get("phone_number_id");
+  if(mode!=="subscribe"||!token||!challenge)return new Response("Forbidden",{status:403});
+  const globalVerify=Deno.env.get("WHATSAPP_HUB_VERIFY_TOKEN")||Deno.env.get("WHATSAPP_VERIFY_TOKEN")||"";
+  if(globalVerify&&equal(token,globalVerify))return new Response(challenge,{headers:{"Content-Type":"text/plain"}});
+  try{
+   if(phone){const channel=await findChannel(db,"whatsapp",phone);if(channel?.verify_token&&equal(token,channel.verify_token))return new Response(challenge,{headers:{"Content-Type":"text/plain"}});}
+   else{const secrets=await db.schema("private").from("tenant_channel_credentials").select("verify_token").not("verify_token","is",null).limit(500);if((secrets.data||[]).some((x:any)=>x.verify_token&&equal(token,x.verify_token)))return new Response(challenge,{headers:{"Content-Type":"text/plain"}});}
+  }catch(e){console.error("Meta webhook verification lookup failed",e);}
+  return new Response("Forbidden",{status:403});
+ }
+ if(req.method!=="POST")return json({error:"Method not allowed"},405);
+ const raw=await req.text(),secret=Deno.env.get("META_APP_SECRET")||"";
+ if(!await validSignature(raw,req.headers.get("x-hub-signature-256")||"",secret))return json({error:"Invalid webhook signature"},401);
+ let payload:any;try{payload=JSON.parse(raw);}catch{return json({error:"Invalid JSON"},400);}
+ const runtime = (globalThis as any).EdgeRuntime;
+ const task = processWhatsAppPayload(db, payload);
+ if (typeof runtime?.waitUntil === "function") {
+  runtime.waitUntil(task);
+  return json({ received: true, queued: true });
+ }
+ await task;
+ return json({ received: true, processed: true });
 });
