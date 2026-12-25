@@ -2,13 +2,14 @@ import React,{useCallback,useEffect,useMemo,useRef,useState} from "react";
 import {getFunctionErrorMessage} from "../lib/functionError";
 import {Mail,MessageCircle,Send,Settings,ArrowLeft,CheckCircle2,Clock3,ShieldCheck,Paperclip,RefreshCw,Menu,UserRound,Bot,Hand,Power,Save,AlertCircle,ExternalLink,UserPlus,X,Inbox,Trash2} from "lucide-react";
 
-type ChannelPlatform="whatsapp"|"telegram";
+type ChannelPlatform="whatsapp"|"telegram"|"email";
 type Platform="all"|ChannelPlatform;
 type Channel=any;
 type Conversation=any;
 const channelMeta:Record<ChannelPlatform,{label:string;icon:any;color:string}>={
  whatsapp:{label:"واتساب",icon:MessageCircle,color:"text-emerald-700"},
  telegram:{label:"تيليجرام",icon:Send,color:"text-sky-600"},
+ email:{label:"البريد الإلكتروني",icon:Mail,color:"text-violet-600"}
 };
 const SUPABASE_URL=String(import.meta.env.VITE_SUPABASE_URL||"").replace(/\/$/,"");
 
