@@ -44,6 +44,8 @@ export function PlatformAdminPanel({supabase,permissions=[],isSuperAdmin=false}:
  const [telegramTokens,setTelegramTokens]=useState<Record<string,string>>({});
  const [telegramBotLinks,setTelegramBotLinks]=useState<Record<string,string>>({});
  const [waCredentials,setWaCredentials]=useState<Record<string,{phone_number_id:string;waba_id:string;access_token:string;verify_token:string;code_method?:"SMS"|"VOICE"}>>({});
+ const [centralWhatsAppForm,setCentralWhatsAppForm]=useState({phone_number_id:"",waba_id:"",access_token:"",verify_token:""});
+ const [centralWhatsAppStatus,setCentralWhatsAppStatus]=useState<any>(null);
  const [emailCredentials,setEmailCredentials]=useState<Record<string,{email_address:string;api_key:string;webhook_secret:string}>>({});
 
  const canCompanies=isSuperAdmin||permissions.includes("view_companies");
@@ -73,7 +75,10 @@ export function PlatformAdminPanel({supabase,permissions=[],isSuperAdmin=false}:
    }
   };
   const tasks:Promise<void>[]=[];
-  if(canChannels)tasks.push(capture("القنوات",supabase.functions.invoke("admin-meta-otp",{body:{action:"list_channels"}}),data=>setChannels((data?.channels||[]).filter((channel:any)=>["whatsapp","telegram"].includes(String(channel.platform))))));
+  if(canChannels){
+   tasks.push(capture("القنوات",supabase.functions.invoke("admin-meta-otp",{body:{action:"list_channels"}}),data=>setChannels((data?.channels||[]).filter((channel:any)=>["whatsapp","telegram"].includes(String(channel.platform))))));
+   tasks.push(capture("واتساب المركزي",supabase.functions.invoke("admin-meta-otp",{body:{action:"central_whatsapp_status"}}),data=>setCentralWhatsAppStatus(data||null)));
+  }
   if(canCompanies){
    tasks.push(capture("الشركات",supabase.rpc("admin_list_tenants"),data=>setCompanies(data||[])));
    tasks.push(capture("استخدام الشركات والقنوات",supabase.rpc("admin_platform_usage_by_tenant",{p_days:analyticsDays}),data=>setUsageData(data||null)));
@@ -143,6 +148,18 @@ export function PlatformAdminPanel({supabase,permissions=[],isSuperAdmin=false}:
  const saveWhatsApp=async(c:Channel)=>{
   const form=waCredentials[c.id]||{phone_number_id:c.phone_number_id||"",waba_id:c.waba_id||"",access_token:"",verify_token:""};
   await runAction("configure_whatsapp_credentials",{tenant_id:c.tenant_id,channel_id:c.id,access_token:form.access_token,verify_token:form.verify_token},"تم حفظ بيانات Meta بأمان.");
+ };
+ const saveCentralWhatsApp=async()=>{
+  setBusy(true);setError("");setNotice("");
+  try{
+   const result=await supabase.functions.invoke("admin-meta-otp",{body:{action:"configure_central_whatsapp",...centralWhatsAppForm}});
+   if(result.error)throw new Error(await getFunctionErrorMessage(result.error,"تعذر حفظ إعدادات واتساب المركزي."));
+   if(result.data?.error)throw new Error(result.data.error);
+   setCentralWhatsAppForm({phone_number_id:"",waba_id:"",access_token:"",verify_token:""});
+   setNotice(result.data?.message||"تم حفظ إعدادات واتساب المركزي والتحقق منها.");
+   await load();
+  }catch(e){setError(e instanceof Error?e.message:"تعذر حفظ إعدادات واتساب المركزي.");}
+  finally{setBusy(false);}
  };
  const requestWhatsAppOtp=async(c:Channel)=>{
   const form=waCredentials[c.id]||{phone_number_id:c.phone_number_id||"",waba_id:c.waba_id||"",access_token:"",verify_token:""};
@@ -406,7 +423,22 @@ export function PlatformAdminPanel({supabase,permissions=[],isSuperAdmin=false}:
     </section>}
     
 
-    {section==="whatsapp"&&<div className="space-y-4"><section className="rounded-3xl bg-gradient-to-l from-emerald-950 to-emerald-800 p-5 text-white"><div className="flex items-center gap-3"><MessageCircle size={25}/><div><h2 className="text-xl font-black">إدارة WhatsApp</h2><p className="mt-1 text-xs text-emerald-100">مراجعة قنوات الشركات واعتماد بيانات Meta من مركز المنصة.</p></div></div><div className="mt-4 flex gap-5 text-sm"><span>{whatsappChannels.length} قناة</span><span>{whatsappChannels.filter(c=>c.is_active).length} متصلة</span></div></section>{whatsappChannels.length?whatsappChannels.map(c=>channelCard(c,"whatsapp")):<div className="empty rounded-3xl border border-dashed border-slate-300 bg-white">لا توجد قنوات WhatsApp مسجلة حتى الآن.</div>}</div>}
+    {section==="whatsapp"&&<div className="space-y-4">
+     <section className="rounded-3xl bg-gradient-to-l from-emerald-950 to-emerald-800 p-5 text-white"><div className="flex items-center gap-3"><MessageCircle size={25}/><div><h2 className="text-xl font-black">إدارة WhatsApp</h2><p className="mt-1 text-xs text-emerald-100">إدارة الرقم المركزي للمنصة وربط أرقام المتاجر بصورة مستقلة.</p></div></div><div className="mt-4 flex gap-5 text-sm"><span>{whatsappChannels.length} قناة متجر</span><span>{whatsappChannels.filter(c=>c.is_active).length} متصلة</span></div></section>
+     <section className="rounded-3xl border border-emerald-100 bg-white p-4 sm:p-5 space-y-4">
+      <div className="flex items-start justify-between gap-3"><div><h2 className="font-black text-slate-900">رقم WhatsApp المركزي — Sello</h2><p className="mt-1 text-xs leading-5 text-slate-500">إعداد مستقل للرقم العام. تُحفظ بيانات الوصول في المخطط الخاص ولا تظهر بعد الحفظ.</p></div><StatusPill active={!!centralWhatsAppStatus?.configured} label={centralWhatsAppStatus?.configured?"تم حفظ الإعداد":"غير مهيأ"}/></div>
+      {centralWhatsAppStatus?.configured&&<div className="rounded-2xl bg-emerald-50 p-3 text-xs leading-6 text-emerald-950"><div>Phone Number ID: <b dir="ltr">{centralWhatsAppStatus.phone_number_id}</b></div><div>WABA ID: <b dir="ltr">{centralWhatsAppStatus.waba_id}</b></div>{centralWhatsAppStatus.display_phone_number&&<div>الرقم: <b dir="ltr">{centralWhatsAppStatus.display_phone_number}</b></div>}{centralWhatsAppStatus.verified_name&&<div>الاسم المعتمد: <b>{centralWhatsAppStatus.verified_name}</b></div>}</div>}
+      <div className="grid gap-3 sm:grid-cols-2">
+       <div><label className="text-xs font-bold text-slate-600">Phone Number ID</label><input dir="ltr" inputMode="numeric" className="field mt-2" value={centralWhatsAppForm.phone_number_id} onChange={e=>setCentralWhatsAppForm(v=>({...v,phone_number_id:e.target.value}))} placeholder="معرّف رقم الهاتف من Meta"/></div>
+       <div><label className="text-xs font-bold text-slate-600">WhatsApp Business Account ID (WABA)</label><input dir="ltr" inputMode="numeric" className="field mt-2" value={centralWhatsAppForm.waba_id} onChange={e=>setCentralWhatsAppForm(v=>({...v,waba_id:e.target.value}))} placeholder="معرّف حساب WhatsApp Business"/></div>
+       <div><label className="text-xs font-bold text-slate-600">Meta Access Token</label><input type="password" autoComplete="new-password" dir="ltr" className="field mt-2" value={centralWhatsAppForm.access_token} onChange={e=>setCentralWhatsAppForm(v=>({...v,access_token:e.target.value}))} placeholder="أدخل الرمز الدائم أو الصالح من Meta"/></div>
+       <div><label className="text-xs font-bold text-slate-600">Webhook Verify Token</label><input type="password" autoComplete="new-password" dir="ltr" className="field mt-2" value={centralWhatsAppForm.verify_token} onChange={e=>setCentralWhatsAppForm(v=>({...v,verify_token:e.target.value}))} placeholder="نفس القيمة التي ستدخلها في إعداد Webhook لدى Meta"/></div>
+      </div>
+      <div className="flex flex-wrap gap-2"><button onClick={()=>void saveCentralWhatsApp()} disabled={busy||!centralWhatsAppForm.phone_number_id.trim()||!centralWhatsAppForm.waba_id.trim()||centralWhatsAppForm.access_token.trim().length<30||centralWhatsAppForm.verify_token.trim().length<8} className="btn-primary"><ShieldCheck size={15}/>التحقق وحفظ الرقم المركزي</button><button onClick={()=>void load()} disabled={busy} className="btn-secondary"><RefreshCw size={15}/>تحديث الحالة</button></div>
+      <p className="text-[10px] leading-5 text-slate-400">يتحقق Sello من Phone Number ID مباشرة عبر Graph API قبل الحفظ. سر توقيع التطبيق META_APP_SECRET يبقى إعداداً منفصلاً ولا يُستبدل هنا.</p>
+     </section>
+     <section className="space-y-3"><div><h3 className="font-black text-slate-900">أرقام واتساب الخاصة بالمتاجر</h3><p className="mt-1 text-xs text-slate-500">كل متجر يحتفظ ببيانات Meta ورقمه وتوكنه المستقل.</p></div>{whatsappChannels.length?whatsappChannels.map(c=>channelCard(c,"whatsapp")):<div className="empty rounded-3xl border border-dashed border-slate-300 bg-white">لا توجد قنوات WhatsApp مسجلة للمتاجر حتى الآن.</div>}</section>
+    </div>}
 
     {section==="email"&&<div className="space-y-4"><section className="rounded-3xl bg-gradient-to-l from-violet-950 to-violet-800 p-5 text-white"><div className="flex items-center gap-3"><Mail size={25}/><div><h2 className="text-xl font-black">إدارة البريد الإلكتروني</h2><p className="mt-1 text-xs text-violet-100">اعتماد عنوان المرسل وربط Resend لكل شركة مع حفظ الأسرار في الخادم.</p></div></div><div className="mt-4 flex gap-5 text-sm"><span>{emailChannels.length} قناة</span><span>{emailChannels.filter(c=>c.is_active).length} متصلة</span></div></section>{emailChannels.length?emailChannels.map(c=>channelCard(c,"email")):<div className="empty rounded-3xl border border-dashed border-slate-300 bg-white">لا توجد قنوات بريد مسجلة حتى الآن.</div>}</div>}
 
